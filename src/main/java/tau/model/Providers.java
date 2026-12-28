@@ -1,10 +1,16 @@
 package tau.model;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import convex.core.data.ACell;
 import convex.core.data.AMap;
@@ -13,13 +19,15 @@ import convex.core.data.MapEntry;
 import convex.core.data.Strings;
 import convex.core.data.AVector;
 import convex.core.lang.RT;
+import convex.core.util.JSON;
 
 /**
- * The model providers Tau offers in Settings and agent creation, mirroring
- * the venue's {@code langchain} catalog: each provider maps to a
- * {@code v/models/<provider>/<id>} operation family, the secret name its API key
- * is stored under, and where to get a key. Every model listed here is one the
- * venue catalogues, so its path is an operation the venue resolves.
+ * The model providers Tau offers in Settings and agent creation: each maps to
+ * a {@code v/models/<provider>/<id>} operation family, the secret name its API
+ * key is stored under, and where to get a key. Its models are read from
+ * Covia's own {@code langchain} catalogue, bundled with the venue, so each
+ * one's path is a preset the venue resolves. Tau keeps no list of its own,
+ * only which model is each provider's default.
  *
  * <p>A provider with {@code anyModel} serves far more models than the catalog
  * lists — OpenRouter fronts every vendor, Ollama whatever the owner has pulled —
@@ -82,69 +90,106 @@ public final class Providers {
 	public record Route(String operation, String model) {
 	}
 
-	/** All providers, in display order; the first model of each is its default. */
-	public static final List<Provider> ALL = List.of(
-		new Provider("anthropic", "Anthropic", "ANTHROPIC_API_KEY", "https://console.anthropic.com/settings/keys",
-			List.of(new Model("claude-opus-5-6", "Claude Opus 5.6"),
-				new Model("claude-sonnet-5-6", "Claude Sonnet 5.6"),
-				new Model("claude-fable-5-2", "Claude Fable 5.2"),
-				new Model("claude-haiku-5-5", "Claude Haiku 5.5"),
-				// Earlier models stay listed, as in Covia's catalogue, so an
-				// install that chose one of these still sees it by name in Settings.
-				new Model("claude-opus-5-5", "Claude Opus 5.5 (previous)"),
-				new Model("claude-sonnet-5-5", "Claude Sonnet 5.5 (previous)"),
-				new Model("claude-fable-5-1", "Claude Fable 5.1 (previous)"),
-				new Model("claude-opus-5", "Claude Opus 5 (previous)"),
-				new Model("claude-sonnet-5", "Claude Sonnet 5 (previous)"),
-				new Model("claude-haiku-4-5-20251001", "Claude Haiku 4.5 (previous)")), false),
-		// Sol first, as the default: Astra costs four times as much.
-		new Provider("openai", "OpenAI", "OPENAI_API_KEY", "https://platform.openai.com/api-keys",
-			List.of(new Model("gpt-6.2-sol", "GPT-6.2 Sol"),
-				new Model("gpt-6.3-astra", "GPT-6.3 Astra"),
-				new Model("gpt-6.1-terra", "GPT-6.1 Terra"),
-				new Model("gpt-6-luna", "GPT-6 Luna"),
-				new Model("gpt-5.6-terra", "GPT-5.6 Terra (previous)"),
-				new Model("gpt-5.4-mini", "GPT-5.4 mini (previous)")), false),
-		new Provider("xai", "Grok (xAI)", "XAI_API_KEY", "https://console.x.ai",
-			List.of(new Model("grok-4.3", "Grok 4.3"),
-				new Model("grok-4.7", "Grok 4.7"),
-				new Model("grok-4.5", "Grok 4.5")), false),
-		new Provider("gemini", "Gemini (Google)", "GOOGLE_API_KEY", "https://aistudio.google.com/app/apikey",
-			List.of(new Model("gemini-helium", "Gemini Helium"),
-				new Model("gemini-4-neon", "Gemini Neon"),
-				new Model("gemini-4-carbon", "Gemini Carbon"),
-				new Model("gemini-3.6-flash", "Gemini 3.6 Flash (previous)"),
-				new Model("gemini-3.5-flash", "Gemini 3.5 Flash (previous)")), false),
-		new Provider("deepseek", "DeepSeek", "DEEPSEEK_API_KEY", "https://platform.deepseek.com/api_keys",
+	/** Covia's own model catalogue, bundled with the venue, which publishes {@code v/models} from it. */
+	private static final String CATALOGUE_RESOURCE = "/adapters/langchain/model-catalog.json";
+
+	/** A version written with a dash, as in {@code claude-opus-5-6}; a longer number, such as a date, is no version. */
+	private static final Pattern DASHED_VERSION = Pattern.compile("(?<![\\d.])(\\d{1,2})-(\\d{1,2})(?![\\d.])");
+
+	/** Words a model's name spells otherwise than with a leading capital. */
+	private static final Map<String, String> SPELLINGS = Map.of("gpt", "GPT", "deepseek", "DeepSeek");
+
+	/**
+	 * All providers, in display order. Each names only the model Tau chooses by
+	 * default, which comes first; the rest are what Covia's catalogue lists.
+	 */
+	public static final List<Provider> ALL = providers(readCatalogue());
+
+	private static List<Provider> providers(ACell catalogue) {
+		return List.of(
+			provider(catalogue, "anthropic", "Anthropic", "ANTHROPIC_API_KEY",
+				"https://console.anthropic.com/settings/keys", "claude-opus-5-6", false),
+			// Sol, as the default: Astra costs four times as much.
+			provider(catalogue, "openai", "OpenAI", "OPENAI_API_KEY", "https://platform.openai.com/api-keys",
+				"gpt-6.2-sol", false),
+			provider(catalogue, "xai", "Grok (xAI)", "XAI_API_KEY", "https://console.x.ai", "grok-4.3", false),
+			provider(catalogue, "gemini", "Gemini (Google)", "GOOGLE_API_KEY",
+				"https://aistudio.google.com/app/apikey", "gemini-helium", false),
 			// DeepSeek's name for its latest Flash; V4 Flash is retired, and its name only redirected for now.
-			List.of(new Model("deepseek-flash", "DeepSeek Flash"),
-				new Model("deepseek-v4-pro", "DeepSeek V4 Pro"),
-				new Model("deepseek-v4-flash", "DeepSeek V4 Flash (previous)")), false),
-		new Provider("mistral", "Mistral", "MISTRAL_API_KEY", "https://console.mistral.ai/api-keys",
-			List.of(new Model("mistral-medium-latest", "Mistral Medium"),
-				new Model("mistral-large-latest", "Mistral Large"),
-				new Model("mistral-5-flash", "Mistral 5 Flash"),
-				new Model("mistral-5-nano", "Mistral 5 Nano")), false),
-		// A pinned model first: the assistant lives on tool calls, and
-		// openrouter/auto may route a turn to a model without them.
-		new Provider("openrouter", "OpenRouter", "OPENROUTER_API_KEY", "https://openrouter.ai/keys",
-			List.of(new Model("anthropic/claude-sonnet-5.6", "Claude Sonnet 5.6"),
-				new Model("anthropic/claude-opus-5.6", "Claude Opus 5.6"),
-				new Model("openai/gpt-6.2-sol", "GPT-6.2 Sol"),
-				new Model("openai/gpt-6.3-astra", "GPT-6.3 Astra"),
-				new Model("google/gemini-helium", "Gemini Helium"),
-				new Model("deepseek/deepseek-v4.1-flash", "DeepSeek V4.1 Flash"),
-				new Model("mistralai/mistral-large-4-0", "Mistral Large 4"),
-				new Model("mistralai/mistral-medium-latest", "Mistral Medium"),
-				new Model("openrouter/auto", "Auto (OpenRouter picks)"),
-				new Model("anthropic/claude-sonnet-5", "Claude Sonnet 5 (previous)"),
-				new Model("openai/gpt-5.4-mini", "GPT-5.4 mini (previous)"),
-				new Model("google/gemini-3.5-flash", "Gemini 3.5 Flash (previous)"),
-				new Model("deepseek/deepseek-v4-flash", "DeepSeek V4 Flash (previous)")), true),
-		new Provider("ollama", "Ollama (local)", null, "https://ollama.com",
-			List.of(new Model("qwen", "Qwen (local)")), true),
-		new Provider(ECHO, "Echo bot (offline, no key)", null, null,
-			List.of(new Model(ECHO, "Echo bot (repeats your message)")), false));
+			provider(catalogue, "deepseek", "DeepSeek", "DEEPSEEK_API_KEY", "https://platform.deepseek.com/api_keys",
+				"deepseek-flash", false),
+			provider(catalogue, "mistral", "Mistral", "MISTRAL_API_KEY", "https://console.mistral.ai/api-keys",
+				"mistral-medium-latest", false),
+			// A pinned model, not openrouter/auto: the assistant lives on tool
+			// calls, and auto may route a turn to a model without them.
+			provider(catalogue, "openrouter", "OpenRouter", "OPENROUTER_API_KEY", "https://openrouter.ai/keys",
+				"anthropic/claude-sonnet-5.6", true),
+			provider(catalogue, "ollama", "Ollama (local)", null, "https://ollama.com", "qwen", true),
+			new Provider(ECHO, "Echo bot (offline, no key)", null, null,
+				List.of(new Model(ECHO, "Echo bot (repeats your message)")), false));
+	}
+
+	/** A provider whose models are {@code defaultModelId}, then the others the catalogue lists for it. */
+	private static Provider provider(ACell catalogue, String id, String label, String secretName, String consoleUrl,
+			String defaultModelId, boolean anyModel) {
+		List<Model> models = new ArrayList<>();
+		models.add(new Model(defaultModelId, label(defaultModelId, false)));
+		for (Model m : catalogueModels(catalogue, id)) {
+			if (!m.id().equals(defaultModelId)) models.add(m);
+		}
+		return new Provider(id, label, secretName, consoleUrl, List.copyOf(models), anyModel);
+	}
+
+	private static ACell readCatalogue() {
+		try (InputStream in = Providers.class.getResourceAsStream(CATALOGUE_RESOURCE)) {
+			// Covia's venue jar always carries it: without it the build is broken, and no venue could start.
+			if (in == null) throw new IllegalStateException("Covia's model catalogue is missing: " + CATALOGUE_RESOURCE);
+			return JSON.parseJSON5(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+	}
+
+	/**
+	 * The models {@code catalogue} lists for a provider, in its order:
+	 * {@code providers[].models[]}, each an {@code id} and perhaps
+	 * {@code tags}. An entry of any other shape is left out.
+	 */
+	static List<Model> catalogueModels(ACell catalogue, String providerId) {
+		List<Model> models = new ArrayList<>();
+		if (!(RT.getIn(catalogue, "providers") instanceof AVector<?> providers)) return models;
+		for (long i = 0; i < providers.count(); i++) {
+			ACell provider = (ACell) providers.get(i);
+			if (!providerId.equals(String.valueOf(RT.getIn(provider, "name")))) continue;
+			if (!(RT.getIn(provider, "models") instanceof AVector<?> entries)) continue;
+			for (long j = 0; j < entries.count(); j++) {
+				ACell entry = (ACell) entries.get(j);
+				AString id = RT.ensureString(RT.getIn(entry, "id"));
+				if (id != null) models.add(new Model(id.toString(), label(id.toString(), isPrevious(entry))));
+			}
+		}
+		return models;
+	}
+
+	private static boolean isPrevious(ACell catalogueEntry) {
+		return RT.getIn(catalogueEntry, "tags") instanceof AVector<?> tags && tags.contains(Strings.create("previous"));
+	}
+
+	/**
+	 * A model's name made from its id: {@code claude-opus-5-6} is "Claude Opus
+	 * 5.6", and OpenRouter's {@code openai/gpt-5.4-mini} "GPT 5.4 Mini", with
+	 * " (previous)" after one the catalogue marks so.
+	 */
+	static String label(String modelId, boolean previous) {
+		String name = modelId.substring(modelId.lastIndexOf('/') + 1);
+		List<String> words = new ArrayList<>();
+		for (String word : DASHED_VERSION.matcher(name).replaceAll("$1.$2").split("-")) {
+			if (word.isEmpty()) continue;
+			String capitalised = word.substring(0, 1).toUpperCase(Locale.ROOT) + word.substring(1);
+			words.add(SPELLINGS.getOrDefault(word, capitalised));
+		}
+		return String.join(" ", words) + (previous ? " (previous)" : "");
+	}
 
 	private Providers() {
 	}
@@ -218,15 +263,18 @@ public final class Providers {
 	}
 
 	/**
-	 * What the agent runs for {@code modelOp}. A listed model, or any operation
-	 * that is not a model path, runs as it is. An id the venue does not
-	 * catalogue, for a provider that takes {@code anyModel}, runs through the
-	 * provider's own operation with that id as the agent's model.
+	 * What the agent runs for {@code modelOp}. A model the venue has a preset
+	 * for (every one in Covia's catalogue, whether or not Tau names it), or
+	 * any operation that is not a model path, runs as it is, keeping the
+	 * preset's own settings. Any other id, such as one the
+	 * provider itself listed ({@link ModelDiscovery}) or the owner typed, runs
+	 * through the provider's own operation with exactly that id as the
+	 * agent's model, so it needs no entry in the venue's catalogue.
 	 */
 	public static Route route(String modelOp) {
 		Provider p = byId(providerOf(modelOp));
 		String modelId = modelOf(modelOp);
-		if (p == null || !p.anyModel() || modelId.isEmpty() || p.model(modelId) != null) {
+		if (p == null || modelId.isEmpty() || p.model(modelId) != null) {
 			return new Route(modelOp, null);
 		}
 		return new Route("v/ops/langchain/" + p.id(), modelId);

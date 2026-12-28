@@ -31,6 +31,10 @@ public final class ModelSelector extends JPanel {
 	private final IdEditor idEditor = new IdEditor();
 	private final List<Runnable> listeners = new ArrayList<>();
 	private Map<String, List<String>> offered = Map.of();
+	/** What each provider itself listed, by provider id: the labels for those ids. */
+	private final Map<String, List<Providers.Model>> providerLists = new java.util.HashMap<>();
+	private java.util.function.BiConsumer<String, Boolean> discover;
+	private final PressButton refresh = Buttons.quiet("Refresh models", () -> discover(true));
 	private boolean syncing;
 	/** How to get the chosen model, when it is one to install that isn't there; hidden otherwise. */
 	private final SelectableText guide = SelectableText.description(" ").small().wrapAt(400);
@@ -62,6 +66,22 @@ public final class ModelSelector extends JPanel {
 		add(model, "growx, wmin 180");
 		guide.setVisible(false);
 		add(guide, "skip, growx, wmin 0, hidemode 3");
+		refresh.setToolTipText("Ask the provider which models it offers now");
+		add(refresh, "skip, alignx left, growx 0");
+		model.addPopupMenuListener(new javax.swing.event.PopupMenuListener() {
+			@Override
+			public void popupMenuWillBecomeVisible(javax.swing.event.PopupMenuEvent e) {
+				discover(false);
+			}
+
+			@Override
+			public void popupMenuWillBecomeInvisible(javax.swing.event.PopupMenuEvent e) {
+			}
+
+			@Override
+			public void popupMenuCanceled(javax.swing.event.PopupMenuEvent e) {
+			}
+		});
 		providerChanged();
 	}
 
@@ -155,11 +175,49 @@ public final class ModelSelector extends JPanel {
 	 * one that is there.
 	 */
 	public void offer(Map<String, List<String>> offeredModels) {
-		offered = Map.copyOf(offeredModels);
+		Map<String, List<String>> all = new java.util.HashMap<>(offeredModels);
+		// A provider's own list stands in for the venue's catalogue of it, whichever arrives first.
+		providerLists.forEach((providerId, models) -> all.put(providerId, models.stream().map(Providers.Model::id).toList()));
+		offered = Map.copyOf(all);
 		Providers.Provider p = selectedProvider();
 		if (p != null && p.runsInstalled()) offerInstalled();
 		else applyOffered(true);
 		updateGuide();
+	}
+
+	/**
+	 * Offers the models a provider itself lists for the owner's key
+	 * ({@link tau.model.ModelDiscovery}), by their labels, in place of the
+	 * venue's catalogue of it; the choice stands as in {@link #offer}.
+	 */
+	public void offerListed(String providerId, List<Providers.Model> models) {
+		providerLists.put(providerId, List.copyOf(models));
+		offer(offered);
+	}
+
+	/**
+	 * Has {@code ask} told, with the chosen provider's id, each time the owner
+	 * opens the model list or changes the provider, and when they press
+	 * {@link #refreshButton}, which passes true: the cue to find what that
+	 * provider offers now.
+	 */
+	public void discoverWith(java.util.function.BiConsumer<String, Boolean> ask) {
+		discover = ask;
+	}
+
+	/** Tells {@link #discoverWith}'s listener the picker is being looked at, as on opening its screen. */
+	public void opened() {
+		discover(false);
+	}
+
+	private void discover(boolean refresh) {
+		Providers.Provider p = selectedProvider();
+		if (discover != null && p != null && p != included) discover.accept(p.id(), refresh);
+	}
+
+	/** Asks the chosen provider for its models again; as {@link #providerField}. */
+	public PressButton refreshButton() {
+		return refresh;
 	}
 
 	/** Lists what is installed now, keeping the choice unless it was only suggested. */
@@ -222,6 +280,8 @@ public final class ModelSelector extends JPanel {
 		lastChosen = p;
 		reloadModels();
 		fireSelectionChanged();
+		// The owner's own change of provider, not a choice set from outside: its models are now the ones looked at.
+		if (!syncing) discover(false);
 	}
 
 	/**
@@ -316,8 +376,16 @@ public final class ModelSelector extends JPanel {
 			}
 		}
 		for (String id : ids) {
-			if (listed(id) == null) list.addElement(new Providers.Model(id, id));
+			if (listed(id) == null) list.addElement(new Providers.Model(id, listedLabel(p.id(), id)));
 		}
+	}
+
+	/** The label the provider itself gave this id, or the id. */
+	private String listedLabel(String providerId, String modelId) {
+		for (Providers.Model m : providerLists.getOrDefault(providerId, List.of())) {
+			if (m.id().equals(modelId)) return m.label();
+		}
+		return modelId;
 	}
 
 	/** The model in the list with this id, or null. */

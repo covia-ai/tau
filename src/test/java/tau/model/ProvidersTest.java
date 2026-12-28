@@ -48,9 +48,41 @@ class ProvidersTest {
 			Providers.route("v/models/openrouter/google/gemini-3.6-flash"));
 		assertEquals(new Providers.Route("v/ops/langchain/ollama", "llama3.2:3b"),
 			Providers.route("v/models/ollama/llama3.2:3b"));
-		assertEquals(new Providers.Route("v/models/anthropic/claude-new", null),
-			Providers.route("v/models/anthropic/claude-new"), "a provider without anyModel is never rerouted");
+		assertEquals(new Providers.Route("v/ops/langchain/anthropic", "claude-new"),
+			Providers.route("v/models/anthropic/claude-new"), "an id Tau does not list goes to its provider as it is");
+		assertEquals(new Providers.Route("v/models/anthropic/" + Providers.defaultProvider().defaultModelId(), null),
+			Providers.route(Providers.modelOp("anthropic", Providers.defaultProvider().defaultModelId())));
 		assertEquals(new Providers.Route("v/test/ops/llm", null), Providers.route("v/test/ops/llm"));
+	}
+
+	@Test
+	void listsTheDefaultThenWhatCoviasCatalogueNames() {
+		ACell catalogue = Maps.of("providers", Vectors.of(
+			Maps.of("name", "openai", "models", Vectors.of(
+				Maps.of("id", "gpt-5.4-mini", "tags", Vectors.of("previous")),
+				Maps.of("id", "gpt-6.2-sol", "tags", Vectors.of("balanced")),
+				Maps.of("tags", Vectors.of("no id")))),
+			Maps.of("name", "anthropic", "models", "not a list")));
+		assertEquals(List.of(new Providers.Model("gpt-5.4-mini", "GPT 5.4 Mini (previous)"),
+			new Providers.Model("gpt-6.2-sol", "GPT 6.2 Sol")), Providers.catalogueModels(catalogue, "openai"));
+		assertEquals(List.of(), Providers.catalogueModels(catalogue, "anthropic"));
+		assertEquals(List.of(), Providers.catalogueModels(null, "openai"));
+
+		for (Providers.Provider p : Providers.ALL) {
+			List<String> ids = p.models().stream().map(Providers.Model::id).toList();
+			assertEquals(ids.stream().distinct().toList(), ids, p.id() + " lists each model once");
+		}
+		assertTrue(Providers.byId("anthropic").models().size() > 1, "the bundled catalogue is read");
+	}
+
+	@Test
+	void namesAModelFromItsId() {
+		assertEquals("Claude Opus 5.6", Providers.label("claude-opus-5-6", false));
+		assertEquals("Claude Haiku 4.5 20251001 (previous)", Providers.label("claude-haiku-4-5-20251001", true));
+		assertEquals("GPT 5.4 Mini", Providers.label("openai/gpt-5.4-mini", false), "without OpenRouter's vendor");
+		assertEquals("DeepSeek V4 Pro", Providers.label("deepseek-v4-pro", false));
+		assertEquals("Mistral Large 4.0", Providers.label("mistralai/mistral-large-4-0", false));
+		assertEquals("Qwen2.5", Providers.label("qwen2.5", false));
 	}
 
 	@Test

@@ -134,4 +134,61 @@ class ModelSelectorTest {
 		s.offer(Map.of("ollama", List.of("llama3.2:latest")));
 		assertEquals(SUGGESTED, s.selectedModelOp());
 	}
+
+	private static final Providers.Model INVENTED = new Providers.Model("gpt-invented", "GPT Invented");
+
+	@Test
+	void aModelOnlyTheProviderListsCanBeChosenAndRunsByItsExactId() {
+		ModelSelector s = new ModelSelector();
+		String usual = Providers.byId("openai").defaultModelId();
+		s.selectModelOp(Providers.modelOp("openai", usual));
+		s.offerListed("openai", List.of(new Providers.Model(usual, "ignored"), INVENTED));
+		assertEquals(Providers.modelOp("openai", usual), s.selectedModelOp(), "the choice in force stands");
+
+		JComboBox<Providers.Model> field = s.modelField();
+		Providers.Model offered = field.getItemAt(ids(field).indexOf("gpt-invented"));
+		assertEquals("GPT Invented", offered.label(), "by the provider's own label");
+		field.setSelectedItem(offered);
+		assertEquals("v/models/openai/gpt-invented", s.selectedModelOp());
+
+		var config = tau.chat.AgentSetup.config(tau.AppConfig.DEFAULT_OPERATION, s.selectedModelOp(), "prompt", "Owner",
+			"Agent", null, null);
+		assertEquals("v/ops/langchain/openai", String.valueOf(convex.core.lang.RT.getIn(config, "llmOperation")));
+		assertEquals("gpt-invented", String.valueOf(convex.core.lang.RT.getIn(config, "model")));
+	}
+
+	@Test
+	void theProvidersListKeepsAWithdrawnOrTypedChoiceAndOutlastsTheCatalogue() {
+		ModelSelector s = new ModelSelector();
+		s.selectModelOp("v/models/openai/gpt-withdrawn");
+		s.offerListed("openai", List.of(INVENTED));
+		assertEquals("v/models/openai/gpt-withdrawn", s.selectedModelOp(), "a model the provider dropped stays chosen");
+		s.offer(Map.of("openai", List.of("gpt-catalogued")));
+		assertEquals(List.of("gpt-withdrawn", "gpt-invented"), ids(s.modelField()),
+			"the venue's catalogue, arriving later, does not replace the provider's list");
+
+		s.selectModelOp("v/models/openrouter/vendor/typed-by-hand");
+		s.offerListed("openrouter", List.of(new Providers.Model("vendor/listed", "Listed")));
+		assertEquals("v/models/openrouter/vendor/typed-by-hand", s.selectedModelOp(), "a typed id stays chosen");
+		assertTrue(ids(s.modelField()).contains("vendor/listed"));
+	}
+
+	@Test
+	void asksAboutTheChosenProviderOnlyWhenLookedAtOrRefreshed() {
+		ModelSelector s = new ModelSelector();
+		List<String> asks = new ArrayList<>();
+		s.discoverWith((provider, refresh) -> asks.add(provider + (refresh ? " refresh" : "")));
+		s.selectModelOp("v/models/openai/gpt-invented");
+		s.offer(Map.of());
+		assertEquals(List.of(), asks, "choosing and offering ask nothing");
+
+		s.opened();
+		s.modelField().firePopupMenuWillBecomeVisible();
+		s.refreshButton().doClick();
+		assertEquals(List.of("openai", "openai", "openai refresh"), asks);
+
+		s.providerField().setSelectedItem(Providers.byId("mistral"));
+		assertEquals("mistral", asks.get(asks.size() - 1), "the owner's change of provider asks about the new one");
+		assertEquals(4, asks.size());
+	}
 }

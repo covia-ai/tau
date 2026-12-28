@@ -107,6 +107,7 @@ public final class ModelPanel extends SettingsPage {
 			if (isShowing()) {
 				wasShowing = true;
 				onModelSelection(); // the stored key may have changed elsewhere
+				modelSelector.opened(); // this page on view, not Settings as a whole, is what asks a provider
 			} else if (wasShowing) {
 				wasShowing = false;
 				javax.swing.SwingUtilities.invokeLater(this::offerToSaveOnLeave);
@@ -137,6 +138,7 @@ public final class ModelPanel extends SettingsPage {
 		addField("Provider", modelSelector.providerField());
 		addField("Model", modelSelector.modelField());
 		guideRow = rows(() -> addField("", modelSelector.guide()));
+		addField("", modelSelector.refreshButton());
 		addField("API key", keyField);
 		addField("", keyLink);
 		addField("", keyTest);
@@ -303,14 +305,23 @@ public final class ModelPanel extends SettingsPage {
 		return freeRow;
 	}
 
-	/** Your own providers' picker, for tests. */
-	ModelSelector ownModels() {
+	/** Your own providers' picker, for wiring it to model discovery and for tests. */
+	public ModelSelector ownModels() {
 		return modelSelector;
 	}
 
 	/** The API key field, for tests. */
 	JPasswordField keyField() {
 		return keyField;
+	}
+
+	/** Offers the models a provider itself lists for the owner's key; the choice in force stands. */
+	public void offerListed(String providerId, List<Providers.Model> models) {
+		boolean was = syncing;
+		syncing = true;
+		modelSelector.offerListed(providerId, models);
+		syncing = was;
+		updateGuide();
 	}
 
 	/** Offers the models the venue reports each provider serving right now, by provider id. */
