@@ -68,8 +68,9 @@ until then, scheduled runs and other channels use the one last applied:
 - **Context:** shared `w/memory`, private `n/memory`, the list of the
   owner's MCP servers by name and address (`v/ops/mcp-servers/list`, read
   again before every turn), and the `tau-context` operation load with the
-  owner's identity, model route and current time. That load also says where to
-  look first: stored data through `covia_inspect`, files through the `files`
+  owner's identity, model route and current time. That load also says that the
+  agent is the owner's own and can bring agents in other systems into one
+  piece of work, and where to look first: stored data through `covia_inspect`, files through the `files`
   skill and its roots.
   Pinned memory is budgeted and can be truncated; keep it short.
 
@@ -117,6 +118,19 @@ reuse them. For example, `collaboration` opens `collaborators`, which opens
 `codex`. For a job on another venue, `covia-grid` opens `remote-work`,
 `jobs` and `provenance` independently.
 
+Working across agents is where Tau has most to offer, so the library says
+so at three depths. Every agent's context load says it is the owner's own
+agent and can bring agents in other systems into one piece of work. The
+`collaboration` entry is a map of who the assistant can work with and how
+each is reached. Under it are a method, `orchestrating-agents`, and three
+concepts: `sovereignty` (also under `system`), `identities`, and
+`federation` (also under `covia-grid`). `introduction` has an agent that can
+hand work on say it. All of them claim only what works today. A new
+install's assistant, for one, cannot itself call an agent or venue at an
+outside address ([IDENTITY.md](IDENTITY.md#what-an-agent-may-do)). The skills
+say so and send it to what does work: a room, an envoy, or one of the owner's
+agents that stands for an outside one, which Tau has no screen for making yet.
+
 `SkillLibrary` builds these directories from active adapter declarations
 during launch. It translates individual child references and whole skillsets
 to one directory per parent. Covia resolves individual refs before any
@@ -161,7 +175,7 @@ name and path, as it is told of an open job or folder, and no more.
 
 The library covers conversations, speech, files and structured data;
 research, writing, planning and coding; notes, reading documents and tables; automation and the Inbox; diagnostics,
-administration and security; remote agents and their envoys
+administration and security; working across agents and systems; remote agents and their envoys
 ([REMOTE_AGENTS.md](REMOTE_AGENTS.md)); Convex and connected services. Tau supplies
 product-specific judgement where the venue's generic skills are insufficient.
 For example, its Convex skills route signing requests to Njord, and its token
@@ -179,12 +193,14 @@ reads its address from the record the Connections screen writes, so it is
 granted the read tool and nothing wider. The cards, secrets and hosts are in
 [CONNECTIONS.md](CONNECTIONS.md).
 
-Under `system`, five skills describe the environment the assistant runs in:
+Under `system`, six skills describe the environment the assistant runs in:
 `assistants` (the templates and what each agent may do,
 [IDENTITY.md](IDENTITY.md#what-an-agent-may-do)), `models-and-plan` (the
 model in use and the plan's refusals, [PLAN.md](PLAN.md)), `approvals` (what
 [waits for the owner](#deletes-and-overwrites-wait-for-you)), `gods` (whom to
-ask, [GODS.md](GODS.md)) and `backups` ([SECURITY.md](SECURITY.md#backups)).
+ask, [GODS.md](GODS.md)), `backups` ([SECURITY.md](SECURITY.md#backups)) and
+`sovereignty` (what makes the agent and its data the owner's own,
+[DESIGN.md](DESIGN.md)).
 Under `interactions`, `remembering` holds the rule that memory is for
 preferences, above Covia's `memory`.
 
