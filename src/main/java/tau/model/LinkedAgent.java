@@ -79,12 +79,13 @@ public record LinkedAgent(String endpoint, String host, Accepts accepts) {
 
 	/**
 	 * What the chat says once when a linked agent called {@code name} is slow
-	 * to answer: the venue cannot always pass on a question it asks back, so
-	 * the owner is told they can answer or stop.
+	 * to answer. It runs elsewhere, so a reply can take minutes; a question it
+	 * asks back arrives as its reply, so there is nothing to answer meanwhile,
+	 * and many such agents refuse a message while they work.
 	 */
 	public static String slowReplyNote(String name) {
-		return name + " hasn't answered yet. If it asked you something, the question could not be shown here: "
-			+ "you can type your answer and send it, or stop this reply and ask " + name + " what it needs.";
+		return name + " hasn't answered yet. It runs somewhere else, so a reply can take a while. "
+			+ "You can keep waiting, or stop this reply.";
 	}
 
 	/** Where a linked agent lives, in words: its host, or that it is not known. */

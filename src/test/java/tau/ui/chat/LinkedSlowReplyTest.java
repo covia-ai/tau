@@ -1,6 +1,7 @@
 package tau.ui.chat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Component;
@@ -38,7 +39,8 @@ import tau.ui.ReadsLook;
 
 /**
  * A linked agent that is slow to answer gets one line in the chat saying
- * that it may be waiting for an answer, and its reply still arrives. The
+ * so, a message it refuses meanwhile goes back to the box, and its reply
+ * still arrives. The
  * agent is a stand-in on this computer that holds its answer until the line
  * has shown, so the class has a venue of its own that may call it.
  */
@@ -48,7 +50,7 @@ class LinkedSlowReplyTest {
 	private static final int T = 30;
 
 	@Test
-	void aSlowLinkedAgentIsSaidToBeWaitingAndItsReplyStillComes(@TempDir Path home) throws Exception {
+	void aSlowLinkedAgentIsSaidToBeSlowAndItsReplyStillComes(@TempDir Path home) throws Exception {
 		CompletableFuture<String> asked = new CompletableFuture<>();
 		HttpServer agent = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
 		var executor = Executors.newVirtualThreadPerTaskExecutor();
@@ -63,13 +65,22 @@ class LinkedSlowReplyTest {
 			ex.getResponseBody().write(body);
 			ex.close();
 		});
+		CompletableFuture<Void> release = new CompletableFuture<>();
 		agent.createContext("/rpc", ex -> {
 			ACell sent = JSON.parse(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
-			// Held until the chat has been asked whether to say the reply is slow.
-			asked.orTimeout(T, TimeUnit.SECONDS).exceptionally(e -> null).join();
-			byte[] reply = JSON.toString(Maps.of("jsonrpc", "2.0", "id", RT.getIn(sent, "id"), "result",
-				Maps.of("message", Maps.of("messageId", "reply", "contextId", "ctx-1", "role", "ROLE_AGENT",
-					"parts", Vectors.of(Maps.of("text", "here at last")))))).getBytes(StandardCharsets.UTF_8);
+			boolean send = "SendMessage".equals(String.valueOf(RT.getIn(sent, "method")));
+			ACell answer;
+			if (send && RT.getIn(sent, "params", "message", "taskId") != null) {
+				// Like many agents, it takes no message while it works on a reply.
+				answer = Maps.of("jsonrpc", "2.0", "id", RT.getIn(sent, "id"), "error", Maps.of("code", -32001, "message", "Task not found"));
+			} else {
+				// It takes the task at once and is asked how it goes; it is done once the test lets it be.
+				answer = Maps.of("jsonrpc", "2.0", "id", RT.getIn(sent, "id"), "result", Maps.of("task", release.isDone()
+					? Maps.of("id", "task-1", "contextId", "ctx-1", "status", Maps.of("state", "TASK_STATE_COMPLETED"),
+						"artifacts", Vectors.of(Maps.of("artifactId", "a1", "parts", Vectors.of(Maps.of("text", "here at last")))))
+					: Maps.of("id", "task-1", "contextId", "ctx-1", "status", Maps.of("state", "TASK_STATE_WORKING"))));
+			}
+			byte[] reply = JSON.toString(answer).getBytes(StandardCharsets.UTF_8);
 			ex.getResponseHeaders().set("Content-Type", "application/json");
 			ex.sendResponseHeaders(200, reply.length);
 			ex.getResponseBody().write(reply);
@@ -87,7 +98,8 @@ class LinkedSlowReplyTest {
 			ChatSession session = new ChatSession(venue.clientAs(owner),
 				new AppConfig.Chat(id, AppConfig.DEFAULT_OPERATION, AppConfig.ECHO_LLM_OPERATION, ""), null, false);
 			ChatPanel chat = EventThread.get(ChatPanel::new);
-			CompletableFuture<Void> replied = new CompletableFuture<>();
+			CompletableFuture<Void> replied = new CompletableFuture<>(), refused = new CompletableFuture<>();
+			String notTaken = tau.ui.Problems.classify("Remote agent rejected the message: x").what();
 			EventThread.get(() -> {
 				chat.setAgentName("Mina");
 				chat.setSession(session);
@@ -101,11 +113,27 @@ class LinkedSlowReplyTest {
 					@Override
 					public void componentAdded(java.awt.event.ContainerEvent e) {
 						if (says(e.getChild(), "here at last")) replied.complete(null);
+						if (says(e.getChild(), notTaken)) refused.complete(null);
 					}
 				});
 				return null;
 			});
 			assertEquals(id, asked.get(T, TimeUnit.SECONDS), "asked of the agent the chat is with, while its reply is awaited");
+			EventThread.get(() -> {
+				assertTrue(chat.rows().stream().anyMatch(row -> says(row, LinkedAgent.slowReplyNote("Mina"))), "the line is in the chat");
+				// A message typed meanwhile is refused by the agent: it is not left marked as queued.
+				chat.sendAsOwner("and another thing");
+				assertTrue(chat.rows().stream().anyMatch(row -> says(row, "Queued")));
+				return null;
+			});
+			refused.get(T, TimeUnit.SECONDS);
+			EventThread.get(() -> {
+				assertFalse(chat.rows().stream().anyMatch(row -> says(row, "Queued")), "nothing is waiting anywhere");
+				assertFalse(chat.rows().stream().anyMatch(row -> says(row, "and another thing")), "its row is gone");
+				assertEquals("and another thing", chat.input.getText(), "and its words are back in the box");
+				return null;
+			});
+			release.complete(null);
 			replied.get(T, TimeUnit.SECONDS);
 			EventThread.get(() -> {
 				assertTrue(chat.rows().stream().anyMatch(row -> says(row, LinkedAgent.slowReplyNote("Mina"))), "the line is in the chat");

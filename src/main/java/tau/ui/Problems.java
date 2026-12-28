@@ -46,7 +46,7 @@ public final class Problems {
 	public enum Kind {
 		MODEL_AUTH, NO_KEY, QUOTA, RATE_LIMITED, MODEL_NOT_FOUND, PROVIDER_DOWN, VENUE_NOT_READY, TOOL_FAILED, REFUSED,
 		CONTEXT_TOO_LONG, DECLINED, EMPTY_ANSWER, PROVIDER_UNREACHABLE, OLLAMA_NOT_RUNNING, MODEL_TOO_SLOW,
-		PROVIDER_TIMED_OUT, CONNECTION_LOST, UNREADABLE_ANSWER, OLLAMA_MODEL_MISSING, PLAN, NETWORK, OTHER
+		PROVIDER_TIMED_OUT, CONNECTION_LOST, UNREADABLE_ANSWER, OLLAMA_MODEL_MISSING, PLAN, NETWORK, LINKED_AGENT, OTHER
 	}
 
 	/**
@@ -181,6 +181,11 @@ public final class Problems {
 			return new Problem(Kind.VENUE_NOT_READY, "Tau is still starting up.",
 				"Wait a moment and try again; if it keeps happening, restart " + tau.Tau.APP_NAME + ".", where, details, null, null);
 		}
+		// A linked agent's failure, in the words of Covia's A2A adapter, before
+		// the model patterns: what the far agent says went wrong on its side
+		// (its own model, its own time limit) is not this computer's to fix.
+		Problem linked = linkedAgent(text, where, details);
+		if (linked != null) return linked;
 		// Covia's own framing of a model failure, before any provider pattern:
 		// the provider's words and the exception class names further down the
 		// chain would otherwise decide it.
@@ -252,6 +257,38 @@ public final class Problems {
 		}
 		return new Problem(Kind.OTHER, "Something went wrong.", "Try again; if it keeps happening, look in the log.", where,
 			details, null, null);
+	}
+
+	private static final Pattern REMOTE_KEY = Pattern.compile(
+		"Remote (?:SendMessage|getTask) failed: HTTP 40[13]\\b|Remote agent rejected the message: HTTP 40[13]\\b");
+	private static final Pattern REMOTE_BUSY = Pattern.compile("Remote agent rejected the message|"
+		+ "External agent message requires an active task or session turn|"
+		+ "Job has no agent interaction accepting messages|This interaction does not accept messages");
+	private static final Pattern REMOTE_TASK = Pattern.compile("Remote task (FAILED|REJECTED|CANCELLED|TIMEOUT)\\b");
+	private static final Pattern REMOTE_CALL = Pattern.compile(
+		"Remote (?:SendMessage|getTask) (?:failed|error)|Remote agent (?:did not acknowledge|answered for a different task)");
+
+	/** A failure of an agent linked from elsewhere ([REMOTE_AGENTS.md]), or null when {@code text} is not one. */
+	private static Problem linkedAgent(String text, String where, String details) {
+		if (REMOTE_KEY.matcher(text).find()) {
+			return new Problem(Kind.LINKED_AGENT, "The agent at the other end refused the key it was sent.",
+				"Replace the key on its page (Agent info), then send again.", where, details, null, null);
+		}
+		if (REMOTE_BUSY.matcher(text).find()) {
+			return new Problem(Kind.LINKED_AGENT, "The agent at the other end did not take that message.",
+				"It may still be working on its reply. Send it again once it has answered.", where, details, null, null);
+		}
+		if (REMOTE_TASK.matcher(text).find()) {
+			return new Problem(Kind.LINKED_AGENT, "The agent at the other end gave up on this reply.",
+				"Send again to try once more. The fault was on its side; the details have what it said.", where, details,
+				null, null);
+		}
+		if (REMOTE_CALL.matcher(text).find()) {
+			return new Problem(Kind.LINKED_AGENT, "The agent at the other end had a problem with that message.",
+				"Try again. If it keeps happening in this chat, start a new chat with it: it may no longer know this one.",
+				where, details, null, null);
+		}
+		return null;
 	}
 
 	/**

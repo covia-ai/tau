@@ -464,7 +464,8 @@ public final class MainWindow extends JFrame {
 				JPanel form = new JPanel(new net.miginfocom.swing.MigLayout("insets 8, fillx, wrap 1", "[grow,fill]"));
 				form.setOpaque(false);
 				form.add(tau.ui.components.SelectableText.description("The new key replaces the one kept in your Secrets as "
-					+ secret + ", and is sent with the next message.").small().unfocusable(), "growx, wmin 0");
+					+ secret + ", and is sent with the next message. A chat begun with the old key may not carry on: "
+					+ "if one fails, start a new chat.").small().unfocusable(), "growx, wmin 0");
 				form.add(key);
 				if (!Dialogs.form(MainWindow.this, "Replace key", form)) return;
 				String value = new String(key.getPassword()).trim();

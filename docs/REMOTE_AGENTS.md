@@ -170,9 +170,18 @@ handed to it that asks something back waits on the owner in
 [Jobs](JOBS.md), which shows the question and answers it with *Send a
 message*.
 
-When a linked agent is slow to answer, the chat says once that it may be
-waiting for an answer it could not show (`ChatPanel.noteSlowReplies`). Stop
-ends the wait.
+When a linked agent is slow to answer, the chat says once that it runs
+elsewhere and can take a while (`ChatPanel.noteSlowReplies`). Stop ends the
+wait. Many agents take no message while they work on a reply: one sent
+meanwhile and refused goes back to the box, with a line saying to send it
+again once the agent has answered.
+
+A failure at the other end is said as the other end's (`Problems`, kind
+`LINKED_AGENT`): a refused key points to *Replace key* on the agent's page, and
+a reply the far agent gave up on is not blamed on this computer's settings. A
+key is not checked when a link is made, since an agent's card is public, so a
+wrong one shows on the first message. After a key is replaced, a chat begun
+with the old one may not carry on; a new chat does.
 
 ## Reaching the venue
 
