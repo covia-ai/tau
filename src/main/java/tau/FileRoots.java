@@ -138,18 +138,20 @@ public final class FileRoots {
 		AMap<AString, ACell> roots = rootsOf(venueConfig), saved = read(home);
 		if (adapterRoots(venueConfig) != null) {
 			for (var entry : saved.entrySet()) {
-				String folder = folder(entry.getValue());
-				if (folder != null && !String.valueOf(text(RT.getIn(entry.getValue(), "description"))).startsWith(CHOSEN)
-						&& folder.equals(folder(RT.getIn(venueConfig, ADAPTER, ROOTS, entry.getKey())))
-						&& !folder.equals(folder(roots.get(entry.getKey())))) saved = saved.dissoc(entry.getKey());
+				String place = place(entry.getValue());
+				if (place != null && !String.valueOf(text(RT.getIn(entry.getValue(), "description"))).startsWith(CHOSEN)
+						&& place.equals(place(RT.getIn(venueConfig, ADAPTER, ROOTS, entry.getKey())))
+						&& !place.equals(place(roots.get(entry.getKey())))) saved = saved.dissoc(entry.getKey());
 			}
 		}
 		return overlay(roots, saved);
 	}
 
-	/** The folder a root names, as a path alone or with its settings; null for none. */
-	private static String folder(ACell root) {
-		return text(root instanceof AString ? root : RT.getIn(root, "path"));
+	/** Where a root keeps its files, to compare with another's: a folder's path, else its drive, if any. Null for no root. */
+	private static String place(ACell root) {
+		if (root == null || root instanceof AString) return text(root);
+		String path = text(RT.getIn(root, "path"));
+		return path != null ? path : "dlfs " + text(RT.getIn(root, "dlfs"));
 	}
 
 	private void put(String name, ACell value) throws IOException {

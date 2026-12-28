@@ -56,9 +56,10 @@ public final class Tokens {
 		this.owner = Objects.requireNonNull(owner, "owner");
 	}
 
-	/** The owner's tokens, from every access point; none carries its key. */
+	/** The owner's tokens, from every access point; none carries its key. None at all on a venue whose config turns tokens off. */
 	public List<AccessToken> list() {
-		return adapter().list(inPerson(), token -> true);
+		TokenAdapter adapter = adapter();
+		return (adapter == null) ? List.of() : adapter.list(inPerson(), token -> true);
 	}
 
 	/** Stands for any room where a room's name goes: no room can be named so, and only rights over every room cover it. */

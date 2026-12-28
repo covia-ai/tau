@@ -108,9 +108,10 @@ class FileRootsTest {
 		Path mine = Files.createDirectory(home.resolve("mine")), saved = Files.createDirectory(home.resolve("saved"));
 		AMap<AString, ACell> base = SharedVenue.config(home).assoc(Strings.create("adapters"),
 			Maps.of("file", Maps.of("roots", Maps.of("mine", mine.toString()))));
-		new FileRoots(home, SharedVenue.config(home).assoc(Strings.create("file"), Maps.of("roots", Maps.of("files", saved.toString()))))
-			.setReadOnly("files", true); // as an earlier Tau saved it, from the roots Covia wasn't using
-		base = base.assoc(Strings.create("file"), Maps.of("roots", Maps.of("files", saved.toString())));
+		AMap<AString, ACell> replaced = Maps.of("roots", Maps.of("files", saved.toString(), "drive", Maps.of("dlfs", "old")));
+		FileRoots earlier = new FileRoots(home, SharedVenue.config(home).assoc(Strings.create("file"), replaced));
+		for (String name : java.util.List.of("files", "drive")) earlier.setReadOnly(name, true); // as an earlier Tau saved them, though Covia wasn't using them
+		base = base.assoc(Strings.create("file"), replaced);
 		FileRoots roots = new FileRoots(home, base);
 		assertEquals(java.util.List.of("mine"), roots.list().stream().map(FileRoots.Root::name).toList(), "the roots in use are listed");
 		roots.add("saved", saved, true);

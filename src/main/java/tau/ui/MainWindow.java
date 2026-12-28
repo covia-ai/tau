@@ -3743,7 +3743,11 @@ public final class MainWindow extends JFrame {
 
 		@Override
 		public List<String> roomTokens(tau.rooms.Rooms.Room room) {
-			return app.tokensReaching(room);
+			try {
+				return app.tokensReaching(room);
+			} catch (RuntimeException e) {
+				return List.of(); // tokens unreadable: the room opens all the same
+			}
 		}
 
 		@Override public void openInJobs(String jobId) { MainWindow.this.openInJobs(jobId); }

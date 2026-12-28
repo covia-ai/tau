@@ -126,6 +126,18 @@ class TokensTest {
 		assertEquals(List.of(), tokens.reachingRoom(owner("tokens-rooms-other").toString(), "one"), "nobody else's rooms");
 	}
 
+	/** A room opens on a venue without tokens too, so asking which reach it answers none. */
+	@Test
+	void aVenueWithTokensTurnedOffHasNoneToReachARoom(@org.junit.jupiter.api.io.TempDir java.nio.file.Path home) throws Exception {
+		var config = SharedVenue.config(home);
+		var adapters = convex.core.lang.RT.ensureMap(config.get(covia.venue.Config.ADAPTERS));
+		try (EmbeddedVenue venue = EmbeddedVenue.launch(config.assoc(covia.venue.Config.ADAPTERS,
+				adapters.assoc(Strings.create(TokenAdapter.NAME), Maps.of("enabled", false))))) {
+			AString owner = Strings.create(Identity.of("tokens-off").userDID(venue.did()));
+			assertEquals(List.of(), new Tokens(venue.engine(), owner).reachingRoom(owner.toString(), "one"));
+		}
+	}
+
 	private static Tokens.Scope reading(String path) {
 		return new Tokens.Scope(Vectors.empty(), Vectors.of(convex.auth.ucan.Capability.create(Strings.create(path), convex.auth.ucan.Capability.CRUD_READ)));
 	}
