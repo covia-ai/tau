@@ -51,6 +51,12 @@ class JobDetailHiddenTest {
 			detail.render(Maps.of(Fields.INPUT, Maps.of("value", "plain")));
 			assertFalse(shows(detail, JobDetail.SOME_HIDDEN) || shows(detail, JobDetail.ALL_HIDDEN));
 
+			// A job that waits on the owner says what it asks and how to answer; one that is going says neither.
+			detail.render(Maps.of(Fields.STATUS, "INPUT_REQUIRED", "progress", Maps.of("message", "Which account do you mean?")));
+			assertTrue(shows(detail, "Which account do you mean?") && shows(detail, JobDetail.ANSWER));
+			detail.render(Maps.of(Fields.STATUS, "STARTED", "progress", Maps.of("message", "Working on it")));
+			assertFalse(shows(detail, "Working on it") || shows(detail, JobDetail.ANSWER));
+
 			// The raw record is folded, and a fold the owner opened stays open when the record is read again.
 			tau.ui.components.Disclosure fold = fold(detail);
 			assertFalse(fold.isExpanded());

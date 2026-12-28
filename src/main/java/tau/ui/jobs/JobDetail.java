@@ -159,6 +159,11 @@ final class JobDetail extends JPanel implements AutoCloseable {
 			rows.copyable("Request", tau.ui.Problems.clean(job.purpose()));
 		}
 		rows.copyable("Started", job.created() > 0 ? Times.exact(job.created()) : null);
+		if (job.waiting()) {
+			// What it waits for, in its own words, and how to answer from here.
+			if (job.question() != null) rows.copyable(ASKS, job.question());
+			rows.copyable("What next", ANSWER);
+		}
 		if (job.timedOut()) {
 			rows.copyable("Timed out", job.updated() > 0 ? Times.exact(job.updated()) : null);
 			// What the runtime does next, and nothing it does not: no resume, no retry.
@@ -208,6 +213,11 @@ final class JobDetail extends JPanel implements AutoCloseable {
 		add(record);
 		tick(System.currentTimeMillis());
 	}
+
+	/** The row that holds what a waiting job asks. */
+	static final String ASKS = "It asks";
+	/** How a waiting job is answered. */
+	static final String ANSWER = "It is waiting on you. Send a message to answer it, or cancel it.";
 
 	private boolean recordOpen;
 

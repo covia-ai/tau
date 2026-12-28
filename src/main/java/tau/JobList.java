@@ -255,6 +255,22 @@ public final class JobList {
 			return finished() || timedOut();
 		}
 
+		/** Whether it waits for the owner: for an answer, or to sign in somewhere. */
+		public boolean waiting() {
+			return group() == Group.WAITING;
+		}
+
+		/**
+		 * What a waiting job asks, as whoever runs it put it ({@code progress.message}
+		 * on its record), with anything shaped like a key masked; null when it
+		 * is not waiting or says nothing.
+		 */
+		public String question() {
+			if (!waiting()) return null;
+			String asked = str(RT.getIn(record, "progress", "message"));
+			return (asked == null || asked.isBlank()) ? null : KeyShapes.maskKeys(asked);
+		}
+
 		/** Whether it can be sent a message: it is still going or waiting for an answer. */
 		public boolean canMessage() {
 			return !ended();
@@ -432,9 +448,13 @@ public final class JobList {
 		control(client, OP_RESUME, Maps.of(Fields.ID, id));
 	}
 
-	/** Delivers {@code message} to job {@code id}: input it asked for, or a word for the agent running it. */
+	/**
+	 * Delivers {@code message} to job {@code id}: input it asked for, or a word
+	 * for the agent running it. Covia's {@code job:message} takes the words as
+	 * the {@code content} of a message.
+	 */
 	public static void message(Venue client, String id, String message) throws Exception {
-		control(client, OP_MESSAGE, Maps.of(Fields.ID, id, Fields.MESSAGE, message));
+		control(client, OP_MESSAGE, Maps.of(Fields.ID, id, Fields.MESSAGE, Maps.of("content", message)));
 	}
 
 	private static void control(Venue client, String op, AMap<AString, ACell> input) throws Exception {
