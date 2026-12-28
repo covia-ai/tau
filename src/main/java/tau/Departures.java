@@ -693,10 +693,11 @@ public final class Departures {
 	/** The session's own map of tool names to operations, ahead of {@code lookup}'s. */
 	private static Lookup withToolIndex(ACell session, Lookup lookup) {
 		Map<String, String> index = new HashMap<>();
-		Set<String> harness = new java.util.HashSet<>();
+		Set<String> harness = new HashSet<>();
 		if (RT.getIn(session, "frames") instanceof AVector<?> frames) {
 			for (long i = 0; i < frames.count(); i++) {
 				if (!(RT.getIn((ACell) frames.get(i), "renderedContext", "toolIndex") instanceof AMap<?, ?> m)) continue;
+				harness.addAll(HARNESS); // unless this index gives the name an operation
 				for (long j = 0; j < m.count(); j++) {
 					MapEntry<?, ?> e = m.entryAt(j);
 					String op = text((ACell) e.getValue(), "operation");
@@ -729,7 +730,7 @@ public final class Departures {
 			public String toolOperation(String toolName) {
 				if (toolName == null) return null;
 				String op = index.get(toolName);
-				return (op != null) ? op : base.toolOperation(toolName);
+				return (op != null || harness(toolName)) ? op : base.toolOperation(toolName);
 			}
 		};
 	}

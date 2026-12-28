@@ -25,9 +25,9 @@ import covia.venue.Agent;
  * AGENT_LOOP.md, "Timeline Entry"). A turn that ran to its end, or failed, has
  * an entry with every model call it made, the model it asked for, and every
  * tool call with the operation it ran, a finished subgoal's among them, which
- * the chat keeps no more. A turn that is still running, was stopped or was cut
- * short by a crash, and one from before the venue kept its model calls, have
- * none of that here: only the chat has theirs.
+ * the chat keeps no more. A turn that is still running or was cut short by a
+ * crash, one from before the venue kept its model calls, and most that were
+ * stopped have none of that here: only the chat has theirs.
  */
 final class Timeline {
 
@@ -53,6 +53,7 @@ final class Timeline {
 	/** The entry that holds what {@code turn}, from the conversation of chat {@code sessionId}, was part of; null for none. */
 	ACell entryOf(String sessionId, ACell turn) {
 		if (sessionId == null || !(RT.getIn(turn, Fields.TS) instanceof CVMLong at)) return null;
+		if (CVMBool.TRUE.equals(RT.getIn(turn, Fields.INTERRUPTED))) return stoppedEntryOf(sessionId, at.longValue());
 		if (chats == null) {
 			chats = new HashMap<>();
 			for (ACell entry : entries()) {
@@ -61,11 +62,24 @@ final class Timeline {
 			}
 		}
 		NavigableMap<Long, ACell> entries = chats.get(sessionId);
-		if (entries == null) return null;
-		// What had arrived of a stopped reply joins the chat as its turn is recorded, when the next may have begun
-		Map.Entry<Long, ACell> last = CVMBool.TRUE.equals(RT.getIn(turn, Fields.INTERRUPTED))
-			? entries.lowerEntry(at.longValue()) : entries.floorEntry(at.longValue());
+		Map.Entry<Long, ACell> last = (entries == null) ? null : entries.floorEntry(at.longValue());
 		return (last != null && at.longValue() <= time(last.getValue(), "end")) ? last.getValue() : null;
+	}
+
+	/**
+	 * The entry that holds the calls of the stopped reply that joined chat
+	 * {@code sessionId} at {@code at}; null for none. It joins as its turn is
+	 * recorded or just after, when the next turn may have begun, and the entry
+	 * of a stopped turn has its calls only sometimes.
+	 */
+	private ACell stoppedEntryOf(String sessionId, long at) {
+		ACell own = null;
+		for (long i = 0; timeline != null && i < timeline.count(); i++) {
+			ACell entry = (ACell) timeline.get(i);
+			if (sessionId.equals(Ids.text(RT.getIn(entry, Fields.SESSION_ID))) && time(entry, "start") < at) own = entry;
+		}
+		if (own == null || modelCalls(own).isEmpty()) return null;
+		return (at <= time(own, "end") || CVMBool.TRUE.equals(RT.getIn(own, Fields.CANCELLED))) ? own : null;
 	}
 
 	/** The model calls of an entry, or of a subgoal's {@link Call#frame}, in order. */

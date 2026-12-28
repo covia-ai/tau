@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
@@ -129,6 +130,40 @@ class TimelineTest {
 			"renderedContext", m("toolIndex", m("complete", m("operation", GET), "skill_load", m())),
 			"conversation", Vectors.of(m("role", "assistant", "source", "transition", "ts", 5L, "toolCalls", calls)))))));
 		assertEquals(List.of("5 named.example"), left(record));
+		// The owner's operation of the same name isn't what the chat's own step runs
+		Departures.Lookup owners = new Departures.Lookup() {
+			@Override
+			public String toolServerUrl(boolean venue, String name) {
+				return null;
+			}
+
+			@Override
+			public String toolOperation(String name) {
+				return Set.of("complete", "skill_load", "fail").contains(name) ? GET : null;
+			}
+		};
+		AVector<ACell> own = Vectors.of(get("f", "fail.example").assoc(Strings.create("name"), Strings.create("fail")),
+			get("s", "load.example").assoc(Strings.create("name"), Strings.create("skill_load")));
+		record = agent("v/test/ops/llm", Vectors.of(m("role", "assistant", "source", "transition", "ts", 5L, "toolCalls", own)));
+		assertEquals(List.of("5 fail.example", "5 load.example"), Departures.fromAgent("scout", record, owners).stream()
+			.map(s -> s.time() + " " + s.destination()).toList(), "without the chat's own list of tools, it may be");
+		ACell indexed = m("config", RT.getIn(record, "config"), "sessions", m("s1", m("frames", Vectors.of(m("renderedContext",
+			m("toolIndex", m("skill_load", m())), "conversation", RT.getIn(record, "sessions", "s1", "frames", 0L, "conversation"))))));
+		assertEquals(List.of(), Departures.fromAgent("scout", indexed, owners));
+	}
+
+	@Test
+	void aStoppedReplyIsListedOnceWhetherOrNotTheTimelineHasIt() {
+		AVector<ACell> conversation = Vectors.of(
+			m("role", "assistant", "source", "transition", "ts", 10L, "content", "half", "interrupted", true),
+			m("role", "assistant", "source", "transition", "ts", 20L, "content", "half", "interrupted", true),
+			m("role", "assistant", "source", "transition", "ts", 40L, "content", "half", "interrupted", true));
+		ACell kept = turn(1, 9, modelCall(2, OPUS, Vectors.empty())).assoc(Strings.create("cancelled"), CVMBool.TRUE);
+		ACell without = m("sessionId", "s1", "start", 11L, "end", 19L, "cancelled", true);
+		// One that ended before the stopped turn, whose own entry never came
+		ACell ended = turn(21, 29, modelCall(22, OPUS, Vectors.empty()));
+		String model = " " + model(OPUS);
+		assertEquals(List.of("2" + model, "22" + model, "20" + model, "40" + model), left(agent(OPUS, conversation, kept, without, ended)));
 	}
 
 	@Test

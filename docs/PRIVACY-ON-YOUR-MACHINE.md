@@ -183,8 +183,8 @@ a schedule or a god ran directly, with each *Connect…* to a peer, and each
 agent's own record, for the model and tool calls it made, which leave no job
 record of their own. An agent's record has a timeline with every call of each
 turn that ran to its end or failed, its subgoals' included, and it keeps them
-when a chat is deleted. Any other turn (one still running, one you stopped, one
-a crash cut short) is read from its chat. The gods' records are included, since
+when a chat is deleted. A turn whose calls the timeline lacks (one still running,
+one a crash cut short, most that you stopped) is read from its chat. The gods' records are included, since
 they act for you. Only the
 venue's and Tau's own words on a call decide whether it is left out or which
 redirects it went through, never text a page or a server sent back.
@@ -192,9 +192,9 @@ redirects it went through, never text a page or a server sent back.
 ## Limits
 
 - **Some model calls show the agent's model of today.** A call in a turn that is
-  still running, that was stopped or cut short, or that is older than the
-  venue's record of each call's model is listed with the agent's model as it is
-  set now.
+  still running, that was cut short, or that is older than the venue's record of
+  each call's model is listed with the agent's model as it is set now, and so
+  are most calls in a turn you stopped.
 - **Some sends are not listed.** Apart from its look for a new version and each
   *Connect…* to a peer, what Tau itself sends (above) is not in the records
   read, nor are a bot's replies, the model call that summarises a chat, or the
