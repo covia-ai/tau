@@ -15,6 +15,10 @@ identity.
   what it offers when you open it, at most once a day, or when you press
   Refresh models
   ([CONFIGURATION.md](docs/CONFIGURATION.md#the-models-a-provider-offers)).
+- **One default model, and you see whom it changes.** Settings → Models names
+  the agents that follow your default and those that keep a model of their own,
+  and saves a key without changing any model
+  ([ONBOARDING.md](docs/ONBOARDING.md#settings-afterwards)).
 - **Skills you can find your way around.** Each directory and skill is a
   page of its own, with a path along the top that leads back, what the skill
   is for, the tools it grants by name, and the skills it leads to

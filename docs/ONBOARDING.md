@@ -94,10 +94,18 @@ unlock window, never a wrong passphrase, and recovery works without either
 
 ## Settings afterwards
 
-- **Model:** provider, model, and key. The model choice persists in
-  Tau's venue state ([APP_STATE.md](APP_STATE.md)) and applies on the
-  next message, or, saved without its provider's key, as soon as that key is
-  stored, here or in *Settings → Secrets*; the key goes to the venue's
+- **Models:** the default model, and its provider's key. Neither belongs to
+  one agent, and the page says so. The default is what new agents start with.
+  Your main assistant and the gods are kept on it, and an agent your assistant
+  made without a model of its own follows the assistant's. An agent with a
+  model of its own keeps it. The page names the agents of both kinds, and with
+  another model chosen says which of them saving would change (`ModelReach`).
+  A key is shared by every agent on that provider's models. *Save key* stores
+  one and changes no agent's model: the provider was chosen only to say whose
+  key it is, so the form goes back to the default in force. The default
+  persists in Tau's venue state ([APP_STATE.md](APP_STATE.md)) and applies on
+  the next message, or, saved without its provider's key, as soon as that key
+  is stored, here or in *Settings → Secrets*; the key goes to the venue's
   secret stores at once and never to `config.json`. Stored values are viewable,
   passphrase-gated, under *Settings → Secrets* (a passphrase remembered on
   this computer passes the gate unasked). *Test* sends the chosen model one

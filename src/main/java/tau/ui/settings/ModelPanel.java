@@ -7,12 +7,15 @@ import java.util.function.Supplier;
 import java.util.function.ToIntBiFunction;
 
 import javax.swing.DefaultComboBoxModel;
+import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 
 import com.formdev.flatlaf.FlatClientProperties;
 
 import tau.KeyCheck;
+import tau.model.ModelReach;
 import tau.model.Providers;
 import tau.ui.components.Buttons;
 import tau.ui.components.Documents;
@@ -21,14 +24,20 @@ import tau.ui.components.KeyTest;
 import tau.ui.components.Links;
 import tau.ui.components.ModelSelector;
 import tau.ui.components.PressButton;
+import tau.ui.components.SelectableText;
 import tau.ui.components.Styles;
+import net.miginfocom.swing.MigLayout;
 
 /**
- * The <b>Model</b> settings page: pick the provider and model, and replace the API
- * key, with a link to where the provider hands one out. Both apply live: a new
+ * The <b>Model</b> settings page: the owner's default model, and the API key of
+ * its provider, with a link to where the provider hands one out. Neither
+ * belongs to one agent, and the page says so: by name, which agents a new
+ * default changes and which keep a model of their own ({@link ModelReach}),
+ * and that a key is shared by all of them. <b>Save key</b> stores a key and
+ * changes no agent's model. Both apply live: a new
  * key is stored encrypted in the venue's secret stores, which model calls read
- * each time. On first run it opens once the chat is up. The <b>Save</b> action stays
- * disabled until something changes. <b>Test</b> sends the selected model one
+ * each time. On first run it opens once the chat is up. The main action stays
+ * disabled until something changes, and is named for what it saves. <b>Test</b> sends the selected model one
  * short request with the key in the field, or the stored key when the field is
  * blank, and saves no key or setting; when it passes, a button beneath the
  * answer saves what was tested and opens the chat. Leaving with a model or key
@@ -57,6 +66,15 @@ public final class ModelPanel extends SettingsPage {
 			return false;
 		}
 
+		/** A key was stored by itself: a default saved before it, and waiting for it, comes into use. */
+		default void keyStored(String providerId) {
+		}
+
+		/** The agents that follow the default model, and those that keep their own. */
+		default ModelReach reach() {
+			return ModelReach.NONE;
+		}
+
 		/** Opens the chat, once what was tested is saved. */
 		default void startChatting() {
 		}
@@ -66,6 +84,12 @@ public final class ModelPanel extends SettingsPage {
 	private final ModelSelector modelSelector = new ModelSelector();
 	private final JPasswordField keyField = Fields.secret(new JPasswordField(24));
 	private final PressButton keyLink = Buttons.web("Get an API key →", this::openKeyPage);
+	/** Whom the default model reaches, now or once what is chosen is saved. */
+	private final SelectableText reachText = SelectableText.description(" ").small();
+	/** Whose key the field takes. */
+	private final SelectableText keyText = SelectableText.description(" ").small();
+	/** Stores the key and nothing else. */
+	private final JButton saveKey = Buttons.small("Save key");
 	private final KeyTest keyTest = new KeyTest(this::keyTestCall);
 	/** The plan's included models, in their own group. */
 	private final JComboBox<Providers.Model> includedField = new JComboBox<>();
@@ -87,6 +111,10 @@ public final class ModelPanel extends SettingsPage {
 	private Rows setupRow;
 	private boolean finishingSetup;
 	static final String SAVE_AND_CHAT = "Save and start chatting";
+	/** The same after a passed test of a model other than the default, which saving makes the default. */
+	static final String DEFAULT_AND_CHAT = "Save as your default and start chatting";
+	/** The main action, by what it would save. */
+	static final String SAVE = "Save", SAVE_DEFAULT = "Save default model", SAVE_BOTH = "Save key and default model";
 	static final String NEEDS_KEY = "This provider needs a key: paste one, or choose the echo bot to look around without.";
 
 	private boolean unsavedNote;
@@ -96,9 +124,10 @@ public final class ModelPanel extends SettingsPage {
 	/** The saved choice as it is, which may be a model the lists do not hold. */
 	private String inForce;
 	private boolean syncing;
+	private ModelReach reach = ModelReach.NONE;
 
 	public ModelPanel(Handler handler, String currentModelOp) {
-		super("Save");
+		super(SAVE);
 		this.handler = handler;
 		build();
 		preselect(currentModelOp);
@@ -106,6 +135,7 @@ public final class ModelPanel extends SettingsPage {
 			if ((e.getChangeFlags() & java.awt.event.HierarchyEvent.SHOWING_CHANGED) == 0) return;
 			if (isShowing()) {
 				wasShowing = true;
+				readReach();
 				onModelSelection(); // the stored key may have changed elsewhere
 				modelSelector.opened(); // this page on view, not Settings as a whole, is what asks a provider
 			} else if (wasShowing) {
@@ -117,29 +147,30 @@ public final class ModelPanel extends SettingsPage {
 
 	private void build() {
 		keyField.setToolTipText("Your provider's API key. Stored encrypted in your Home and used from your next message.");
+		saveKey.addActionListener(e -> onSaveKey());
+		saveKey.setToolTipText("Store this key for all your agents, and change no agent's model");
 		Styles.classes(keyField, Styles.MONOSPACED);
 		modelSelector.addSelectionListener(this::onOwnSelection);
 		Documents.onChange(keyField, this::updateDirty);
 		Documents.onChange(keyField, keyTest::reset);
-		// In setup's last step the page's own button does this.
-		keyTest.onPass(SAVE_AND_CHAT, () -> !finishingSetup && (modelChanged() || keyTyped()), () -> {
-			if (onSave()) handler.startChatting();
-		});
 
 		primary.setEnabled(false);
-		primary.setToolTipText("Apply the selected model and store any new key");
+		primary.setToolTipText("Make the selected model your default and store any new key");
 		onPrimary(this::savePressed);
 
 		// Models come two ways: through your own keys, and included with a paid plan (only while it is on).
-		group("Model");
+		group("Default model");
 		setupRow = rows(() -> addSpan(tau.ui.components.SelectableText.description(
 			"One last step: choose what your agents think with. A provider needs a key; a model on this computer doesn't.")));
 		setupRow.setVisible(false);
+		addSpan(reachText, "w 10::");
 		addField("Provider", modelSelector.providerField());
 		addField("Model", modelSelector.modelField());
 		guideRow = rows(() -> addField("", modelSelector.guide()));
 		addField("", modelSelector.refreshRow());
-		addField("API key", keyField);
+		group("API key, shared by all your agents");
+		addSpan(keyText, "w 10::");
+		addField("API key", keyRow());
 		addField("", keyLink);
 		addField("", keyTest);
 		includedField.setRenderer(ModelSelector.renderer());
@@ -154,6 +185,15 @@ public final class ModelPanel extends SettingsPage {
 			addSpanLeft(freeRow);
 		});
 		includedSection.setVisible(false);
+	}
+
+	/** The key field with its own Save beside it. */
+	private JPanel keyRow() {
+		JPanel row = new JPanel(new MigLayout("insets 0, fillx, hidemode 3", "[grow,fill]8[]", ""));
+		row.setOpaque(false);
+		row.add(keyField, "growx, wmin 0");
+		row.add(saveKey, "wmin pref");
+		return row;
 	}
 
 	/** Read on the event thread when Test is pressed: the selection and any typed key. */
@@ -233,6 +273,13 @@ public final class ModelPanel extends SettingsPage {
 		guideRow.setVisible(install);
 		keyLink.setText(install ? "Get Ollama →" : keyLinkText(p.label()));
 		keyLink.setVisible(p.consoleUrl() != null && (p.needsApiKey() || install));
+	}
+
+	/** Whose key it is, said before one is pasted. */
+	static String keySharing(Providers.Provider p) {
+		if (tau.plan.IncludedModels.PROVIDER.equals(p.id())) return "Your plan covers this model, so it needs no key of yours.";
+		if (p.secretName() == null) return p.label() + " needs no key.";
+		return "This is your " + p.label() + " key, not one agent's: every agent on a model from " + p.label() + " uses it.";
 	}
 
 	/** The key field's hint: keep a stored key, paste a first one, or none needed. */
@@ -354,8 +401,7 @@ public final class ModelPanel extends SettingsPage {
 		java.util.List<String> out = new java.util.ArrayList<>();
 		if (inForce != null) {
 			Providers.Provider p = Providers.byId(Providers.providerOf(inForce));
-			String model = tau.plan.IncludedModels.isIncluded(inForce) ? tau.plan.IncludedModels.label(inForce) : Providers.label(inForce);
-			out.add("The model in use: " + model + ((p == null) ? "" : ", from " + p.label()));
+			out.add("The default model: " + inForceName() + ((p == null) ? "" : ", from " + p.label()));
 		}
 		out.addAll(shownError());
 		return out;
@@ -393,12 +439,23 @@ public final class ModelPanel extends SettingsPage {
 		// Nothing to save or test while a typed model id is still empty.
 		// Setup's last step can always be pressed: it goes on, or says what is missing.
 		primary.setEnabled((changed || finishingSetup) && currentModelId() != null);
+		boolean model = modelChanged(), key = keyTyped();
+		saveKey.setVisible(!finishingSetup);
+		saveKey.setEnabled(key);
+		if (!finishingSetup) primary.setText(!model ? SAVE : key ? SAVE_BOTH : SAVE_DEFAULT);
+		Providers.Provider p = selectedProvider();
+		keyText.setText((p == null) ? " " : keySharing(p) + (finishingSetup || !p.needsApiKey() ? ""
+			: " Save key stores it and changes no agent's model."));
+		// In setup's last step the page's own button does this.
+		keyTest.onPass(model ? DEFAULT_AND_CHAT : SAVE_AND_CHAT, () -> !finishingSetup && (modelChanged() || keyTyped()), () -> {
+			if (onSave()) handler.startChatting();
+		});
+		showReach();
 		// A different model chosen but not saved: say so, since the chat keeps the saved one until Save.
 		// Setup's last step has its own words for that at the top.
 		boolean unsavedModel = modelChanged() && !finishingSetup;
 		if (unsavedModel) {
-			Providers.Model m = selectedModel();
-			setNote("Not saved yet: press Save to use " + ((m != null) ? m.label() : "this model") + ".", false);
+			setNote("Not saved yet: your default is still " + inForceName() + ".", false);
 			unsavedNote = true;
 		} else if (unsavedNote) {
 			clearNote();
@@ -406,6 +463,24 @@ public final class ModelPanel extends SettingsPage {
 			unsavedNote = false;
 		}
 		keyTest.setTestEnabled(currentModelId() != null);
+	}
+
+	/** Says whom the default reaches: as it stands, or once the model chosen is saved. */
+	private void showReach() {
+		reachText.setVisible(!finishingSetup); // setup's first choice changes nobody's
+		Providers.Model m = selectedModel();
+		reachText.setText((modelChanged() && m != null) ? reach.changing(m.label()) : reach.standing());
+	}
+
+	/** Reads again who follows the default: agents come and go, and are given models of their own, elsewhere. */
+	private void readReach() {
+		reach = handler.reach();
+		showReach();
+	}
+
+	/** The saved default, by name. */
+	private String inForceName() {
+		return tau.plan.IncludedModels.isIncluded(inForce) ? tau.plan.IncludedModels.label(inForce) : Providers.label(inForce);
 	}
 
 	/** The page as setup's last step, until something is saved: it says so, and Save goes on to the chat. */
@@ -420,7 +495,7 @@ public final class ModelPanel extends SettingsPage {
 		if (!finishingSetup) return;
 		finishingSetup = false;
 		setupRow.setVisible(false);
-		primary.setText("Save");
+		updateDirty();
 	}
 
 	/** The primary button: Save, or setup's last step. */
@@ -457,8 +532,9 @@ public final class ModelPanel extends SettingsPage {
 		// Only when the owner moved elsewhere in the window: not while it hides, locks or quits.
 		java.awt.Window w = javax.swing.SwingUtilities.getWindowAncestor(this);
 		if (w == null || !w.isShowing()) return;
-		boolean stored = leaving((title, text) -> tau.ui.components.Dialogs.choose(this, title, text,
-			new String[] { "Save", "Discard" }));
+		String[] options = (modelChanged() && keyTyped()) ? new String[] { "Save both", "Discard", "Save key only" }
+			: new String[] { "Save", "Discard" };
+		boolean stored = leaving((title, text) -> tau.ui.components.Dialogs.choose(this, title, text, options));
 		if (!stored) {
 			tau.ui.components.Dialogs.warn(this, "Key not saved",
 				"The key couldn't be stored. Paste it again in Settings → Models and press Save.");
@@ -469,8 +545,8 @@ public final class ModelPanel extends SettingsPage {
 	 * Leaving with a model chosen or a key typed but not saved: asks whether to
 	 * save, since otherwise the chat goes on without them and nothing says so.
 	 * {@code ask} takes a title and a question and answers 0 to save, 1 to
-	 * discard, which puts the form back as it was and forgets the key, or
-	 * anything else to leave the form as it stands.
+	 * discard, which puts the form back as it was and forgets the key, 2 to
+	 * save the key alone, or anything else to leave the form as it stands.
 	 *
 	 * @return false when a key was to be saved and couldn't be
 	 */
@@ -479,10 +555,10 @@ public final class ModelPanel extends SettingsPage {
 		if (!model && !key) return true;
 		Providers.Model m = selectedModel();
 		String name = (m != null) ? m.label() : "the model you chose";
-		String title = model ? "Use " + name + "?" : "Save your " + selectedProvider().label() + " key?";
+		String title = model ? "Make " + name + " your default model?" : "Save your " + selectedProvider().label() + " key?";
 		String text = model
 			? "You chose " + name + (key ? " and entered a key" : "") + " in Settings → Models but didn't save "
-				+ (key ? "them" : "it") + ",\nso your chats still use the model saved before."
+				+ (key ? "them." : "it.") + "\n\n" + reach.changing(name)
 			: "You entered a key in Settings → Models but didn't save it,\nso your chats can't use it.";
 		return switch (ask.applyAsInt(title, text)) {
 			case 0 -> onSave();
@@ -490,6 +566,7 @@ public final class ModelPanel extends SettingsPage {
 				clearSensitive();
 				yield true;
 			}
+			case 2 -> onSaveKey();
 			default -> true;
 		};
 	}
@@ -502,6 +579,28 @@ public final class ModelPanel extends SettingsPage {
 	private String currentModelId() {
 		Providers.Model m = selectedModel();
 		return (m != null) ? m.id() : null;
+	}
+
+	/**
+	 * Stores the key alone. The provider was chosen to say whose key it is, so
+	 * the form goes back to the default in force and no agent's model changes.
+	 * False when the key couldn't be stored.
+	 */
+	boolean onSaveKey() {
+		Providers.Provider p = selectedProvider();
+		if (p == null || !keyTyped()) return true;
+		if (!handler.storeApiKey(p.id(), new String(keyField.getPassword()))) {
+			setNote("The key couldn't be stored. Paste it again and press Save key.", true);
+			unsavedNote = false;
+			Fields.flag(keyField);
+			return false;
+		}
+		boolean defaults = p.id().equals(baselineProvider);
+		handler.keyStored(p.id());
+		clearSensitive();
+		onModelSelection(); // a key is stored now, which the field's hint says
+		setNote(p.label() + " key saved" + (defaults ? ". It applies from the next message." : ". No agent's model has changed."), false);
+		return true;
 	}
 
 	/** Saves the key, if one is typed, then the model; false when the key couldn't be stored. */
@@ -524,10 +623,11 @@ public final class ModelPanel extends SettingsPage {
 		baselineModel = m.id();
 		inForce = Providers.modelOp(p.id(), m.id());
 		if (keyOk) endSetup();
+		readReach();
 		boolean keyless = p.needsApiKey() && !keyStored && !handler.hasKey(p.id());
 		unsavedNote = false; // what follows is the outcome, not that note
 		setNote(!keyOk ? "Model saved, but the key couldn't be stored. Paste it again and press Save."
-			: keyStored ? "Saved. The new key applies from the next message."
+			: keyStored ? "Saved. The new key applies from the next message, for every agent on " + p.label() + "."
 			: keyless ? "Saved, but it can't answer yet. Paste your " + p.label() + " key here and press Save." : "Saved.",
 			!keyOk || keyless);
 		if (!keyOk || keyless) Fields.flag(keyField);

@@ -30,7 +30,7 @@ import tau.ui.components.KeyTest;
 class ModelPanelKeyTest {
 
 	private static final String KEY = "made-up";
-	private static final int SAVE = 0, DISCARD = 1, CLOSED = -1;
+	private static final int SAVE = 0, DISCARD = 1, KEY_ONLY = 2, CLOSED = -1;
 
 	/** Records what the page does, with the outcomes a test chooses. */
 	private static final class Recorded implements ModelPanel.Handler {
@@ -162,6 +162,41 @@ class ModelPanelKeyTest {
 		page.keyField().setText(KEY);
 		assertTrue(page.leaving((title, text) -> SAVE));
 		assertEquals(List.of("key " + KEY, "model"), handler.done, "saved, and the person goes where they were going");
+	}
+
+	/** Pastes a key for a provider other than the default's, which chooses one of its models on the form. */
+	private String pasteAnotherProvidersKey() {
+		String before = page.ownModels().selectedModelOp();
+		page.ownModels().providerField().setSelectedItem(Providers.byId("openrouter"));
+		page.keyField().setText(KEY);
+		return before;
+	}
+
+	@Test
+	@OnEventThread
+	void aKeySavedByItselfChangesNoModel() {
+		String before = pasteAnotherProvidersKey();
+		assertTrue(page.onSaveKey());
+		assertEquals(List.of("key " + KEY), handler.done);
+		assertEquals(before, page.ownModels().selectedModelOp(), "the form shows the default still in force");
+		page.leaving((title, text) -> fail("nothing is left to save"));
+	}
+
+	@Test
+	@OnEventThread
+	void leavingWithAKeyForAnotherProviderCanSaveTheKeyAlone() {
+		pasteAnotherProvidersKey();
+		assertTrue(page.leaving((title, text) -> KEY_ONLY));
+		assertEquals(List.of("key " + KEY), handler.done);
+	}
+
+	@Test
+	@OnEventThread
+	void aKeyThatCouldNotBeStoredByItselfStaysInTheField() {
+		handler.stores = false;
+		pasteAnotherProvidersKey();
+		assertFalse(page.onSaveKey());
+		assertEquals(KEY.length(), page.keyField().getPassword().length);
 	}
 
 	@Test
