@@ -375,12 +375,12 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 	 * can't be moved now.
 	 */
 	private boolean importSavedPeers(AString owner) {
-		var source = adapterState(owner);
-		String path = source.userPath(owner, PeerSettingsStep.PENDING.toString());
-		if (source.read(path) == null) return true;
-		var adapter = engine.findAdapter(P2PAdapter.class);
-		if (adapter == null) return false;
 		try {
+			var source = adapterState(owner);
+			String path = source.userPath(owner, PeerSettingsStep.PENDING.toString());
+			if (source.read(path) == null) return true;
+			var adapter = engine.findAdapter(P2PAdapter.class);
+			if (adapter == null) return false;
 			var handle = adapter.savedPeers(engine.context(owner));
 			engine.getVenueState().execute(draft -> {
 				var state = source.inVenue(draft);

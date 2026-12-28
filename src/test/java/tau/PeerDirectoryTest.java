@@ -116,6 +116,24 @@ class PeerDirectoryTest {
 		return state.read(state.userPath(user, "peers-import"));
 	}
 
+	/** While a list can't move, its owner's directory takes no edits, which the move would undo, and no one reads what waits. */
+	@Test
+	void aListThatCannotMoveIsPrivateAndTakesNoEdits() {
+		var venue = shared.venue();
+		var user = pending("import-stuck", Maps.of(KEY, 5));
+		assertNull(venue.resolve(user.toString(), "x/brightside/peers-import"));
+		var state = venue.engine().adapterState(TauAdapter.NAME);
+		try (var quiet = ExpectedLogs.warn(TauAdapter.class, "Could not import")) {
+			var directory = venue.tau().peerDirectory(user);
+			assertFalse(directory.canSave());
+			assertThrows(IllegalStateException.class, () -> directory.save(KEY, "New"));
+			assertNotNull(stillPending(user));
+		} finally {
+			state.delete(state.userPath(user, "peers-import"));
+		}
+		assertTrue(venue.tau().peerDirectory(user).canSave());
+	}
+
 	/** Covia refuses some names version 4 took: the peer is kept, by as much of its name as can be shown. */
 	@Test
 	void aNameCoviaRefusesIsTidiedAndHoldsUpNothingElse() {

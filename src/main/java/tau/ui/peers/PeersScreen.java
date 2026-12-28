@@ -622,7 +622,7 @@ public final class PeersScreen extends JPanel {
 		};
 		c.add(Labels.small(status), "gapbottom 4");
 		if (directory != null && !directory.canSave()) {
-			c.add(Labels.small("Your saved peers can’t be shown or changed now: Covia’s P2P adapter is off, or an older list is still to be moved."), "wmin 0");
+			c.add(Labels.small("Your saved peers can’t be shown or changed now: Covia’s P2P adapter isn’t running, or an older list is still to be moved."), "wmin 0");
 		}
 		if (!discover.isSelected() && discovery.state() == P2PSource.State.JOINED) {
 			c.add(Labels.small("Choose Discover to browse other peers."));
