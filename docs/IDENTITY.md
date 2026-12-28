@@ -166,8 +166,9 @@ outside A2A agent, runs an operation on another venue or follows its job
 there, so a new install's assistant starts none of those; importing an A2A
 agent asks the owner first. An outside agent the owner has made one of their
 agents is another matter: asking it takes only the right to ask the owner's
-agents, and the call goes out on the owner's authority. Tau has no screen for
-making one yet. Outside agents reach Tau through access tokens, envoys and
+agents, and the call goes out on the owner's authority. Such an agent is a
+linked agent, which the owner makes on the Agents screen
+([REMOTE_AGENTS.md](REMOTE_AGENTS.md#linked-agents)). Outside agents reach Tau through access tokens, envoys and
 rooms ([TOOL_ACCESS.md](TOOL_ACCESS.md), [REMOTE_AGENTS.md](REMOTE_AGENTS.md)).
 
 Public web pages and searches need no `outbound` grant: they go through Tau's

@@ -129,7 +129,8 @@ hand work on say it. All of them claim only what works today. A new
 install's assistant, for one, cannot itself call an agent or venue at an
 outside address ([IDENTITY.md](IDENTITY.md#what-an-agent-may-do)). The skills
 say so and send it to what does work: a room, an envoy, or one of the owner's
-agents that stands for an outside one, which Tau has no screen for making yet.
+agents that stands for an outside one, a linked agent, which the owner makes
+on the Agents screen ([REMOTE_AGENTS.md](REMOTE_AGENTS.md#linked-agents)).
 
 `SkillLibrary` builds these directories from active adapter declarations
 during launch. It translates individual child references and whole skillsets
