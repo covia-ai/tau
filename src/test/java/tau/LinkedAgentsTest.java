@@ -1,5 +1,6 @@
 package tau;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -239,6 +240,8 @@ class LinkedAgentsTest {
 			"http://agents.example.org/rpc", (host, typed) -> true), "not even with the owner's yes");
 		assertThrows(LinkedAgents.Refused.class,
 			() -> LinkedAgents.agreeDestination("https://agents.example.org/a2a", null, (host, typed) -> true));
+		assertDoesNotThrow(() -> LinkedAgents.agreeDestination("https://agents.example.org/a2a",
+			"https://Agents.example.org:443/rpc", (host, typed) -> false), "the same place, with its port spelt out, is not asked about");
 	}
 
 	@Test
@@ -273,7 +276,7 @@ class LinkedAgentsTest {
 		assertEquals("agent", LinkedAgents.newId("…", id -> false));
 		assertEquals("A2A_MINA_KEY_2", LinkedAgents.secretName("mina", 2));
 		assertNull(LinkedAgents.base("https://agents.example.org/a2a?token=abc"), "nothing secret rides in the address");
-		String longest = LinkedAgents.newId("x".repeat(80), id -> true == id.length() < 41);
+		String longest = LinkedAgents.newId("x".repeat(80), id -> id.length() < 41);
 		assertTrue(Tau.validSecretName(LinkedAgents.secretName(longest, 50)), "a long name's numbered key still has a valid name");
 		assertFalse(new LinkedAgents.Link("Mina", base, "key-nine", LinkedAgent.Accepts.AGENTS).toString().contains("key-nine"));
 	}

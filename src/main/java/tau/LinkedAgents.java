@@ -235,9 +235,15 @@ public final class LinkedAgents {
 		}
 		String there = LinkedAgent.host(endpoint);
 		String here = LinkedAgent.host(address);
-		if (there != null && !there.equals(here) && (ask == null || !ask.sendTo(there, here))) {
+		if (!origin(named).equals(origin(typed)) && (ask == null || !ask.sendTo(there, here))) {
 			throw new Refused("The agent's card sends messages to " + there + ", not " + here + ". Nothing was linked.");
 		}
+	}
+
+	/** The host and port an address reaches, the scheme's own port filled in where it names none. */
+	private static String origin(URI uri) {
+		int port = (uri.getPort() >= 0) ? uri.getPort() : ("https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80);
+		return uri.getHost().toLowerCase(Locale.ROOT) + ":" + port;
 	}
 
 	/** What {@code config.accepts} holds for a choice; null for the owner and their agents, which is Covia's default. */

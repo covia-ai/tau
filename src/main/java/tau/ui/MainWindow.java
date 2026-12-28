@@ -2936,7 +2936,9 @@ public final class MainWindow extends JFrame {
 		@Override
 		public void linkAgent() {
 			tau.LinkedAgents.Link link = tau.ui.agents.LinkAgentPanel.showDialog(MainWindow.this);
-			if (link != null) app.linkAgent(link);
+			if (link == null) return;
+			tau.ui.components.Toast.show(topBar, "Linking " + link.name() + "…", "plug", tau.ui.components.Tone.ACCENT);
+			app.linkAgent(link);
 		}
 
 		@Override

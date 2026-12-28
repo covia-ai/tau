@@ -3931,13 +3931,12 @@ public final class Tau {
 			return;
 		}
 		String name = link.name().trim();
+		String did = actingDID(id, v);
+		Venue owner = v.clientAs(did);
 		if (!linking.compareAndSet(false, true)) {
 			tau.ui.components.Dialogs.warn(window, title, "Another agent is still being linked. Try again in a moment.");
 			return;
 		}
-		String did = actingDID(id, v);
-		Venue owner = v.clientAs(did);
-		window.showSystemMessage("Linking " + name + "…");
 		Thread t = new Thread(() -> {
 			String aid;
 			try {
@@ -3946,9 +3945,15 @@ public final class Tau {
 					@Override
 					public boolean storeIfAbsent(String secret, String value) {
 						if (!validSecretName(secret) || DRIVES_KEY.equals(secret)) return false;
-						boolean kept = store.storeIfAbsent(Strings.create(secret), Strings.create(value), v.secretKey());
-						if (kept) v.durable();
-						return kept;
+						if (!store.storeIfAbsent(Strings.create(secret), Strings.create(value), v.secretKey())) return false;
+						try {
+							v.durable();
+						} catch (RuntimeException e) {
+							// Not on disk, so not kept: nothing of it stays behind.
+							store.deleteIfPresent(Strings.create(secret));
+							throw e;
+						}
+						return true;
 					}
 
 					@Override
@@ -3958,14 +3963,18 @@ public final class Tau {
 				}, (host, typed) -> {
 					boolean[] yes = new boolean[1];
 					try {
-						SwingUtilities.invokeAndWait(() -> yes[0] = tau.ui.components.Dialogs.confirm(window, title,
-							tau.ui.components.Dialogs.message("Send your key to " + host + "?",
-								name + "'s card says its messages go to " + host + ", not " + typed
-									+ ". Your key would be sent there with each message."), "Link it"));
+						SwingUtilities.invokeAndWait(() -> {
+							// Only whoever started the link answers, and never over a locked window.
+							if (locked || !did.equals(actingPrincipal())) return;
+							yes[0] = tau.ui.components.Dialogs.confirm(window, title,
+								tau.ui.components.Dialogs.message("Send your key to " + host + "?",
+									name + "'s card says its messages go to " + host + ", not " + typed
+										+ ". Your key would be sent there with each message."), "Link it");
+						});
 					} catch (Exception e) {
 						return false;
 					}
-					return yes[0];
+					return yes[0] && !locked;
 				});
 			} catch (Exception e) {
 				log.warn("Could not link agent {}: {}", name, e.toString());
