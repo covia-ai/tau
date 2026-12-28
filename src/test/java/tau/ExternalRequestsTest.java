@@ -100,22 +100,47 @@ class ExternalRequestsTest {
 		RequestContext asker = engine().stepContext(engine().harnessContext(owner, Strings.create("words-asker")), Strings.create("words-asker"));
 		Provenance.Reader assistant = Provenance.Reader.agent(engine(), owner, Strings.create("words-reader")),
 			god = Provenance.Reader.agent(engine(), home, Strings.create(Odin.AGENT_ID));
-		String told = TauAdapter.REQUEST_PROVENANCE, toldGods = told + God.OWNER_ON_THE_LINE;
 
+		// Each as the line starts, and as it stands in what the reader is told
 		record Line(RequestContext from, Provenance.Reader to, String words, String told) {
 		}
 		for (Line line : java.util.List.of(
-			new Line(engine().requestContext(owner, null), assistant, "your owner", told),
-			new Line(asker, assistant, "sibling agent", told),
-			new Line(engine().requestContext(home, null), assistant, "the venue", told),
-			new Line(RequestContext.of(owner("line-words-other")), assistant, "user did:", told),
-			new Line(engine().requestContext(home, null), god, "your owner", toldGods),
-			new Line(engine().requestContext(owner, null), god, "user did:", toldGods),
-			new Line(asker, god, "agent did:", toldGods))) {
+			new Line(engine().requestContext(owner, null), assistant, "your owner directly", "your owner alone, directly"),
+			new Line(asker, assistant, "sibling agent g/", "sibling agent (another of your owner's agents, such as g/"),
+			new Line(engine().requestContext(home, null), assistant, "the venue", ", the venue, "),
+			new Line(engine().requestContext(owner("line-words-other"), null), assistant, "user did:", "user did:"),
+			new Line(engine().requestContext(home, null), god, "your owner", "\"your owner\" is Tau itself"),
+			new Line(engine().requestContext(owner, null), god, "user did:", "user did:"),
+			new Line(asker, god, "agent did:", "agent did:"))) {
 			String said = Provenance.of(Maps.of(Fields.CALLER, line.from().getAuthorityDID(), Fields.ROUTE, line.from().getRoute())).text(line.to());
 			assertTrue(said.startsWith(line.words()), said);
-			assertTrue(line.told().replaceAll("\\s+", " ").contains(line.words()), "told of: " + line.words());
+			assertTrue((line.to() == god ? God.OWNER_ON_THE_LINE : TauAdapter.REQUEST_PROVENANCE).contains(line.told()), line.told());
 		}
+	}
+
+	/** A message without a line came as the one before it did, or from the owner directly when there is none: agents are told so. */
+	@Test
+	void aMessageWithoutAFromLineCameAsTheLastOneDid() throws Exception {
+		AString owner = owner("line-kept");
+		String id = "line-kept-helper";
+		prepare(owner, id);
+		RequestContext self = engine().requestContext(owner, null), token = engine().requestContext(owner,
+			engine().tokens().lookup(new Tokens(engine(), owner).create("kept", TokenPreset.UNRESTRICTED.scope(id)).bearer()));
+		ACell sid = null;
+		int sent = 0;
+		for (RequestContext as : java.util.List.of(self, token, token, self)) {
+			AMap<AString, ACell> input = Maps.of(Fields.AGENT_ID, id, Fields.MESSAGE, "message " + sent++);
+			sid = RT.getIn(run("v/ops/agent/chat", (sid == null) ? input : input.assoc(Fields.SESSION_ID, sid), as), Fields.SESSION_ID);
+		}
+		java.util.Map<String, String> lines = new java.util.LinkedHashMap<>();
+		String last = null;
+		for (ACell message : RT.<ACell>ensureVector(RT.getIn(TestAdapter.CAPTURED_LLM_INPUT.get(Strings.create(id)), "messages"))) {
+			String role = String.valueOf(RT.getIn(message, "role")), content = String.valueOf(RT.getIn(message, "content"));
+			if ("system".equals(role)) last = content.startsWith("[From ") ? content.replaceAll("\\[From (your owner \\S+(?: token)?).*\\]", "$1") : null;
+			if ("user".equals(role) && content.startsWith("message ")) lines.put(content, String.valueOf(last));
+			if (!"system".equals(role)) last = null;
+		}
+		assertEquals(java.util.List.of("null", "your owner via token", "null", "your owner directly"), java.util.List.copyOf(lines.values()));
 	}
 
 	@Test

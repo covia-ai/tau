@@ -397,8 +397,9 @@ as a `From` line before the message for the model. The route names authenticated
 principals and handovers through tokens, channels, agents and sudo. A token
 identifies its issuer, not the person holding it. A copied label in message
 text cannot replace the recorded route. Unreadable routes are marked unknown.
-What Tau's agents are told of that line is `TauAdapter.REQUEST_PROVENANCE`,
-worded as Covia's own agent templates are. In the chat, *via* names the token,
+Covia leaves the line out when the owner's messages, or those through one
+token, keep arriving the same way, so the last line covers what follows it.
+Tau tells its agents how to read all this in `TauAdapter.REQUEST_PROVENANCE`. In the chat, *via* names the token,
 channel, room or other user a message came from, read from the same record and
 never from the words sent with it
 ([TOOL_ACCESS.md](TOOL_ACCESS.md#who-a-message-came-from)).

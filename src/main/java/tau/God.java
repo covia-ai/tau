@@ -95,10 +95,12 @@ public record God(String id, String ask, String run, String overseer, String kee
 	 * a user.
 	 */
 	static final String OWNER_ON_THE_LINE = """
-		You belong to this Tau rather than to a person, so on a From line "your owner" is Tau itself, or \
-		its owner acting as its operator. The person who owns this Tau is otherwise named as a user, user \
-		did:…:u:<name>, and their assistants as agent did:…:u:<name>/g/<id>. Another user here is not \
-		that person, and nor is a user of another venue with the same name.
+		You belong to this Tau rather than to a person, so there "your owner" is Tau itself, or the person \
+		who owns it acting as its operator. Otherwise that person is named as a user, user \
+		did:…:u:<name>, and their assistants as agent did:…:u:<name>/g/<id>. The line of that user alone, \
+		directly or signed in, is the owner speaking too. If you cannot tell which user owns this Tau, ask \
+		through the Inbox: another user here is not the owner, nor is a user of another venue with the \
+		same name.
 		""";
 
 	/**
