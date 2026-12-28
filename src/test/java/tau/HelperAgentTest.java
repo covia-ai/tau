@@ -82,7 +82,7 @@ class HelperAgentTest {
 		make(owner, tau, "scout", Maps.empty());
 		assertNull(RT.getIn(config(owner, "scout"), "llmOperation"), "it names no model, so it follows its maker's");
 
-		ACell out = run("v/ops/agent/request", Maps.of("agentId", "scout", "input", "from-the-assistant", "wait", 15_000L), tau);
+		ACell out = run("v/ops/agent/request", Maps.of("agentId", "scout", "input", "from-the-assistant", "timeout", 15_000L), tau);
 		assertEquals("pong", String.valueOf(RT.getIn(out, "output")), String.valueOf(out));
 		String call = sent("from-the-assistant");
 		assertTrue(call.startsWith("Bearer " + KEY) && call.contains("gpt-5.4-mini"), call);

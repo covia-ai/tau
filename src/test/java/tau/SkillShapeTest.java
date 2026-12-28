@@ -107,7 +107,8 @@ class SkillShapeTest {
 		return RT.ensureString(value).toString();
 	}
 
-	private static ACell read(String name) throws IOException {
+	/** A shipped skill as its file declares it, before {@link SkillLibrary} turns its children into a directory. */
+	static ACell read(String name) throws IOException {
 		try (InputStream in = TauSkillsAdapter.class.getResourceAsStream("/tau/skills/" + name + ".json")) {
 			assertNotNull(in, name + ".json");
 			return JSON.parse(new String(in.readAllBytes(), StandardCharsets.UTF_8));

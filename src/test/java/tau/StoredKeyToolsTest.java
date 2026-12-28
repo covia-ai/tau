@@ -102,7 +102,7 @@ class StoredKeyToolsTest {
 			"llmOperation", "v/ops/langchain/openai", "model", "stub", "acceptTasks", true,
 			"url", "http://localhost:" + stub.getAddress().getPort() + "/v1", "caps", AgentPermissions.ASSISTANT)),
 			RequestContext.of(owner));
-		ACell out = run("v/ops/agent/request", Maps.of("agentId", "Tau", "input", "ping", "wait", 15_000L), RequestContext.of(owner));
+		ACell out = run("v/ops/agent/request", Maps.of("agentId", "Tau", "input", "ping", "timeout", 15_000L), RequestContext.of(owner));
 		assertEquals("pong", String.valueOf(RT.getIn(out, "output")));
 		assertTrue(seen.contains("/v1/chat/completions Bearer " + TOKEN), "the provider got the key: " + seen);
 	}

@@ -479,7 +479,7 @@ public final class WebGateway extends AAdapter {
 			CVMLong.create(page.status()), "type", WebPages.mime(page.type()), "from", "the site " + site,
 			"notice", NOTICE.formatted("the site " + site));
 		if (sent.size() > 1) out = out.assoc(Strings.create("redirects"), Strings.create(REDIRECTED.formatted(hosts(sent))));
-		return withBody(out, page, false);
+		return withBody(out, page, false, sent);
 	}
 
 	ACell search(RequestContext ctx, Caller caller, ACell input) {
@@ -505,7 +505,7 @@ public final class WebGateway extends AAdapter {
 		AMap<AString, ACell> out = Maps.of("query", query, "site", host, "status", CVMLong.create(page.status()),
 			"from", "the search site " + host, "notice", NOTICE.formatted("the search site " + host));
 		if (sent.size() > 1) out = out.assoc(Strings.create("redirects"), Strings.create(REDIRECTED.formatted(hosts(sent))));
-		return withBody(out, page, true);
+		return withBody(out, page, true, sent);
 	}
 
 	/**
@@ -616,10 +616,15 @@ public final class WebGateway extends AAdapter {
 		return String.join(", ", out);
 	}
 
-	/** The page's readable text, its title, and whether it was cut short, added to {@code out}. */
-	private static ACell withBody(AMap<AString, ACell> out, WebPages.Page page, boolean results) {
+	/**
+	 * The page's readable text, its title, and whether it was cut short, added
+	 * to {@code out}. One that can't be read says where its redirects went, as
+	 * {@link #reading} does.
+	 */
+	private static ACell withBody(AMap<AString, ACell> out, WebPages.Page page, boolean results, List<URI> sent) {
 		if (!WebPages.readable(page.type())) {
-			throw new InvalidInputException(String.format(NOT_TEXT, WebPages.mime(page.type())));
+			throw new InvalidInputException(String.format(NOT_TEXT, WebPages.mime(page.type()))
+				+ ((sent.size() > 1) ? " " + OPENED.formatted(hosts(sent)) : ""));
 		}
 		String raw = WebPages.decode(page.body(), page.type());
 		String title = null;

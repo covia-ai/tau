@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.BiConsumer;
 
 import convex.core.data.ACell;
@@ -29,6 +30,11 @@ import covia.venue.RequestContext;
  * individual refs would let them jump ahead of w/skills. Apply the same
  * choice of variant on every route, including indirect Covia reveals.
  * The original adapters and their consumers keep their own definitions.
+ *
+ * <p>A skill is listed by the last part of its address, so two skills that
+ * share one cannot both be listed: {@link #standIns()} names each place where
+ * one was listed for another, and {@code SkillLibraryTest} holds the list of
+ * those that are meant.</p>
  */
 final class SkillLibrary {
 	static final String BRANCH = "v/skills/tau-";
@@ -48,7 +54,10 @@ final class SkillLibrary {
 	private final Map<String, AMap<AString, ACell>> sources = new LinkedHashMap<>();
 	private final Map<String, String> preferred = new HashMap<>();
 	private final Map<String, AMap<AString, ACell>> compiled = new HashMap<>();
-	private final Set<String> unavailable = new HashSet<>();
+	/** The address each listed name was built from. */
+	private final Map<String, String> compiledFrom = new HashMap<>();
+	private final Map<String, String> standIns = new TreeMap<>();
+	private final Set<String> unavailable;
 
 	SkillLibrary(Engine engine) {
 		// During bootstrap the catalogue may still be awaiting publication.
@@ -58,7 +67,12 @@ final class SkillLibrary {
 				if (path.startsWith("v/skills/")) sources.put(path, inTau(path, adapter.installedMetadata(hash)));
 			});
 		}
-		// With Covia's connections switched off, an install keeps the skills it has.
+		keepOwn(engine);
+		unavailable = unavailable(engine);
+	}
+
+	/** Where Covia's connections are switched off, an install keeps the skills it has at {@link TauSkillsAdapter#NOW_COVIAS}. */
+	private void keepOwn(Engine engine) {
 		RequestContext venue = RequestContext.of(engine.getDIDString());
 		for (String path : TauSkillsAdapter.NOW_COVIAS) {
 			String covias = TauSkillsAdapter.COVIA_CONNECTIONS + "/" + name(path);
@@ -67,11 +81,27 @@ final class SkillLibrary {
 			if (kept == null) kept = RT.ensureMap(engine.resolvePath(Strings.create(OlderInstall.skillPath(path)), venue));
 			if (kept != null) sources.put(covias, kept);
 		}
+	}
+
+	/** The shipped skills this venue lists under no parent, because the adapter each needs is not on it. */
+	static Set<String> unavailable(Engine engine) {
+		Set<String> out = new HashSet<>();
 		if (!engine.hasAdapter("speech")) {
-			unavailable.add(TauSkillsAdapter.VOICE);
-			unavailable.add(TauSkillsAdapter.SPEAKING);
+			out.add(TauSkillsAdapter.VOICE);
+			out.add(TauSkillsAdapter.SPEAKING);
 		}
-		if (!engine.hasAdapter("claudecode")) unavailable.add(TauSkillsAdapter.CODING_CLAUDE_CODE);
+		if (!engine.hasAdapter("claudecode")) out.add(TauSkillsAdapter.CODING_CLAUDE_CODE);
+		return out;
+	}
+
+	/**
+	 * Each skill that another takes the place of, by address: the one a parent
+	 * named, then the one that name leads to. Two addresses of one skill, such
+	 * as a venue entry point and its copy in its own family, are not counted.
+	 * Filled by {@link #publish}.
+	 */
+	Map<String, String> standIns() {
+		return standIns;
 	}
 
 	void addTau(String path, AMap<AString, ACell> metadata) {
@@ -93,7 +123,8 @@ final class SkillLibrary {
 		return path.substring(path.lastIndexOf('/') + 1);
 	}
 
-	private static String exposedName(String path) {
+	/** The name a skill is listed under: its own, but for the two messaging bots, which share theirs with a platform. */
+	static String listedAs(String path) {
 		return switch (path) {
 			case "v/skills/adapters/discord", "v/skills/adapters/telegram" -> name(path) + "-bot";
 			default -> name(path);
@@ -119,7 +150,8 @@ final class SkillLibrary {
 	}
 
 	private void compile(String path, BiConsumer<String, AMap<AString, ACell>> publish) {
-		String name = exposedName(path);
+		String name = listedAs(path);
+		compiledFrom.put(name, path);
 		AMap<AString, ACell> metadata = sources.get(path);
 		if (!name.equals(name(path))) metadata = metadata.assoc(Fields.NAME, Strings.create(name));
 		AMap<AString, ACell> facet = RT.ensureMap(metadata.get(K_SKILL));
@@ -150,6 +182,7 @@ final class SkillLibrary {
 		compiled.put(name, metadata.assoc(K_SKILL, facet));
 		children.forEach((child, source) -> {
 			if (!compiled.containsKey(child)) compile(source, publish);
+			standsIn(source, compiledFrom.get(child));
 			publish.accept(directory + "/" + child, compiled.get(child));
 		});
 	}
@@ -170,12 +203,22 @@ final class SkillLibrary {
 		return kept.isEmpty() ? facet.dissoc(Fields.TOOLS) : facet.assoc(Fields.TOOLS, kept);
 	}
 
+	/** Note that {@code listed} takes the place of {@code named}, unless they are one skill at two addresses. */
+	private void standsIn(String named, String listed) {
+		if (named.equals(listed)) return;
+		AMap<AString, ACell> asked = sources.get(named);
+		if (asked != null && !asked.equals(sources.get(listed))) standIns.put(named, listed);
+	}
+
 	private void addChild(Map<String, String> children, String path) {
-		String name = exposedName(path);
+		String name = listedAs(path);
 		String source = preferred.getOrDefault(name, path);
+		standsIn(path, source);
 		if (unavailable.contains(source)) return;
 		if (sources.containsKey(source)) {
-			children.put(name, source);
+			String earlier = children.put(name, source);
+			// A parent that names two skills of one name lists the later alone.
+			if (earlier != null) standsIn(earlier, source);
 		} else if (path.startsWith(TauSkillsAdapter.SKILLSET + "/")) {
 			throw new IllegalStateException("Unknown Tau skill " + path);
 		}
