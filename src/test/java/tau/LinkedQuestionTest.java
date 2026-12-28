@@ -101,7 +101,8 @@ class LinkedQuestionTest {
 			String jobId = handed.getID().toHexString();
 			long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(T);
 			JobList.Job row = JobList.find(venue.engine().jobs().getJobs(as), owner, jobId);
-			while ((row == null || !row.waiting()) && System.nanoTime() < deadline) {
+			// The record says it waits a moment before it carries the question.
+			while ((row == null || row.question() == null) && System.nanoTime() < deadline) {
 				Thread.sleep(10);
 				row = JobList.find(venue.engine().jobs().getJobs(as), owner, jobId);
 			}
