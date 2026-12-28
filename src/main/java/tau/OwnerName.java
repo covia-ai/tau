@@ -29,8 +29,8 @@ final class OwnerName {
 
 	private static final String OP_UPDATE = "v/ops/agent/update";
 	private static final long TIMEOUT_SECONDS = 20;
-	/** How long an agent that refuses is tried for, and the waits between tries. */
-	private static final long GIVE_UP_MILLIS = 15 * 60_000, FIRST_WAIT_MILLIS = 1_000, LONGEST_WAIT_MILLIS = 30_000;
+	/** How long an agent that refuses is tried for, and the waits between tries, each of which leaves a job. */
+	private static final long GIVE_UP_MILLIS = 15 * 60_000, FIRST_WAIT_MILLIS = 1_000, LONGEST_WAIT_MILLIS = 2 * 60_000;
 
 	private OwnerName() {
 	}
@@ -69,7 +69,7 @@ final class OwnerName {
 			if (told == null || told.toString().equals(name)) continue;
 			ACell load = Maps.of(ChatSession.CONTEXT_LOAD_KEY, Maps.of("input", Maps.of("userName", Strings.create(name))));
 			try {
-				venue.engine().jobs().invokeInternal(OP_UPDATE, // no job kept: the owner didn't start this
+				venue.engine().jobs().invokeInternal(OP_UPDATE,
 					Maps.of(Fields.AGENT_ID, agent, Fields.CONFIG, Maps.of(Fields.LOADS, load)), RequestContext.of(Strings.create(owner)))
 					.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
 			} catch (InterruptedException e) {
