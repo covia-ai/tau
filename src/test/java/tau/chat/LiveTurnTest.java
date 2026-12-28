@@ -94,6 +94,7 @@ class LiveTurnTest {
 		assertTrue(t.apply(event("inference:end", Maps.of("content", "Here they are.")), null));
 		assertEquals("Here they are.", t.reply());
 		assertFalse(t.interrupted());
+		assertNull(t.brokenOff());
 		assertEquals(2, t.activity().steps().size());
 	}
 
@@ -120,8 +121,10 @@ class LiveTurnTest {
 		t.apply(event("inference:progress", Maps.of("content", "a goal of its own", "depth", 1L)), null);
 		assertNull(t.reply(), "a goal's own text is not the reply");
 		t.apply(event("inference:progress", Maps.of("content", "The answer")), null);
+		assertEquals("The answer", t.brokenOff(), "should the turn end before the call is known to have failed");
 		assertTrue(t.apply(event("inference:end", Maps.of("content", "The answer is", "error", "lost")), null));
 		assertTrue(t.interrupted());
+		assertEquals("The answer is", t.brokenOff());
 		assertEquals("The answer is", t.reply());
 
 		assertTrue(t.apply(event("inference:start", Maps.empty()), null), "another call starts afresh");

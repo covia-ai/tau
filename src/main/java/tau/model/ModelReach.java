@@ -14,7 +14,7 @@ import covia.venue.Engine;
 
 /**
  * Whom a change of the owner's default model changes, by name: the agents
- * that follow it, and those with a model of their own, which it leaves alone.
+ * that follow it, and those that don't, which it leaves alone.
  * Settings → Models says both before the owner saves.
  */
 public record ModelReach(List<String> follow, List<String> keep) {
@@ -74,8 +74,8 @@ public record ModelReach(List<String> follow, List<String> keep) {
 
 	private String kept() {
 		if (keep.isEmpty()) return "";
-		return " " + names(keep) + (one(keep) ? " has a model of its own, which stays as it is."
-			: " have models of their own, which stay as they are.");
+		return " " + names(keep) + (one(keep) ? " doesn't use the default, and stays as it is."
+			: " don't use the default, and stay as they are.");
 	}
 
 	private static boolean one(List<String> names) {

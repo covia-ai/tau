@@ -101,7 +101,7 @@ memory at `n/memory` (across sessions, not shared with the owner's other
 agents), its sessions, and the skills it can see. The owner writes a new
 agent's system prompt in the New agent dialog, starting from a template, and
 can change it later on the agent's Agent tab; the standard agent's follows
-Settings and `config.json`, and a god's is fixed. The new agent's chat
+`config.json`, and a god's is fixed. The new agent's chat
 explains [model warnings](ONBOARDING.md#settings-afterwards) once. Other
 setup warnings, such as two skills of one name, appear in the creation
 dialog in Covia's words (`ChatSession.createWarnings`). What it knows of the owner
@@ -112,7 +112,9 @@ day, date and time zone at the start of the session.
 An agent's page, its Agent tab, reads in three blocks. At the top, who it
 is: its mark, name and run state, its permissions as a chip (*Scoped* in
 green, *Unrestricted* in amber) with a *Change permissions* button (*See
-what it may do* when there is no choice to offer), and its model. The
+what it may do* when there is no choice to offer), its model, with *Change
+model* and where that model comes from, and whose key it uses
+([An agent's model](#an-agents-model)). The
 standard assistant is made by its first message; until then the tab says it
 hasn't started. Then what
 it may do: three tiles that say how far its permissions reach, how many
@@ -124,6 +126,35 @@ turn, the system prompt, what is in every turn, always-on tools, skill libraries
 summary) is kept under a *Details* fold; *Unavailable* stays in view, in
 red, whenever it has entries. In a chat, the agent's name in the header and
 the info button beside it open this page, as Cmd-I (Ctrl-I) does.
+
+### An agent's model
+
+`AgentModel` reads an agent's model from its record, and where it comes from:
+
+- **Its own.** An agent the owner made keeps the model it was given, whatever
+  the default becomes. *Change model* on its page, or the model's name by the
+  message box in its chat, changes it for that agent alone, from its next
+  message. The form's title names the agent.
+- **The owner's default**, chosen in *Settings → Models*
+  ([ONBOARDING.md](ONBOARDING.md#settings-afterwards)). The standard assistant
+  follows it, or can be given a model of its own in the same form, and put back
+  on the default there. `config.ownModel` marks its record while it has its
+  own. The gods always use the default.
+- **Its maker's**, for an agent the assistant made: the assistant's own, which
+  it follows, or one the assistant named. The owner can't change either on its
+  page, since it thinks with the assistant's authority (below). A scoped
+  assistant can let the agents it makes use only the model it has itself, so
+  one made for the assistant's present model can't use it once the assistant
+  has another. The form names those before the change; the assistant can then
+  change them.
+
+A key belongs to the owner, not to an agent: there is one for each provider,
+shared by all their agents, and the page says which one the agent uses. An
+agent whose configuration names a key of its own (`config.apiKey`, which an
+agent or an outside tool can set) uses that, and the page says so. Moving it to
+another provider clears that key, with the address and options meant for the
+last one, so no provider is sent another's key. A model whose provider has no
+key yet is refused in the form.
 
 *Limit on one turn*, under *Details*, is how many tool steps the agent may
 take before its turn is stopped (`TurnLimit`). *Change limit* writes the
@@ -196,7 +227,7 @@ Unrestricted is not offered with it. Its model is an Ollama model, chosen from
 those Ollama reports installed, and Ollama must answer at a loopback address.
 The agent is created with `config.privateAgent`; whether it is still private
 is read from its record each time (`PrivateAgent.state`): its caps a subset of
-the template's and its model local. The chat shows "Stays on this computer"
+the template's and its model local; *Change model* accepts no other. The chat shows "Stays on this computer"
 while it is, and its page says when it no longer is. `PrivateAgentTest` walks
 the venue's catalogue to show the caps cover no operation that reaches off
 the computer. See [PRIVACY-ON-YOUR-MACHINE.md](PRIVACY-ON-YOUR-MACHINE.md).
@@ -223,7 +254,8 @@ author does not hold, and an agent it makes without caps gets none.
 **The agents it makes** think with its authority, not the owner's: Covia runs
 an agent's model calls as whoever made it. One whose config names no model
 runs on the assistant's, the one the owner chose, and follows it when the owner
-chooses another. For those calls the assistant holds two grants
+chooses another. So its page has no *Change model*, and names the assistant
+instead. For those calls the assistant holds two grants
 (`ModelUse`): the use of that model's key and the way to its provider, both
 bound to the provider's address and gated by `v/ops/tau/confirm-model`, which
 lets through only a call of that model, with the same provider options. So neither the assistant nor a helper

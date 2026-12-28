@@ -73,9 +73,10 @@ with your plan*, in its provider list; *Settings → Models* gives them a
 group of that name below your own providers, with one choice in force
 across the two, and no key field for an included model. *New agent* offers
 them too while a plan is linked and working, and its note then says the
-agent uses a model included with your plan. Without a working plan
+agent uses a model included with your plan; so does *Change model* on an
+agent. Without a working plan
 *Settings → Models* shows one row in the group that opens Settings → Plan,
-and *New agent* offers none.
+and the two forms offer none.
 
 ## The Plan page
 

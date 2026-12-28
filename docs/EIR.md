@@ -107,12 +107,12 @@ the owner's: she says what fails and where.
 
 ## Known limits
 
-- She thinks with the chat's model, so a fault in the model itself (no key,
+- She thinks with your default model, so a fault in the model itself (no key,
   a provider down) stops her too. Tau warns about a missing key at start.
 - A fault that stops the venue from starting is beyond any god; store repair
   and the last good build handle that ([LAUNCH.md](LAUNCH.md)).
 - Chat setup preserves caps, but refreshes the main assistant's configured
-  prompt, model and standard tools. Repairs to those parts must agree with
+  prompt and standard tools, and its model: your default, or the one you gave it. Repairs to those parts must agree with
   Settings and Tau's code ([SKILLS.md](SKILLS.md)).
 - She is asked about the owner's chat assistant when its fault persists;
   another agent's fault reaches her only when someone asks.
