@@ -39,8 +39,8 @@ import covia.venue.Engine;
  * permissions than the owner's choices on the same page; a
  * {@value ClaudeCode#PROJECT} entry moves Tau's own project.
  *
- * <p>Only the owner writes the file, through Settings: it sits outside every
- * file root, and no operation reads or changes it. A folder that would let a
+ * <p>Settings writes the file: it sits outside every file root, and no
+ * operation reads or changes it. A folder that would let a
  * job read Tau's settings or data is refused when chosen and
  * again each time the folders are applied ({@link #usable}), since what a
  * path leads to can change after it was saved.</p>

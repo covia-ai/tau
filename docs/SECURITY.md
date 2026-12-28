@@ -144,7 +144,7 @@ The data home is the directory holding `config.json`, by default
 | `operator-token.json` | **plaintext** venue operator bearer token, after explicit opt-in | Anyone who reads it can act as the venue itself until it expires (a day at most): its users, adapters and secrets, and relaunching Tau into any jar, since the venue's authority also answers the relaunch card. Not needed for recovery; removed on quit and on recovery |
 | `config.json`, `prefs.properties`, `file-roots.json`, `trusted-sites.json`, `claude-code-folders.json` | plaintext, no secrets; folder overrides include local paths and access choices; trusted sites are the owner's changes to `trustedSites`; the Claude Code folders are the ones chosen in Settings, none of which may hold these files or the store ([INTEGRATIONS.md](INTEGRATIONS.md#choosing-folders-in-settings)) | Back up when customised; a snapshot copies them all ([Backups](#backups)) |
 | `backups/` | copies of `venue.etch`, `identity.enc`, `vault.salt`, `config.json`, `prefs.properties`, `file-roots.json`, `trusted-sites.json`, `claude-code-folders.json` and an older install's `identity.json`; the store and envelope stay encrypted, the settings files plain | The last five snapshots, and the latest from before a format change ([Backups](#backups)); a copy of the store is as sensitive as the store |
-| `skills/`, `files/`, `code/` | plaintext, the owner's own | Outside the encrypted store; back up if they matter. Review third-party skill instructions and the tools they expose; `code/tau` is a checkout Claude Code works in as your OS user, once you turn coding jobs on: an allow list of developer commands runs without asking and the rest is refused, unless you choose Claude Code's own `auto` checks ([INTEGRATIONS.md](INTEGRATIONS.md#claude-code)) |
+| `skills/`, `files/`, `code/` | plaintext, the owner's own | Outside the encrypted store; back up if they matter. Review third-party skill instructions and the tools they expose; `code/tau` is a checkout Claude Code works in as your OS user, once you turn coding jobs on: a job starts with an allow list of developer commands that run without asking, and the rest is refused unless you choose Claude Code's own `auto` checks or the job is given others ([INTEGRATIONS.md](INTEGRATIONS.md#claude-code)) |
 | `model-lists/` | plaintext, no secrets: the models each provider listed, and when it was asked ([CONFIGURATION.md](CONFIGURATION.md#the-models-a-provider-offers)) | Not needed; safe to delete |
 | `logs/` | plaintext, rotated | Not needed; may contain operational detail |
 | `run/` | a copy of the jar a relaunch started from another build | Not needed; it is code that runs as the OS user ([LAUNCH.md](LAUNCH.md#relaunch)) |
@@ -393,21 +393,21 @@ one trust boundary.
 ## External requests
 
 Covia records a request's route separately from its content and renders it
-as a venue-verified `From` label for the model. The route names authenticated
+as a `From` line before the message for the model. The route names authenticated
 principals and handovers through tokens, channels, agents and sudo. A token
 identifies its issuer, not the person holding it. A copied label in message
 text cannot replace the recorded route. Unreadable routes are marked unknown.
-In the chat, a message an outside tool sent through a named token shows *via*
-that token's name. Tau reads the name only from the line the venue writes at
-the head of a task, on a turn the venue wrote itself, never from the words
-sent with it
-([TOOL_ACCESS.md](TOOL_ACCESS.md)).
+Covia leaves the line out when the owner's messages, or those through one
+token, keep arriving the same way, so the last line covers what follows it.
+Tau tells its agents how to read all this in `TauAdapter.REQUEST_PROVENANCE`. In the chat, *via* names the token,
+channel, room or other user a message came from, read from the same record and
+never from the words sent with it
+([TOOL_ACCESS.md](TOOL_ACCESS.md#who-a-message-came-from)).
 
 **A signed owner login does not identify an external tool.** An MCP request
-using one, including Tau's optional local-tool login, has the same `auth`
-route as the owner speaking directly. The model receives no external-source
-label for an initial message on that route. Use a named access token when
-the agent needs to distinguish the tool from the owner; a copied login
+using one, including Tau's optional local-tool login, reads as from the owner,
+signed in over MCP. That says how it arrived, not which tool sent it. Use a
+named access token when the agent needs to tell the tool from the owner; a copied login
 cannot prove the owner's presence or intent.
 
 Tau's shared context and the gods' instructions require the whole route to

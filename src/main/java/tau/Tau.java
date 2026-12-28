@@ -1503,6 +1503,35 @@ public final class Tau {
 	}
 
 	/**
+	 * The owner's agents that a change of the default model changes, and those
+	 * with a model of their own, by name: the standard assistant and the gods
+	 * are kept on the default, and an agent that names no model follows its
+	 * maker's. A linked agent thinks elsewhere, so it is in neither list. A read
+	 * of the in-process lattice.
+	 */
+	public tau.model.ModelReach modelReach() {
+		EmbeddedVenue v = venue;
+		Identity id = identity;
+		if (v == null || id == null) return tau.model.ModelReach.NONE;
+		return modelReach(v, id.userDID(v.did()), config.chat().agentId());
+	}
+
+	static tau.model.ModelReach modelReach(EmbeddedVenue v, String did, String standard) {
+		AString main = covia.grid.Principals.agentDID(Strings.create(did), Strings.create(standard));
+		List<String> follow = new ArrayList<>(), keep = new ArrayList<>();
+		follow.add(AgentRef.displayName(v.agentRecord(did, standard), standard, standard));
+		for (String aid : v.agents(did)) {
+			if (aid.equals(standard)) continue;
+			ACell record = v.agentRecord(did, aid);
+			if (record == null || tau.model.LinkedAgent.of(record) != null) continue;
+			(tau.model.ModelReach.follows(v.engine(), record, main) ? follow : keep)
+				.add(AgentRef.displayName(record, aid, standard));
+		}
+		for (God god : Gods.ALL) follow.add(god.id());
+		return new tau.model.ModelReach(List.copyOf(follow), List.copyOf(keep));
+	}
+
+	/**
 	 * Every step the venue's records show leaving this computer, for the
 	 * Record's filter ({@link Departures}): the acting principal's job records,
 	 * its agents' conversations, and, for the owner, the gods' conversations,
@@ -4739,7 +4768,7 @@ public final class Tau {
 					case PAUSE -> JobList.pause(acting, job.id());
 					case RESUME -> JobList.resume(acting, job.id());
 					case CANCEL -> JobList.cancel(acting, job.id());
-					case MESSAGE -> JobList.message(acting, job.id(), message);
+					case MESSAGE -> JobList.message(acting, job, message);
 				}
 				note = switch (control) {
 					case PAUSE -> "Asked to pause " + job.title() + ".";

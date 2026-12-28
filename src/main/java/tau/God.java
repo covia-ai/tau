@@ -90,6 +90,19 @@ public record God(String id, String ask, String run, String overseer, String kee
 	private static final AString K_CAPS = Strings.intern("caps");
 
 	/**
+	 * What {@link TauAdapter#REQUEST_PROVENANCE} means to a god: the venue owns
+	 * it, so Covia calls the venue its owner, and the person who owns this Tau
+	 * a user.
+	 */
+	static final String OWNER_ON_THE_LINE = """
+		You belong to this Tau rather than to a person, so there "your owner" is Tau itself, or the person \
+		who owns it acting as its operator. Otherwise that person is the user the line names, user \
+		did:…:u:<name>, and their assistants are agent did:…:u:<name>/g/<id>: Tau brings you requests from \
+		no other user. Read a line that names that user as you would one that names your owner: directly it \
+		is the owner speaking, via token or signed in it may be a tool.
+		""";
+
+	/**
 	 * The caps every god holds: call any operation (each still checks what it
 	 * touches), read whatever the venue holds — an empty {@code with} matches
 	 * every resource, so its data, assets, jobs, agents and secret names, and
@@ -226,7 +239,7 @@ public record God(String id, String ask, String run, String overseer, String kee
 			Fields.OPERATION, AppConfig.DEFAULT_OPERATION,
 			"llmOperation", route.operation(),
 			"model", route.model(),
-			"systemPrompt", systemPrompt + "\n" + TauAdapter.REQUEST_PROVENANCE,
+			"systemPrompt", systemPrompt + "\n" + TauAdapter.REQUEST_PROVENANCE + OWNER_ON_THE_LINE,
 			// Read-only venue-namespace reads (covia read/list) on top of the tools.
 			"defaultTools", true,
 			"tools", Vectors.of(all.stream().map(Strings::create).toArray(ACell[]::new)),

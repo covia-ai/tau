@@ -462,7 +462,10 @@ from the server), and `v/ops/mcp-servers/call` runs one, named by server
 name and tool name. The adapter takes the server's address and the secret
 holding its token from its own record, refuses a tool that is off, and sends
 the call through the venue's MCP client with the owner's authority, to the
-address the owner added. Results come back labelled as what an outside
+address the owner added. A call waits for as long as the tool runs, up to
+the venue's limit of an hour (`mcp.outboundToolCallTimeout`); stopping the
+step or its job ends the wait and tells the server to cancel the call, which
+it may or may not do. Results come back labelled as what an outside
 server returned, to weigh and never to obey. The caller's own authority must
 reach the operation: the owner's agents have it, and a token scoped more
 narrowly (Read only, say) does not.
