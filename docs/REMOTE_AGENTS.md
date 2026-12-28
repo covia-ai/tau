@@ -125,12 +125,14 @@ owner in person (`tau.LinkedAgents`):
 
 1. The key is kept as a secret of the owner's, under a name no secret has
    (`A2A_<NAME>_KEY`). It is stored directly, so it is in no job's record.
-2. `v/ops/a2a/import-agent` reads the agent's card at the address and writes
-   its import.
-3. The card says where the agent's messages go, and the key goes with them.
-   If that is another host than the address names, the owner is asked first,
-   naming both. If the address was https and the card's is not, the link is
-   refused. The form warns when a key is given for an address without https.
+2. With a key, `v/ops/a2a/raw/agent-card` reads the agent's card first. The
+   card says where the agent's messages go, and the key goes with them. If
+   that is another host than the address names, the owner is asked, naming
+   both. If the address was https and the card's is not, the link is refused.
+   The form warns when a key is given for an address without https.
+3. `v/ops/a2a/import-agent` reads the card and writes its import, told the
+   origin the owner agreed to (`auth.origin`) when it is not the address's
+   own. An import that names another place than was agreed is taken back.
 4. `v/ops/agent/create` makes the external agent from that import, with the
    name and `accepts` chosen.
 

@@ -140,7 +140,8 @@ class LinkedAgentsTest {
 		synchronized (CARD) {
 			seen.clear();
 			id = o.link(new LinkedAgents.Link("Mina", base + "/", "key-one", LinkedAgent.Accepts.AGENTS));
-			assertEquals(List.of("card Bearer key-one"), seen, "the card is read with the key, and nothing else is sent");
+			assertEquals(List.of("card Bearer key-one", "card Bearer key-one"), seen,
+				"the card is read with the key, once to see where it leads and once to import it, and nothing else is sent");
 		}
 		assertEquals("mina", id);
 		LinkedAgent linked = LinkedAgent.of(o.record(id));
@@ -225,6 +226,15 @@ class LinkedAgentsTest {
 				assertNull(o.record("mina"));
 				assertTrue(o.secretNames().isEmpty(), "declined, nothing is kept");
 				assertFalse(LinkedAgents.imported(o.client(), "mina"));
+				// Agreed to, the link is made and its messages go where the card says.
+				String agreed = LinkedAgents.link(o.client(), new LinkedAgents.Link("Mina", base, "key-five", LinkedAgent.Accepts.AGENTS),
+					id -> o.record(id) != null, o.secrets(), (host, typed) -> true);
+				assertEquals(elsewhere, LinkedAgent.of(o.record(agreed)).endpoint());
+				seen.clear();
+				assertNotNull(o.run("v/ops/agent/chat", Maps.of("agentId", agreed, "message", "hello")));
+				assertEquals(List.of("send Bearer key-five"), seen);
+				o.run("v/ops/agent/delete", Maps.of("agentId", agreed, "remove", true));
+				o.run("v/ops/covia/delete", Maps.of("path", "w/a2a/agents/" + agreed));
 				// With no key there is nothing to send elsewhere, so nothing to ask.
 				assertEquals("mina", LinkedAgents.link(o.client(), new LinkedAgents.Link("Mina", base, "", LinkedAgent.Accepts.AGENTS),
 					id -> o.record(id) != null, o.secrets(), (host, typed) -> false));
@@ -261,6 +271,17 @@ class LinkedAgentsTest {
 		assertTrue(why.contains("401"), why);
 		assertFalse(why.toLowerCase(java.util.Locale.ROOT).contains("model"), why);
 		assertFalse(why.contains("wrong"), "the key is not in the reason");
+	}
+
+	@Test
+	void theEndpointIsChosenFromACardAsTheImportChoosesIt() {
+		ACell current = Maps.of("url", "https://old.example/rpc", "supportedInterfaces", Vectors.of(
+			Maps.of("url", "https://grpc.example/x", "protocolBinding", "GRPC"),
+			Maps.of("url", "https://first.example/rpc", "protocolBinding", "JSONRPC", "protocolVersion", "0.3"),
+			Maps.of("url", "https://now.example/rpc", "protocolBinding", "JSONRPC", "protocolVersion", "1.0")));
+		assertEquals("https://now.example/rpc", LinkedAgents.endpointOf(current));
+		assertEquals("https://old.example/rpc", LinkedAgents.endpointOf(Maps.of("url", "https://old.example/rpc")));
+		assertNull(LinkedAgents.endpointOf(Maps.of("name", "Nowhere")));
 	}
 
 	@Test
