@@ -1076,6 +1076,7 @@ public final class ChatPanel extends JPanel {
 		if (items.isEmpty() && displayed.isEmpty() && emptyState.getParent() == column && (!keepNotes || notes.isEmpty())) return;
 		column.clear();
 		displayed.clear();
+		queuedRows.clear();
 		if (!keepNotes) {
 			notes.clear();
 			waitedFor.clear();
@@ -1137,6 +1138,7 @@ public final class ChatPanel extends JPanel {
 		List<SessionHistory.Item> items = List.copyOf(displayed);
 		column.clear();
 		displayed.clear();
+		queuedRows.clear();
 		Component fold = null;
 		int next = 0;
 		for (SessionHistory.Item it : items) {
@@ -1190,6 +1192,7 @@ public final class ChatPanel extends JPanel {
 	public void clearMessages() {
 		column.clear();
 		displayed.clear();
+		queuedRows.clear();
 		notes.clear();
 		waitedFor.clear();
 		failureShown = 0;
@@ -1683,9 +1686,10 @@ public final class ChatPanel extends JPanel {
 		if (s == null) return;
 		long version = bindingVersion;
 		// Sent mid-reply, it waits in the venue's queue until the turn in progress ends.
-		addTurn("user", text, SessionHistory.originOf(message), busy);
+		SessionHistory.Message shown = new SessionHistory.Message("user", text, SessionHistory.originOf(message), busy);
+		addMessage(shown);
 		if (busy) {
-			enqueue(s, version, message);
+			enqueue(s, version, message, shown, text);
 			focusInput();
 			return;
 		}
@@ -1794,9 +1798,10 @@ public final class ChatPanel extends JPanel {
 	}
 
 	/** Deliver a follow-up to the venue queue without waiting for the active reply. */
-	private void enqueue(ChatSession s, long version, ACell message) {
+	private void enqueue(ChatSession s, long version, ACell message, SessionHistory.Message shown, String text) {
 		CompletableFuture<String> accepted = acceptedSession;
 		if (accepted == null) {
+			unqueue(shown, text);
 			appendError("This chat isn't ready yet. Nothing was sent; send it again in a moment.");
 			return;
 		}
@@ -1821,6 +1826,10 @@ public final class ChatPanel extends JPanel {
 			if (failure != null) {
 				Throwable cause = unwrap(failure);
 				log.warn("Queued chat delivery failed", cause);
+				// It is not waiting in the venue's queue, so its row stops saying
+				// so and its words go back to the box. Whether anything received
+				// it is for the failure's own line to say.
+				unqueue(shown, text);
 				showFailure(cause);
 			} else {
 				conversationCommitted.accept(result.sessionId());
@@ -1831,6 +1840,27 @@ public final class ChatPanel extends JPanel {
 	private void addTurn(String role, String text) {
 		addTurn(role, text, null, false);
 	}
+
+	/**
+	 * Takes back a queued message whose delivery failed: its row goes, and its
+	 * words return to the box, under anything the owner has typed since.
+	 */
+	private void unqueue(SessionHistory.Message shown, String text) {
+		Component row = queuedRows.remove(shown);
+		for (int i = displayed.size() - 1; i >= 0; i--) {
+			if (displayed.get(i) == shown) {
+				displayed.remove(i);
+				break;
+			}
+		}
+		if (row != null) column.remove(row);
+		input.setText(input.getText().isBlank() ? text : input.getText().stripTrailing() + "\n" + text);
+		column.revalidate();
+		column.repaint();
+	}
+
+	/** The rows of messages sent while a reply was on its way, by the message itself. */
+	private final java.util.Map<SessionHistory.Message, Component> queuedRows = new java.util.IdentityHashMap<>();
 
 	/** The header over the chat: who it is with, the way to its page, and whether the chat is private. */
 	private void buildChatHead() {
@@ -1938,6 +1968,7 @@ public final class ChatPanel extends JPanel {
 			underReply(row);
 			refreshPrivate();
 		} else column.add(row);
+		if (added.waiting()) queuedRows.put(added, row);
 		column.revalidate();
 		scrollToBottom();
 	}

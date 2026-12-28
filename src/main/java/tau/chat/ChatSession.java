@@ -534,6 +534,13 @@ public final class ChatSession {
 		return (agentName != null) ? agentName : config.agentId();
 	}
 
+	/** The name the owner knows the agent by: the one this chat gave it, else the one on its record, else its id. */
+	private String shownName(ACell info) {
+		if (agentName != null) return agentName;
+		AString recorded = RT.ensureString(RT.getIn(info, Fields.CONFIG, Fields.NAME));
+		return (recorded == null || recorded.toString().isBlank()) ? config.agentId() : recorded.toString();
+	}
+
 	/** Whether {@code e} is the venue refusing work because the agent is suspended, by Covia's code for it. */
 	static boolean isSuspended(Throwable e) {
 		for (Throwable t = e; t != null; t = t.getCause()) {
@@ -658,7 +665,7 @@ public final class ChatSession {
 			// Stopped on purpose: say so, and leave it to whoever stopped it.
 			if (isSuspended(e)) {
 				ACell info = agentInfo();
-				if (Suspension.deliberate(info)) throw new SuspendedException(displayName(), Suspension.reason(info), e);
+				if (Suspension.deliberate(info)) throw new SuspendedException(shownName(info), Suspension.reason(info), e);
 				log.warn("Agent is suspended ({}); resuming and retrying", e.getMessage());
 				resume();
 				try {

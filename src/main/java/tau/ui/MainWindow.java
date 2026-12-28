@@ -267,7 +267,7 @@ public final class MainWindow extends JFrame {
 
 		// The conversation menu beside Send acts on the conversation on screen.
 		chatPanel.orbitFor(app::actingPrincipal, () -> currentAgentId, this::openOrbitNode);
-		// A linked agent may be waiting for an answer to a question the venue could not pass on.
+		// A linked agent runs elsewhere: when it is slow the chat says what that may mean.
 		chatPanel.noteSlowReplies(agent -> tau.model.LinkedAgent.of(app.agentRecord(agent)) != null);
 		chatPanel.onAsking(ids -> {
 			lastAsking = ids;
@@ -471,7 +471,8 @@ public final class MainWindow extends JFrame {
 				JPanel form = new JPanel(new net.miginfocom.swing.MigLayout("insets 8, fillx, wrap 1", "[grow,fill]"));
 				form.setOpaque(false);
 				form.add(tau.ui.components.SelectableText.description("The new key replaces the one kept in your Secrets as "
-					+ secret + ", and is sent with the next message.").small().unfocusable(), "growx, wmin 0");
+					+ secret + ", and is sent with the next message. A chat begun with the old key may not carry on: "
+					+ "if one fails, start a new chat.").small().unfocusable(), "growx, wmin 0");
 				form.add(key);
 				if (!Dialogs.form(MainWindow.this, "Replace key", form)) return;
 				String value = new String(key.getPassword()).trim();
@@ -1231,22 +1232,6 @@ public final class MainWindow extends JFrame {
 
 	private AccessPanel makeAccess() {
 		return new AccessPanel(new AccessPanel.Host() {
-			@Override
-			public boolean reachesRooms(String name) {
-				tau.EmbeddedVenue v = app.venue();
-				if (v == null) return false;
-				try {
-					for (var t : new tau.Tokens(v.engine(), convex.core.data.Strings.create(app.actingPrincipal())).list()) {
-						if (!name.equals(String.valueOf(t.name()))) continue;
-						String caps = String.valueOf(t.record().get(convex.core.data.Strings.create("caps")));
-						return caps.contains("x/room") || caps.contains("unrestricted");
-					}
-				} catch (Exception e) {
-					// unreadable: say nothing about rooms
-				}
-				return false;
-			}
-
 			@Override
 			public void openRooms() {
 				go(Destination.ROOMS);
@@ -3801,19 +3786,12 @@ public final class MainWindow extends JFrame {
 		}
 
 		@Override
-		public List<String> roomTokens() {
-			List<String> out = new java.util.ArrayList<>();
-			tau.EmbeddedVenue v = app.venue();
-			if (v == null) return out;
+		public List<String> roomTokens(tau.rooms.Rooms.Room room) {
 			try {
-				for (var t : new tau.Tokens(v.engine(), convex.core.data.Strings.create(app.actingPrincipal())).list()) {
-					String caps = String.valueOf(t.record().get(convex.core.data.Strings.create("caps")));
-					if (caps.contains("x/room") || caps.contains("unrestricted")) out.add(String.valueOf(t.name()));
-				}
-			} catch (Exception e) {
-				// tokens unreadable: the details say none reach rooms
+				return app.tokensReaching(room);
+			} catch (RuntimeException e) {
+				return List.of(); // tokens unreadable: the room opens all the same
 			}
-			return out;
 		}
 
 		@Override public void openInJobs(String jobId) { MainWindow.this.openInJobs(jobId); }

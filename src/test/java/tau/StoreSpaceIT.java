@@ -62,7 +62,7 @@ class StoreSpaceIT {
 			assertFalse(space.takeRequest(), "so the launch after it does not compact again");
 
 			StoreSpace.Compacted compacted = space.compact(new Config(config));
-			assertTrue(compacted.collected(), compacted.summary());
+			assertTrue(compacted.smaller(), compacted.summary());
 			assertTrue(compacted.before() > 8 << 20, compacted.summary());
 			assertTrue(compacted.before() - compacted.after() >= 8 << 20, "the replaced value is gone: " + compacted.summary());
 			assertTrue(compacted.notice().contains("down from"), compacted.notice());
@@ -73,6 +73,24 @@ class StoreSpaceIT {
 			try (EmbeddedVenue venue = EmbeddedVenue.launch(config)) {
 				TauAdapter adapter = (TauAdapter) venue.engine().getAdapter("brightside");
 				assertEquals(Strings.create("kept"), adapter.mapSettings(owner), "and is there at the next start");
+			}
+		}
+	}
+
+	/** When its last rename fails, Covia opens the store again as it was and hands that back. */
+	@Test
+	void aStoreCoviaCouldNotReplaceIsNotCalledCompacted() throws Exception {
+		try (StoreTestDirectory directory = new StoreTestDirectory()) {
+			Path store = directory.path().resolve("venue.etch");
+			AMap<AString, ACell> config = SharedVenue.config(directory.path()).assoc(Config.STORE, Strings.create(store.toString()));
+			EmbeddedVenue.launch(config).close();
+			StoreSpace.Compacted compacted = new StoreSpace(store).compact(new Config(config), (opened, file, etch, retain) -> {
+				opened.close();
+				return (etch != null) ? EtchStore.create(file, etch) : EtchStore.create(file);
+			});
+			try (EtchStore running = compacted.store()) {
+				assertFalse(compacted.smaller(), compacted.summary());
+				assertFalse(compacted.notice().contains("down from"), compacted.notice());
 			}
 		}
 	}
@@ -90,7 +108,7 @@ class StoreSpaceIT {
 
 			StoreSpace.Compacted compacted = new StoreSpace(store).compact(new Config(config));
 			try (EtchStore running = compacted.store()) {
-				assertTrue(compacted.collected() && compacted.after() < compacted.before() / 4, compacted.summary());
+				assertTrue(compacted.smaller() && compacted.after() < compacted.before() / 4, compacted.summary());
 				assertEquals(Strings.create("kept"), running.getRootData());
 			}
 			try (EtchStore reopened = EtchStore.create(store.toFile(), new Config(config).getEtchConfig())) {
