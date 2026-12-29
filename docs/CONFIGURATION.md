@@ -504,7 +504,8 @@ after a Home has left the network. Discovery alone grants no access to an agent.
 ### `chat`
 
 Describes the agent the window talks to. The agent is created on first use and
-its configuration re-applied before the first message of each run.
+its configuration re-applied before the first message of each run, except the parts of Tau's
+setup that were [changed on the agent](SKILLS.md#what-the-assistant-starts-with).
 Conversation history is kept across restarts and configuration changes.
 Startup can submit separate work for the gods ([LAUNCH.md](LAUNCH.md#the-startup-pass)).
 

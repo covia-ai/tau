@@ -25,6 +25,7 @@ import javax.swing.SwingUtilities;
 import com.formdev.flatlaf.FlatClientProperties;
 
 import tau.AgentInfo;
+import tau.chat.SetupDefaults;
 import tau.AllowedChange;
 import tau.chat.AgentActivity;
 import tau.model.TurnLimit;
@@ -107,6 +108,10 @@ public final class AgentInspector {
 	static final String CHANGE_MODEL = "Change model";
 	/** The link that asks for a new limit on the agent's tool steps. */
 	static final String CHANGE_LIMIT = "Change limit";
+	/** The section that names the parts of its setup the owner has changed. */
+	static final String CHANGED = "Changed from " + APP_NAME + "'s setup";
+	/** The link under one of them that gives it back Tau's default. */
+	static final String USE_DEFAULT = "Use " + APP_NAME + "'s default";
 	/** The fold that holds everything technical. */
 	static final String DETAILS = "Details";
 
@@ -217,16 +222,18 @@ public final class AgentInspector {
 	/** As above, with the permission choice in full; {@code choice} null when not offered. */
 	public static JComponent view(AgentInfo.Summary a, AgentActivity.Call call, Consumer<String> saveInstructions,
 			Runnable stop, Choice choice) {
-		return view(a, call, saveInstructions, stop, choice, null, null, null);
+		return view(a, call, saveInstructions, stop, choice, null, null, null, null);
 	}
 
 	/**
 	 * As above; {@code askAgain} takes back one of the changes the agent is always allowed, and
 	 * {@code saveLimit} takes a new limit on its tool steps, null for the default, and {@code changeModel}
-	 * asks for another model for it, where the owner may change that (each null: not offered).
+	 * asks for another model for it, where the owner may change that, and {@code restore} gives a part of
+	 * its setup back Tau's default (each null: not offered).
 	 */
 	public static JComponent view(AgentInfo.Summary a, AgentActivity.Call call, Consumer<String> saveInstructions,
-			Runnable stop, Choice choice, Consumer<AllowedChange> askAgain, Consumer<Long> saveLimit, Runnable changeModel) {
+			Runnable stop, Choice choice, Consumer<AllowedChange> askAgain, Consumer<Long> saveLimit, Runnable changeModel,
+			Consumer<SetupDefaults.Part> restore) {
 		JPanel view = new JPanel(new BorderLayout());
 		view.setOpaque(false);
 		Readout doc = document(a, choice, askAgain);
@@ -238,7 +245,7 @@ public final class AgentInspector {
 		List<PressButton> actions = choiceActions(view, a, choice);
 		if (!actions.isEmpty()) body.add(Buttons.linkRow(actions), "gapleft 24, gaptop 2, gapbottom 6");
 		Disclosure details = new Disclosure(Labels.heading(DETAILS),
-			detailsDocument(a, saveInstructions, saveLimit)).compact();
+			detailsDocument(a, saveInstructions, saveLimit, restore)).compact();
 		details.header().setToolTipText("Its identity, model and queue, limit on a turn, instructions, what is pinned into every turn, "
 			+ "always-on tools, skill libraries, and the venue's raw summary.");
 		body.add(details, "growx, wmin 0, gapleft 14, gapright 14, gaptop 6, gapbottom 14");
@@ -344,7 +351,7 @@ public final class AgentInspector {
 		boolean link = linked(a) != null;
 		Chip kind = new Chip(link ? "Linked" : a.standard() ? "Standard" : "Custom");
 		kind.setToolTipText(link ? "An agent that lives outside Tau, which your Home reaches over A2A." : a.standard()
-			? APP_NAME + "'s standard agent: Tau keeps its instructions and standard tools up to date."
+			? APP_NAME + "'s standard agent: Tau keeps its instructions and standard tools up to date, except what you change."
 			: "Created from the agents pane; it keeps the model and instructions it was given.");
 		title.add(kind);
 		if (stop != null && "RUNNING".equals(a.status())) {
@@ -487,8 +494,13 @@ public final class AgentInspector {
 			Character.toUpperCase(asks.charAt(0)) + asks.substring(1));
 	}
 
-	/** Everything technical about the agent, for the Details fold: nothing that was on the page is dropped. */
 	static Readout detailsDocument(AgentInfo.Summary a, Consumer<String> saveInstructions, Consumer<Long> saveLimit) {
+		return detailsDocument(a, saveInstructions, saveLimit, null);
+	}
+
+	/** Everything technical about the agent, for the Details fold: nothing that was on the page is dropped. */
+	static Readout detailsDocument(AgentInfo.Summary a, Consumer<String> saveInstructions, Consumer<Long> saveLimit,
+			Consumer<SetupDefaults.Part> restore) {
 		Readout d = new Readout();
 		d.pair("Id", a.id()).tip("The name the venue knows the agent by. Its record lives under it in the owner's namespace.");
 		d.pair("Agent ID", a.did()).tip("The agent's own identifier (its DID), distinct from its owner's: the address it acts as. It has no key of its own; it acts under its owner's identity, within its capabilities.");
@@ -514,6 +526,16 @@ public final class AgentInspector {
 		} else if (a.standard()) {
 			d.note("Set in Settings and config.json.");
 		}
+		List<SetupDefaults.Part> changed = changedParts(a);
+		if (!changed.isEmpty()) {
+			d.section(CHANGED).tip("Parts of its setup that no longer are as " + APP_NAME + " gave them. An update of "
+				+ APP_NAME + " leaves them alone.");
+			for (SetupDefaults.Part part : changed) {
+				d.prose(part.label);
+				if (restore != null) d.link(USE_DEFAULT, () -> confirmRestore(d, a.name(), part, restore));
+			}
+			d.note(APP_NAME + " keeps these as they are, and keeps the rest of the setup up to date.");
+		}
 		d.section("In every turn").tip("Context pinned by configuration: read afresh each turn and watched for change, "
 			+ "so the agent always has it without loading anything.");
 		for (String c : a.context()) d.prose(c);
@@ -535,7 +557,24 @@ public final class AgentInspector {
 		return d;
 	}
 
-	/** Asks for new instructions, starting from the current ones, and saves them unless cancelled, blank or unchanged. */
+	/** The parts of a Tau-made agent's setup that were changed since Tau gave them; none for any other agent. */
+	static List<SetupDefaults.Part> changedParts(AgentInfo.Summary a) {
+		ACell config = convex.core.lang.RT.getIn(record(a), covia.api.Fields.CONFIG);
+		boolean ours = tau.chat.AgentSetup.contextInput(convex.core.lang.RT.ensureMap(
+			convex.core.lang.RT.getIn(config, covia.api.Fields.LOADS)))[0] != null;
+		return ours ? SetupDefaults.changed(config) : List.of();
+	}
+
+	/** Gives {@code part} back Tau's default once the owner has seen what that is. */
+	private static void confirmRestore(JComponent parent, String name, SetupDefaults.Part part,
+			Consumer<SetupDefaults.Part> restore) {
+		StringBuilder will = new StringBuilder("It replaces what " + name + " has now with:\n");
+		for (String line : SetupDefaults.words(part)) will.append("\n  • ").append(line);
+		if (Dialogs.confirm(parent, part.label, Dialogs.message("Use " + APP_NAME + "'s default?", will.toString()), "Use default")) {
+			restore.accept(part);
+		}
+	}
+
 	/** What the agent page says about a private agent, or null for one not made private. */
 	static String privacyLine(tau.model.PrivateAgent.State state) {
 		if (state == null) return null;
@@ -675,6 +714,7 @@ public final class AgentInspector {
 		return sb.toString();
 	}
 
+	/** Asks for new instructions, starting from the current ones, and saves them unless cancelled, blank or unchanged. */
 	private static void editInstructions(JComponent parent, AgentInfo.Summary a, Consumer<String> save) {
 		TextArea area = new TextArea(16, 60);
 		area.setLineWrap(true);

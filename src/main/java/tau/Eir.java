@@ -138,8 +138,9 @@ public final class Eir {
 
 		After an upgrade, bring the owner's account up to date with it. Each agent of theirs that Tau made \
 		carries the tau-context load; put it onto Tau's current setup with v/ops/tau/upgrade-agent, \
-		which changes only Tau's standard parts and keeps the agent's prompt, model, name, caps and the owner's \
-		pins, so it loses nothing: do it and report. A skill of theirs in w/skills that shares a name with one \
+		which changes only Tau's standard parts and keeps the agent's prompt, model, name, caps, the owner's \
+		pins and any standard part changed since Tau gave it, so it loses nothing: do it and report, naming what \
+		it lists as kept. What it kept is the owner's choice: never put it back yourself. A skill of theirs in w/skills that shares a name with one \
 		Tau ships under v/skills/tau shadows it: when theirs looks like an older copy rather than their \
 		own variant, offer to replace it, showing what differs. An agent whose own tools or loads name something \
 		that no longer resolves, or that Covia keeps only for compatibility, gets the same offer. Leave the \

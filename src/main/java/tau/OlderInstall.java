@@ -19,7 +19,7 @@ public final class OlderInstall {
 	/** The main assistant's id where {@code config.json} names none. */
 	static final String AGENT_ID = "Brightside";
 	/** Where the shipped skills were; an agent may pin one there or list the directory. */
-	static final String SKILLSET = "v/skills/brightside";
+	public static final String SKILLSET = "v/skills/brightside";
 	/** The log-reading skill's path below {@link #SKILLSET}, the one whose own name changed. */
 	static final String LOGS = SKILLSET + "/diagnostics/brightside-logs";
 	/** The owner's Discord bot. */

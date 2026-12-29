@@ -14,11 +14,12 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
-import tau.chat.AgentSetup;
+import tau.chat.SetupDefaults;
 import tau.chat.ChatSession;
 import convex.core.data.ACell;
 import convex.core.data.AMap;
 import convex.core.data.AString;
+import convex.core.data.AVector;
 import convex.core.data.Maps;
 import convex.core.data.Strings;
 import convex.core.data.Vectors;
@@ -104,18 +105,23 @@ class EirTest {
 	void anUpgradeBringsTausPartsUpToDateAndKeepsTheOwners() throws Exception {
 		String agent = "eir-upgrade";
 		new ChatSession(user, echoChat(agent)).ensureAgent();
+		AVector<ACell> older = Vectors.of(Strings.create("v/ops/memory")), own = Vectors.of(Strings.create("w/skills"));
 		AMap<AString, ACell> narrowed = Maps.of("caps", Vectors.of(Maps.of("with", "w/", "can", "crud/read")));
 		run(user, "v/ops/agent/update", Maps.of(Fields.AGENT_ID, agent, Fields.CONFIG,
-			narrowed.assoc(Strings.create("tools"), Vectors.empty())
+			// As an older Tau left its tools, with its record of having given them.
+			narrowed.assoc(Strings.create("tools"), older)
+				.assoc(Strings.create("tauDefaults"), Maps.of("tools", Strings.create(older.getHash().toHexString())))
+				.assoc(Strings.create("skillsets"), own)
 				.assoc(Strings.create("systemPrompt"), Strings.create("The owner's own words."))));
 
 		AMap<AString, ACell> upgrade = Maps.of("operation", "v/ops/brightside/upgrade-agent",
 			"input", Maps.of(Fields.AGENT_ID, agent), "user", userDID, "reason", "Tau's setup changed.");
 		ACell first = asEir(upgrade);
 		assertEquals(Strings.create("updated"), RT.getIn(first, "outcome"), String.valueOf(first));
+		assertEquals(Vectors.of(Strings.create("skillsets")), RT.getIn(first, "kept"), "it says what it left alone");
 		ACell config = RT.getIn(venue.agentRecord(userDID, agent), Fields.CONFIG);
-		assertEquals(RT.getIn(AgentSetup.config(AppConfig.DEFAULT_OPERATION, AppConfig.ECHO_LLM_OPERATION, "", null,
-			null, null, null), "tools"), RT.getIn(config, "tools"), "Tau's tools are back");
+		assertEquals(SetupDefaults.of(SetupDefaults.Part.TOOLS), RT.getIn(config, "tools"), "an older default is brought up to date");
+		assertEquals(own, RT.getIn(config, "skillsets"), "what the owner changed is kept");
 		assertEquals(Strings.create("The owner's own words."), RT.getIn(config, "systemPrompt"), "the prompt is kept");
 		assertEquals(narrowed.get(Strings.create("caps")), RT.getIn(config, "caps"), "and so are the caps the owner set");
 

@@ -456,6 +456,11 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public void restorePart(String agentId, tau.chat.SetupDefaults.Part part) {
+				app.restoreAgentPart(agentId, part);
+			}
+
+			@Override
 			public void changeModel(String agentId) {
 				MainWindow.this.changeModel(agentId);
 			}

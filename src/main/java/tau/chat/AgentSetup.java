@@ -20,7 +20,6 @@ import convex.core.data.AMap;
 import convex.core.data.AString;
 import convex.core.data.Maps;
 import convex.core.data.Strings;
-import convex.core.data.Vectors;
 import convex.core.data.prim.CVMBool;
 import convex.core.data.prim.CVMLong;
 import covia.adapter.agent.AbstractLLMAdapter;
@@ -33,18 +32,22 @@ import covia.api.Fields;
  *
  * <p>An agent's configuration has two kinds of part. Tau's {@link #STANDARD}
  * parts — the operation, tools, memory pins, skill sources, the Tau context
- * load and taking tasks — are Tau's to keep current. The rest — prompt, model, name, caps and
+ * load and taking tasks — are Tau's to keep current, except one the owner has
+ * changed, which stays theirs ({@link SetupDefaults}). The rest — prompt, model, name, caps and
  * the owner's own pins — is written when the agent is created, and afterwards
  * only when a caller passes it, so an agent the owner has shaped keeps its own.
  * The gods are not made here ({@code God}).
  */
 public final class AgentSetup {
 
-	/** The configuration keys that are Tau's standard parts, kept current on an existing agent. */
-	public static final Set<AString> STANDARD = Set.of(
-		Fields.OPERATION, Strings.intern("defaultTools"), Strings.intern("tools"), Strings.intern("toolCallTimeoutMs"),
-		Strings.intern("context"), Fields.LOADS, Strings.intern("skills"), Strings.intern("skillsets"),
-		Strings.intern("acceptTasks"));
+	/** The configuration keys that are Tau's standard parts, kept current on an existing agent where the owner hasn't changed them. */
+	public static final Set<AString> STANDARD = standardKeys();
+
+	private static Set<AString> standardKeys() {
+		Set<AString> keys = new java.util.HashSet<>(Set.of(Fields.OPERATION, Fields.LOADS, SetupDefaults.GIVEN));
+		for (SetupDefaults.Part part : SetupDefaults.Part.values()) keys.add(part.key);
+		return Set.copyOf(keys);
+	}
 
 	private static final AString K_INPUT = Strings.intern("input");
 	private static final AString K_MODEL_OPERATION = Strings.intern("modelOperation");
@@ -83,57 +86,17 @@ public final class AgentSetup {
 			"llmOperation", route.operation(),
 			"model", route.model(),
 			"systemPrompt", systemPrompt,
-			// Read-only workspace access (covia read/list) on top of the tools
-			// below — so it can look into its own namespace out of the box.
-			"defaultTools", true,
-			// The bounded inspect (the default pack stops at read and list), the
-			// memory tool, a narrow append-only channel for concrete skill misses,
-			// and the harness's compact control so a long conversation can be
-			// summarised in place. None exposes general workspace mutation.
-			// Further tools (writes, HTTP, files, agents, telegram/discord…)
-			// are exposed by loading skills. This controls model context, not
-			// authority: what the agent may do is its caps below.
-			"tools", Vectors.of(Strings.create(ChatSession.INSPECT_OP), Strings.create(ChatSession.MEMORY_OP),
-				Strings.create(ChatSession.SKILL_FEEDBACK_OP), Strings.create(ChatSession.COMPACT_TOOL)),
-			"toolCallTimeoutMs", ChatSession.TOOL_CALL_TIMEOUT_MS,
-			// The owner's agents take requests as tasks: a token's caller asking
-			// the assistant, a schedule running one, another agent handing work on.
-			"acceptTasks", CVMBool.TRUE,
-			// Pin memory into every turn's context, through the read-only recall op;
-			// the memory tool above is for edits. What the owner is like, shared by
-			// all their assistants (w/memory), then this one's own (n/memory).
-			"context", Vectors.of(
-				Maps.of(
-					"op", ChatSession.MEMORY_RECALL_OP,
-					"trusted", CVMBool.FALSE,
-					"input", Maps.of("path", ChatSession.SHARED_MEMORY_PATH),
-					"label", "What you know about the user, shared with their other assistants and empty until one "
-						+ "records something — edit with path " + ChatSession.SHARED_MEMORY_PATH),
-				Maps.of(
-					"op", ChatSession.MEMORY_RECALL_OP,
-					"trusted", CVMBool.FALSE,
-					"input", Maps.of("path", ChatSession.MEMORY_PATH),
-					"label", "Your private memory of the user, empty until you record something — edit with path "
-						+ ChatSession.MEMORY_PATH),
-				// The owner's MCP servers by name and address, run again before every
-				// turn, so the agent knows them without the owner naming one. Nothing a
-				// server says about itself is in it, and it reads no owner data.
-				Maps.of(
-					"op", tau.connections.McpServersAdapter.LIST_OP,
-					"trusted", CVMBool.FALSE,
-					"label", "The MCP servers the owner has connected for you")),
 			// No Tau skill is pinned by default. The one app-owned load is a
 			// read-only context operation; owner pins are preserved and shipped skills
 			// are selected from their descriptions on demand.
 			"loads", loads(existing, pinnedSkill, llmOperation, userName),
-			// Personal skills stay first, even when a loaded parent opens another directory.
-			"skills", Vectors.empty(),
-			"skillsets", Vectors.of(Strings.create(ChatSession.USER_SKILLSET), Strings.create(TauSkillsAdapter.ROOT)),
 			// The owner's own assistant gets the scoped assistant set: everything its
 			// skills and tools use, in the owner's namespace, with overwrites and
 			// deletes asking first (AgentPermissions.ASSISTANT). This is a creation
 			// default, never a routine authority reset: an existing agent keeps its caps.
 			"caps", AgentPermissions.ASSISTANT);
+		// What the owner may change, each part at Tau's default (SetupDefaults).
+		config = config.merge(SetupDefaults.all());
 		if (agentName != null) config = config.assoc(Strings.create("name"), Strings.create(agentName));
 		return tau.plan.IncludedModels.apply(config, llmOperation);
 	}
