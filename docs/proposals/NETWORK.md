@@ -89,19 +89,30 @@ permission to act.
 | Saved node key and optional label | Acting principal in Tau | Stays on the map unless hidden, grey without a direct authenticated connection. |
 | Published directory (proposed) | Its publisher | Can be browsed separately with attribution. |
 
-**One directory per principal.** `TauAdapter` keeps a Convex
-`MapComponent` under `users/<principal>/peers-directory` in its
-[encrypted state](../APP_STATE.md). Its keys are canonical node
-`did:key` values. The principal and their authorised agents have the
-usual read-only view at `x/brightside/peers-directory`. Only Tau edits it.
-These choices stay out of shared peer records and venue-wide events.
+**One directory per principal.** Covia's P2P adapter binds Convex's
+`P2PBookmarks` to the acting identity's private, durable adapter state.
+Tau uses the adapter's `savedPeers` handle to read and edit the same list
+without creating jobs. The key is a canonical node `did:key`. The venue,
+each user and each agent have separate directories. The caller's authority
+selects the directory, including when acting for an account. The adapter
+works with `join` off. Saving a key never dials it or publishes it.
 
-Each value is a map. For example, `{"saved":true,"name":"Lab","hidden":true}`
-keeps a peer under a personal name while hiding it. Absent fields give the
-defaults. Only `saved` pins a node. A hidden node can have no bookmark.
-Forgetting removes `saved` and `name`. Restoring removes `hidden`. Each
-edit preserves unrelated fields and an empty record drops out. Discovery,
-redial history and layout never create entries.
+| Operation | Input and effect |
+|---|---|
+| `v/ops/p2p/saved` | `{}` returns `peers` with a `did` and optional local `name` for each entry. |
+| `v/ops/p2p/save` | `{"did":"…","name":"Lab"}` saves the key and replaces its name. Omit the name to follow the advertised name. |
+| `v/ops/p2p/forget` | `{"did":"…"}` removes the key and local name. |
+
+The corresponding abilities are `p2p/saved/read`, `p2p/saved/save` and
+`p2p/saved/forget` on `<account DID>/x/p2p`. Operation calls also need
+permission to invoke the operation and follow the normal job history rules.
+Venue discovery access alone grants none of these. Membership and names stay out of venue-wide events,
+the discovery snapshot and the map settings.
+
+Tau keeps `hidden` and other display preferences by node ID at
+`x/brightside/peer-settings`. Hiding a peer leaves its bookmark intact.
+Forgetting a peer leaves visibility unchanged. An [upgrade](../LAUNCH.md#the-startup-pass)
+moves old bookmarks once, preserving any existing Covia entries.
 
 **Contact policies.** Saving, hiding and forgetting have no effect on
 connections, messages or trust. A future personal rule such as “never
@@ -180,9 +191,65 @@ chunks on all three nodes. Stock Convex 0.8.20 handles the short test.
 The node signs its offer. A name, address or alias alone cannot establish
 who controls it. Independently verify the key before granting access.
 A lost reply can leave the outcome unknown, so never automatically repeat
-the work. Durable duplicate detection, expiry of stale records and
-independent proof of the sending agent remain open. The existing
-[remote agent](../REMOTE_AGENTS.md) flow uses separately configured access.
+the work. Durable duplicate detection and expiry of stale records remain
+open. The existing [remote agent](../REMOTE_AGENTS.md) flow uses separately
+configured access.
+
+### Admitting one agent at another Home (proposed)
+
+Step 2 above admits a node, and with it every agent that Home lets send.
+The rule to build is that **a request is admitted as the principal that
+made it**. A Home is one principal and each user and agent in it is
+another, so an owner can admit one agent at another Home without admitting
+the rest.
+
+Covia already holds the parts. The node's key is the venue's key. A venue
+signs an [identity token](https://github.com/covia-ai/covia/blob/develop/venue/docs/AUTH.md)
+for any identity nested below its key, agents included: the subject is the
+exact caller, there is one audience and a short lifetime, and it carries no
+permission. An agent's admission list already takes the DID of a user or an
+agent. Only the P2P path replaces the caller with the node.
+
+- **Sending.** `v/ops/p2p/send` adds an identity token for its own caller,
+  with the destination node as audience. The venue takes the caller from
+  the request, never from the input or a stored token. `p2p/send` then
+  means “may send over this Home's connection as itself”.
+- **Receiving.** The destination accepts the token only when the key that
+  authenticated the P2P message signed it, the subject is that key's DID or
+  nested below it, the audience is the destination's own node DID and it
+  has not expired. This is the check an HTTP caller's token gets, plus the
+  first condition, which stops a third node presenting a token it was
+  handed. A request without a token is refused; a Home asking for itself
+  sends a token that names the Home. The token needs no tie to the message
+  beyond travelling inside it, since the message is encrypted to the
+  destination and authenticated by the sending key.
+- **Admission.** The verified subject is the caller: for the admission
+  list, for the task's sender and in the Record. An entry matches a caller
+  from another Home exactly. With `did:key:…` standing for the other node's
+  key, that is `did:key:…` for the Home itself, `did:key:…:u:sam` for Sam,
+  `did:key:…:u:sam:g:Desk` for Sam's Desk and `did:key:…:g:Courier` for a
+  venue-owned Courier. Within one venue a named principal also admits the
+  agents acting for it
+  ([Covia's admission rule](https://github.com/covia-ai/covia/blob/develop/venue/docs/AUTHORITY.md#admission)).
+  That rule is safe there because the same venue enforces each agent's
+  limits on the request. A destination can neither read nor enforce
+  another Home's, so it does not carry across: an entry naming Sam admits
+  Sam and none of Sam's agents, and each agent to admit is named.
+- **What it proves.** The token is the sending Home's statement about one
+  of its own identities. It stops the other agents at an honest Home using
+  an admission given to one of them. It cannot stop a Home that lies:
+  whoever holds a venue's key can name any identity below it. Admitting an
+  agent therefore still relies on its Home, whose key needs verifying first.
+
+The change is Covia's, and the stricter check and the token arrive
+together: nothing falls back to admitting the node. In Tau the admission
+setting names a principal at a Home, and `PeerAgentsIT` gains two checks: a
+second agent at the sending Home that may send is refused, and an entry
+naming the Home no longer admits Courier.
+
+One point is open in Covia: what the destination requires of a caller that
+is another Home's agent. It registers the sending node as a user today, and
+Covia does not register agents as users.
 
 ## Work, skills and payment
 

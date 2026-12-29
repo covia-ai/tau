@@ -109,7 +109,11 @@ class AdapterStatesTest {
 	private static final Map<String, List<ACell>> STATES = Map.of(
 		"brightside", List.of(BRIGHTSIDE_0, BRIGHTSIDE_1, BRIGHTSIDE_2, BRIGHTSIDE_3,
 			RT.assocIn(BRIGHTSIDE_3, Maps.of(PEER, Maps.of("saved", true, "name", "Lab", "hidden", true)),
-				Strings.create("users"), ADA, Strings.create("peers-directory"))),
+				Strings.create("users"), ADA, Strings.create("peers-directory")),
+			// 5: any old bookmarks awaiting the startup pass and the separate display settings.
+			RT.assocIn(RT.assocIn(BRIGHTSIDE_3, Maps.of(PEER, "Lab"), Strings.create("users"), ADA,
+				Strings.create("peers-import")), Maps.of(PEER, Maps.of("hidden", true)),
+				Strings.create("users"), ADA, Strings.create("peer-settings"))),
 		"moltbook", List.of(Maps.of("users", Maps.of(ADA, Maps.of("record", Maps.of("name", "ada-tau", "registered", T,
 			"claimUrl", "https://www.moltbook.com/claim/x", "verificationCode", "reef-X4B2"))))),
 		"mcpservers", List.of(Maps.of("users", Maps.of(ADA, Maps.of(
@@ -224,7 +228,7 @@ class AdapterStatesTest {
 		assertEquals(4, tau.sendAfterPauseSeconds());
 		assertEquals(600, tau.modelSilenceSeconds());
 		assertEquals(2.5, tau.claudeCodeBudgetUsd());
-		assertEquals(Map.of(PEER, "Lab"), tau.peerDirectory(ADA).read().saved());
+		assertTrue(tau.peerDirectory(ADA).read().saved().isEmpty(), "pending imports are never a second directory");
 		assertEquals(Set.of(PEER), tau.peerDirectory(ADA).read().hidden());
 		MapSettings map = MapSettings.fromCell(tau.mapSettings(ADA));
 		assertEquals(List.of(new MapSettings.Ring("Yours", List.of("venue", "agent"), 5.0)), map.rings());
@@ -295,7 +299,10 @@ class AdapterStatesTest {
 		new ClaudeCode.Choices(true, false, true, 2.5, true).save(tau);
 		tau.saveSendAfterPauseSeconds(4);
 		tau.saveModelSilenceSeconds(600);
-		tau.peerDirectory(ADA).save(PEER, "Lab");
+		// Pending imports are written only by the v4 to v5 step, never by the map.
+		engine.adapterState("brightside").update(current -> new PeerSettingsStep().apply(
+			RT.assocIn(current, Maps.of(PEER, Maps.of("saved", true, "name", "Lab")),
+				Strings.create("users"), ADA, Strings.create("peers-directory"))));
 		tau.peerDirectory(ADA).hide(PEER, true);
 		// Rings of one's own are made only by reading them, which the test above checks.
 		tau.saveMapSettings(ADA, MapSettings.fromCell(RT.getIn(newest("brightside"), "users", ADA, "peers-map")).toCell());

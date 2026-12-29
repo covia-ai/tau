@@ -99,6 +99,10 @@ public final class AccessPanel extends SettingsPage {
 		/** The owner's tokens; empty while the venue is not up. */
 		List<Row> tokens();
 
+		default List<String> collaborationRooms() {
+			return List.of();
+		}
+
 		/**
 		 * Each named token's tools and permissions, by name, for the reach
 		 * map; a token accepted beyond the MCP endpoint maps to null.
@@ -233,6 +237,8 @@ public final class AccessPanel extends SettingsPage {
 	private final JLabel formatLabel = Labels.text("Format");
 	private final JLabel clientHint = Labels.allowHtml(Labels.small(" "));
 	private final JComboBox<Object> connectPreset = new JComboBox<>();
+	private final JLabel roomLabel = Labels.text("Room");
+	private final JComboBox<String> connectRoom = new JComboBox<>();
 	private final JLabel connectPresetHint = Labels.allowHtml(Labels.small(" "));
 	private final TextArea tools = new TextArea(4, 34).placeholder("One operation per line, such as v/ops/covia/read");
 	private final TextArea caps = new TextArea(4, 34).placeholder("A list of permissions, each {\"with\": a path, \"can\": an ability}");
@@ -511,6 +517,12 @@ public final class AccessPanel extends SettingsPage {
 		connectForm.add(new JLabel());
 		connectForm.add(connectPresetHint, "wmin 0, wmax 400");
 		connectPreset.addActionListener(e -> showConnectPreset());
+		connectForm.add(roomLabel);
+		connectRoom.getAccessibleContext().setAccessibleName("Room");
+		connectForm.add(connectRoom, "wmax 400");
+		connectRoom.addActionListener(e -> {
+			if (connectPreset.getSelectedItem() == TokenPreset.COLLABORATE) showConnectPreset();
+		});
 		toolsScroll = new JScrollPane(tools);
 		capsScroll = new JScrollPane(caps);
 		Styles.classes(tools, Styles.MONOSPACED);
@@ -647,6 +659,9 @@ public final class AccessPanel extends SettingsPage {
 
 	private void showConnectPreset() {
 		Object chosen = connectPreset.getSelectedItem();
+		boolean collaborate = chosen == TokenPreset.COLLABORATE;
+		roomLabel.setVisible(collaborate);
+		connectRoom.setVisible(collaborate);
 		boolean custom = CUSTOM.equals(chosen);
 		connectPresetHint.setIcon(null);
 		connectPresetHint.setToolTipText(null);
@@ -655,9 +670,15 @@ public final class AccessPanel extends SettingsPage {
 			String words = p.description() + (p.asksTheAssistant() ? ". " + TokenPreset.RUNS_COMMANDS : ".");
 			connectPresetHint.setText("<html>" + Labels.escape(words) + "</html>");
 			if (p.dangerous() || p.asksTheAssistant()) warn(connectPresetHint, p.asksTheAssistant() ? TokenPreset.RUNS_COMMANDS : null);
-			Tokens.Scope scope = p.scope(host.chatAgentId());
-			tools.setText(String.join("\n", scope.tools().stream().map(String::valueOf).toList()));
-			caps.setText(JSON.toStringPretty(scope.caps()));
+			if (collaborate && connectRoom.getSelectedItem() == null) {
+				if (connectRoom.getItemCount() == 0) connectPresetHint.setText("Create a room in Rooms first.");
+				tools.setText("");
+				caps.setText("");
+			} else {
+				Tokens.Scope scope = chosenScope();
+				tools.setText(String.join("\n", scope.tools().stream().map(String::valueOf).toList()));
+				caps.setText(JSON.toStringPretty(scope.caps()));
+			}
 		} else {
 			connectPresetHint.setText("<html>" + Labels.escape(
 				"Any tools, within the permissions you write; it starts from the preset you last chose.") + "</html>");
@@ -700,6 +721,10 @@ public final class AccessPanel extends SettingsPage {
 
 	/** Opens Connect a tool: the form in a dialog, asked again until what's in it will do, then makes the token. */
 	private void openConnect() {
+		DefaultComboBoxModel<String> rooms = new DefaultComboBoxModel<>(host.collaborationRooms().toArray(String[]::new));
+		rooms.setSelectedItem(null);
+		connectRoom.setModel(rooms);
+		showConnectPreset();
 		nameTyped = false;
 		showClient();
 		while (true) {
@@ -819,6 +844,7 @@ public final class AccessPanel extends SettingsPage {
 	/** The scope chosen: a preset's, or the custom tools and caps as written. */
 	private Tokens.Scope chosenScope() {
 		Object chosen = connectPreset.getSelectedItem();
+		if (chosen == TokenPreset.COLLABORATE) return TokenPreset.COLLABORATE.scope((String) connectRoom.getSelectedItem());
 		if (chosen instanceof TokenPreset p) return p.scope(host.chatAgentId());
 		AVector<ACell> ops = Vectors.empty();
 		for (String line : tools.getText().split("\\R")) {
@@ -1052,7 +1078,7 @@ public final class AccessPanel extends SettingsPage {
 		if (row.unrestricted()) warn(details, "It can do everything you can: keep its key like your passphrase");
 		else if (expired) warn(details, "Its key no longer works: give it a new key, or revoke it");
 		if (row.everyRoom()) {
-			// As one on the Collaborate preset does: say so, a step from Rooms.
+			// Wider than the Collaborate preset, which names one room: say so.
 			details.setText(details.getText() + " · reaches every room");
 		}
 		SelectableText key = new SelectableText(MASK).mono().muted();

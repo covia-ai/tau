@@ -447,10 +447,12 @@ peer's advertised name. *Discover → Saved peers* filters the map to
 your visible saved entries. *Forget peer…* removes the saved entry and
 local name. A connected peer can still appear.
 
-Tau keeps saved keys, names and map removals in the acting person's
-[encrypted adapter state](APP_STATE.md). Their authorised agents can
-read these choices at `x/brightside/peers-directory`. Tau does not share
-them with the P2P network. The operator has a separate directory.
+The [directory](proposals/NETWORK.md#node-directories) lives in Covia's
+P2P adapter state in the [encrypted venue store](APP_STATE.md). The user,
+operator and each agent have separate lists. With the adapter enabled,
+saving works even when `join` is false. The Peers map and Covia's operations
+use the same list for the same acting identity. Tau keeps map removals
+separately at `x/brightside/peer-settings`.
 
 To hide a peer and its advertised agents, right-click the peer or select
 it and choose *Remove from map* at the bottom of its details. The network
@@ -802,8 +804,10 @@ whether any tracked run failed, is waiting for you or is still going. Each
 event's card shows when it runs next, counting down while the page is open,
 how often it repeats, and how its last run went. A tracked run that couldn't
 start counts as a failure, and its job says why. A run still going says how
-long it has been queued or running. Click a card for the operation, input,
-exact times, history setting, last job and any error.
+long it has been queued or running. A tracked run that fails also leaves a
+notice in the Inbox ([INBOX.md](INBOX.md#a-scheduled-run-that-failed)). Click a
+card for the operation, input, exact times, history setting, last job and any
+error.
 The details and the card's menu can both open the [last job](JOBS.md#the-detail)
 by id and the conversation when the record names an agent and session.
 They also let you copy the operation reference. Switching principals clears
@@ -828,8 +832,11 @@ schedule instead.
 principal: chats, agent tasks, scheduled runs, tool calls that were kept,
 anything run through the venue. The newest are first. Filter by how a job
 stands (all statuses, or one of active, waiting on you, failed, completed and
-cancelled), by who started it (anyone, you, your agents, or others acting for
-you, such as the gods) and by when (today, this week, the default, or all time). A scheduled run counts as whoever scheduled it, and says it was *on a schedule*.
+cancelled), by what started it (anyone, you, your agents, a schedule, or
+others acting for you, such as the gods) and by when (today, this week, the
+default, or all time). A run a schedule started counts as the schedule's alone,
+whoever made it: its row reads "Your schedule", and its detail names the
+schedule while that is still pending.
 
 Above the list, *Show timeline* opens a timeline that draws the jobs as
 bars in lanes: one for each agent, then you, then everyone else, across the

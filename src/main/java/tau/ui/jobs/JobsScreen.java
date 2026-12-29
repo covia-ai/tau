@@ -104,6 +104,14 @@ public final class JobsScreen extends JPanel implements NavPage {
 			return EntityLink.conversation(job.agent(), job.session(), this::openConversation);
 		}
 
+		/**
+		 * Finds what the acting principal calls pending scheduled event
+		 * {@code scheduleId}, and answers later on the event thread: null when
+		 * it is not among their pending events. Never answers by default.
+		 */
+		default void scheduleTitle(String scheduleId, java.util.function.Consumer<String> found) {
+		}
+
 		default Optional<EntityLink> room(JobList.Job job) {
 			return Optional.ofNullable(tau.rooms.Rooms.waitRoom(job.record())).map(name -> EntityLink.room(name, this::openRoom));
 		}
@@ -290,7 +298,7 @@ public final class JobsScreen extends JPanel implements NavPage {
 				return super.getListCellRendererComponent(l, v instanceof JobList.Starter st ? st.label : v, i, s, f);
 			}
 		});
-		starter.setToolTipText("Who started them. A scheduled run counts as whoever scheduled it.");
+		starter.setToolTipText("What started them. A schedule's runs count as the schedule's, whoever made it.");
 		starter.addActionListener(e -> refilter());
 		range.setRenderer(new javax.swing.DefaultListCellRenderer() {
 			@Override
@@ -624,7 +632,7 @@ public final class JobsScreen extends JPanel implements NavPage {
 		java.util.Map<String, JobLanes.Lane> found = new java.util.HashMap<>();
 		for (JobList.Job j : JobList.from(index, owner, 0, java.util.Set.of(), null, LANES_MOST)) {
 			if (!f.groups().isEmpty() && !f.groups().contains(j.group())) continue;
-			if (f.starter() != null && j.starter() != f.starter()) continue;
+			if (f.starter() != null && j.startedBy() != f.starter()) continue;
 			if (j.created() <= 0 || j.created() < since) continue;
 			long end = j.finished() ? (j.updated() > 0 ? j.updated() : j.created()) : 0;
 			if (end > 0 && end < from) continue;

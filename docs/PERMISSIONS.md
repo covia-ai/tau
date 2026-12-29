@@ -89,7 +89,9 @@ Odin makes and renews tokens for the owner's other agents; the assistant asks
 him. A token made this way is the owner's, like one made in Settings, for 1 to
 90 days. Its key is never in the answer: it is in *Settings → Access*
 behind the passphrase and, when asked for, in a new stored secret that other
-operations can use by name.
+operations can use by name. For `collaborate`, supply `room` with the name
+of one existing room belonging to that account. The approval covers that
+room alone. Changing rooms requires a new approval when approval is enabled.
 
 Thor revokes them; the assistant and Odin ask him. Revoking only ever cuts
 access, so it starts without a card, and he says why: a credible threat, or

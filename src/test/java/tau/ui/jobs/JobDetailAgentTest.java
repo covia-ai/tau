@@ -18,6 +18,19 @@ class JobDetailAgentTest {
 			agent, null, null, null, 0, null);
 	}
 
+	/** A run a schedule started says so, and whose schedule it was. */
+	@Test
+	void aScheduledRunIsNotSaidToBeStartedByItsMaker() {
+		JobList.Job direct = job(null);
+		JobList.Job scheduled = new JobList.Job("2", 0, 0, "Echo", "v/test/ops/echo", "COMPLETE", null, JobList.Starter.YOU, null,
+			null, null, null, null, 0, convex.core.data.Maps.of("schedule", convex.core.data.Blob.fromHex("419bb9d0c311ec31")));
+		assertEquals(JobLooks.startedBy(direct), JobList.Starter.YOU.label);
+		assertEquals(JobList.Starter.YOU, direct.startedBy());
+		assertEquals(JobList.Starter.SCHEDULE, scheduled.startedBy());
+		assertEquals("419bb9d0c311ec31", scheduled.schedule());
+		org.junit.jupiter.api.Assertions.assertNotEquals(JobLooks.startedBy(direct), JobLooks.startedBy(scheduled));
+	}
+
 	@Test
 	@ResourceLock("tau.ui.orbit.Orbit.names")
 	void theAgentFieldShowsTheDisplayName() {

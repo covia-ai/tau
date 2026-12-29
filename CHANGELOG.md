@@ -11,6 +11,14 @@ identity.
 
 ### What it does
 
+- **Invite a tool into one room.** Choose a room for *Collaborate*. New
+  tokens can read, wait and post there without workspace access. Existing
+  grants stay in place. Public rooms respect a token's limits, and an open
+  wait checks access again before returning posts.
+- **Tell reused token names apart.** New room posts and notices record the
+  token fingerprint. Envoys are told what the key proves and who it was
+  intended for.
+
 - **The models your provider offers now.** The model list asks the provider
   what it offers when you open it, at most once a day, or when you press
   Refresh models
@@ -76,9 +84,10 @@ identity.
   allow a kind of change ([INBOX.md](docs/INBOX.md)). Saving to memory never
   asks.
 - **Tau tells you what matters.** The Inbox keeps news apart from what waits
-  for your answer, with anything done for your security at the top. Desktop
-  alerts open the item itself, and say nothing of what it is about while Tau is
-  locked ([INBOX.md](docs/INBOX.md#telling-the-owner)).
+  for your answer, with anything done for your security at the top. A
+  scheduled task kept in your job history that fails while you are away, or
+  that closing Tau cut off, leaves a notice that opens the run. Desktop alerts open the item itself, and say nothing of what it is about
+  while Tau is locked ([INBOX.md](docs/INBOX.md#telling-the-owner)).
 - **You choose who does the powerful things.** Making and revoking access
   tokens, letting in remote agents, answering approvals and changing these
   choices each have a setting in *Settings → Access*, from only you to any
@@ -108,7 +117,8 @@ that call the old operation names still work.
   address to connect your Home to its node ID.
   Right-click a peer or open its details to save it, give it a local name,
   forget it or hide it without disconnecting. Choose *Discover* to browse
-  other nodes.
+  other nodes. The map shares its saved peers with Covia's P2P operations
+  for the acting identity, even offline.
   Examples, configured MCP servers and trusted websites remain optional.
 - Coding jobs are off until you turn them on, and *Turn off* now stops every
   project, including those declared in `config.json`

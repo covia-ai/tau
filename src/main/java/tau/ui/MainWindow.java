@@ -1204,6 +1204,14 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public void scheduleTitle(String scheduleId, java.util.function.Consumer<String> found) {
+				// A schedule that could not be read is left unnamed, not called gone.
+				app.refreshSchedule((events, error) -> {
+					if (error == null) found.accept(tau.Schedule.titleOf(events, scheduleId));
+				});
+			}
+
+			@Override
 			public tau.ui.components.Reveal.Memory memory() {
 				return reveals();
 			}
@@ -1276,6 +1284,11 @@ public final class MainWindow extends JFrame {
 			@Override
 			public String chatAgentId() {
 				return app.mainAgentId();
+			}
+
+			@Override
+			public List<String> collaborationRooms() {
+				return app.collaborationRooms();
 			}
 
 			@Override

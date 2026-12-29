@@ -124,7 +124,7 @@ final class RoomDialogs {
 		form.add(Labels.text("Who can take part"), "aligny top");
 		form.add(read, "split 2");
 		form.add(post);
-		form.add(Labels.small("Access tokens reach every room, so they are changed in Vault → Access."), "skip, wmin 0");
+		form.add(Labels.small("Manage access tokens for this room in Vault → Access."), "skip, wmin 0");
 		form.add(Labels.text("Told of new posts"), "aligny top");
 		form.add(agent, "split 2");
 		form.add(chat);

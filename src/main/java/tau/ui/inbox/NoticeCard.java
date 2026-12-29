@@ -4,6 +4,10 @@ import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Insets;
+import java.text.SimpleDateFormat;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.Date;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -67,7 +71,7 @@ final class NoticeCard extends Card {
 		if (fresh) Styles.classes(title, Styles.STRONG);
 		JPanel text = Panels.column();
 		text.add(title);
-		text.add(Labels.small(from(notice) + "  ·  " + RequestForm.when(notice.created())));
+		text.add(Labels.small(from(notice) + "  ·  " + times(notice)));
 
 		boolean pinned = pinned();
 		seen = pinned ? Buttons.secondary("Seen") : null;
@@ -115,6 +119,30 @@ final class NoticeCard extends Card {
 		disclosure.header().setToolTipText("Show or hide this notice");
 		disclosure.setExpanded(expanded);
 		add(disclosure);
+	}
+
+	/**
+	 * When a notice arrived, led by its own time where that was well before:
+	 * a reminder that came due while Tau was closed says when it was for.
+	 */
+	static String times(Notice notice) {
+		String arrived = RequestForm.when(notice.created());
+		String earlier = earlier(notice);
+		return (earlier == null) ? arrived : earlier + "  ·  arrived " + arrived;
+	}
+
+	/**
+	 * A notice's own time where it was well before its arrival, else null, said
+	 * as what it is ("for 09:00") so it is not taken for the arrival: the clock
+	 * time alone on the day it arrived, with the date on any other.
+	 */
+	static String earlier(Notice notice) {
+		long then = notice.earlier();
+		if (then == 0) return null;
+		ZoneId zone = ZoneId.systemDefault();
+		boolean sameDay = Instant.ofEpochMilli(then).atZone(zone).toLocalDate()
+			.equals(Instant.ofEpochMilli(notice.created()).atZone(zone).toLocalDate());
+		return "for " + (sameDay ? new SimpleDateFormat("HH:mm").format(new Date(then)) : RequestForm.when(then));
 	}
 
 	/**

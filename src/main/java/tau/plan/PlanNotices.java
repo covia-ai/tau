@@ -87,6 +87,17 @@ public final class PlanNotices {
 		cardShown = now.get();
 	}
 
+	/**
+	 * Whether {@code job} is one this notice tells of when it is the owner's:
+	 * a failed job with a refusal of the plan's that stops work until something
+	 * changes.
+	 */
+	public boolean tells(Job job) {
+		if (job == null || !Status.FAILED.equals(job.getStatus())) return false;
+		String code = PlanRefusal.classify(job.getErrorMessage(), false);
+		return code != null && LASTING.contains(code);
+	}
+
 	/** For {@code JobManager}'s update listener: every job's change, most of them not ours. */
 	public void updated(Job job) {
 		if (job != null && Status.FAILED.equals(job.getStatus())) failed(job);

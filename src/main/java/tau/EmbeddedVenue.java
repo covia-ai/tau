@@ -61,9 +61,13 @@ public final class EmbeddedVenue implements AutoCloseable {
 	private final tau.chat.TurnsInFlight turns = new tau.chat.TurnsInFlight();
 	private final AutoCloseable activityTap;
 
-	private EmbeddedVenue(VenueServer server, Startup.Report startup) {
+	/** When this venue began to open, before any of its jobs could run. */
+	private final long opened;
+
+	private EmbeddedVenue(VenueServer server, Startup.Report startup, long opened) {
 		this.server = server;
 		this.startup = startup;
+		this.opened = opened;
 		this.activityTap = engine().agentEvents().subscribe(event -> {
 			activity.apply(event);
 			turns.apply(event);
@@ -71,11 +75,16 @@ public final class EmbeddedVenue implements AutoCloseable {
 	}
 
 	/** The venue just launched: asks Eir about what its startup pass found, if anything. */
-	private static EmbeddedVenue started(VenueServer server, Startup.Report startup, List<OwnAsks.Open> leftovers) {
-		EmbeddedVenue venue = new EmbeddedVenue(server, startup);
+	private static EmbeddedVenue started(VenueServer server, Startup.Report startup, List<OwnAsks.Open> leftovers, long opened) {
+		EmbeddedVenue venue = new EmbeddedVenue(server, startup, opened);
 		OwnAsks.closeLeftovers(venue.engine(), leftovers);
 		venue.repair = venue.askEir();
 		return venue;
+	}
+
+	/** When this venue began to open, in milliseconds: every job created since is this launch's. */
+	public long opened() {
+		return opened;
 	}
 
 	/** What Tau's startup pass found and did in this launch ({@link Startup}). */
@@ -144,8 +153,9 @@ public final class EmbeddedVenue implements AutoCloseable {
 		requireReadable(new Config(config));
 		AtomicReference<Startup.Report> startup = new AtomicReference<>();
 		AtomicReference<List<OwnAsks.Open>> leftovers = new AtomicReference<>(List.of());
+		long opened = System.currentTimeMillis();
 		VenueServer server = VenueServer.launch(config, List.of(), engine -> install(engine, app, startup, leftovers));
-		return started(server, startup.get(), leftovers.get());
+		return started(server, startup.get(), leftovers.get(), opened);
 	}
 
 	/**
@@ -163,8 +173,9 @@ public final class EmbeddedVenue implements AutoCloseable {
 		}
 		AtomicReference<Startup.Report> startup = new AtomicReference<>();
 		AtomicReference<List<OwnAsks.Open>> leftovers = new AtomicReference<>(List.of());
+		long opened = System.currentTimeMillis();
 		VenueServer server = VenueServer.launch(config, store, List.of(), engine -> install(engine, app, startup, leftovers));
-		return started(server, startup.get(), leftovers.get());
+		return started(server, startup.get(), leftovers.get(), opened);
 	}
 
 	/** Tau's part of the launch, in Covia's pre-start hook (see {@link #launch(AMap, TauAdapter.App)}). */

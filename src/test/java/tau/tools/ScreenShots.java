@@ -1070,8 +1070,8 @@ public final class ScreenShots {
 			convex.core.data.AString me = convex.core.data.Strings.create(app().actingPrincipal());
 			tau.rooms.Rooms rooms = new tau.rooms.Rooms(engine, me.toString());
 			rooms.create("release", "Release notes for the next build, drafted together", false, false, null, null);
-			rooms.create("standup", "Daily standup between scout and relay", false, true, null, null);
-			String bearer = new tau.Tokens(engine, me).create("relay", tau.TokenPreset.COLLABORATE.scope("Tau")).bearer();
+			rooms.create("standup", "Daily standup with scout", false, true, null, null);
+			String bearer = new tau.Tokens(engine, me).create("relay", tau.TokenPreset.COLLABORATE.scope("release")).bearer();
 			covia.venue.RequestContext relay = engine.tokenContext(
 				((covia.adapter.token.TokenAdapter) engine.getAdapter(covia.adapter.token.TokenAdapter.NAME)).tokens().lookup(bearer));
 			covia.venue.RequestContext self = covia.venue.RequestContext.of(me);
@@ -1086,7 +1086,7 @@ public final class ScreenShots {
 			post(engine, scout, "release", longPost.toString());
 			post(engine, self, "release", "Thanks. I'll read it after lunch.");
 			for (int i = 0; i < 6; i++) {
-				post(engine, i % 2 == 0 ? scout : relay, "standup", i % 2 == 0 ? "Any blockers on your side?"
+				post(engine, i % 2 == 0 ? scout : self, "standup", i % 2 == 0 ? "Any blockers on your side?"
 					: "None here. Any on yours?");
 			}
 			convex.core.data.AString other = convex.core.data.Strings.create(
