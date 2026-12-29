@@ -29,6 +29,7 @@ import tau.EmbeddedVenue;
 import tau.Identity;
 import tau.SharedVenue;
 import tau.chat.SetupDefaults.Part;
+import tau.model.Persona;
 
 /** What the owner changes in an agent's setup stays, and what they leave alone follows Tau. */
 class SetupDefaultsTest {
@@ -109,6 +110,49 @@ class SetupDefaultsTest {
 		assertEquals(Strings.create("Be brief."), RT.getIn(config(agent), "systemPrompt"), "config.json's changed since");
 		assertEquals(Strings.create("unchanged"), RT.getIn(client.run("v/ops/tau/upgrade-agent",
 			Maps.of(Fields.AGENT_ID, agent)).get(20, TimeUnit.SECONDS), "outcome"), "an upgrade finds nothing to do");
+	}
+
+	/** Tau's default is written under the name the app shows, which needn't be the agent's id. */
+	@Test
+	void anEditOutlivesANewNameAndANewDefault() throws Exception {
+		String agent = "Brightside", mine = "Answer in verse.";
+		launch(agent, Persona.main("Tau"));
+		update(agent, Maps.of("systemPrompt", mine));
+		launch(agent, Persona.main("Tau"));
+		assertEquals(Strings.create(mine), RT.getIn(config(agent), "systemPrompt"));
+		// As the next release leaves it, whose default differs; and as an install from before the record.
+		update(agent, Maps.of("tauDefaults", Maps.of("systemPrompt", Persona.mark("An older default."))));
+		launch(agent, Persona.main("Tau"));
+		assertEquals(Strings.create(mine), RT.getIn(config(agent), "systemPrompt"));
+		update(agent, Maps.of("tauDefaults", null));
+		launch(agent, Persona.main("Tau"));
+		assertEquals(Strings.create(mine), RT.getIn(config(agent), "systemPrompt"));
+
+		update(agent, Maps.of("name", "Max"));
+		launch(agent, Persona.main("Max"));
+		assertEquals(Strings.create(mine), RT.getIn(config(agent), "systemPrompt"));
+		update(agent, Maps.of("systemPrompt", Persona.main("Tau")));
+		launch(agent, Persona.main("Max"));
+		assertEquals(Strings.create(Persona.main("Max")), RT.getIn(config(agent), "systemPrompt"), "unedited, it takes the new name");
+	}
+
+	/** An edit made before the launch's first message, when config.json's instructions are next looked at. */
+	@Test
+	void anEditOnThePageIsTheLaterChoice() throws Exception {
+		String agent = "page-words";
+		launch(agent, "From the file.");
+		update(agent, Maps.of("tauDefaults", null)); // an install from before the record
+		update(agent, SetupDefaults.instructing("Mine.", "From the file."));
+		launch(agent, "From the file.");
+		assertEquals(Strings.create("Mine."), RT.getIn(config(agent), "systemPrompt"));
+		launch(agent, "The file has changed.");
+		assertEquals(Strings.create("The file has changed."), RT.getIn(config(agent), "systemPrompt"));
+	}
+
+	/** Sets {@code agent} up as a launch does before its first message, under no name of its own. */
+	private static void launch(String agent, String prompt) throws Exception {
+		assertTrue(new ChatSession(client, new AppConfig.Chat(agent, AppConfig.DEFAULT_OPERATION, AppConfig.ECHO_LLM_OPERATION, prompt),
+			"Sam", true).ensureAgent());
 	}
 
 	@Test

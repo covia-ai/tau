@@ -106,11 +106,15 @@ public final class Persona {
 	 * says what the app last set, as {@code given} ({@link #mark}; null when it
 	 * doesn't). A prompt written in config.json is the owner's, and so is one
 	 * written since on the agent's page: the later of the two stands, so
-	 * config.json's is set again only once it has changed there.
+	 * config.json's is set again only once it has changed there. Where the
+	 * later one is a default of Tau's, it takes the current one.
 	 */
 	public static String toStore(String stored, String wanted, String given, String[] names) {
 		boolean unchanged = wanted != null && !isDefault(wanted, names) && mark(wanted).equals(given);
-		return (unchanged && stored != null && !stored.isBlank()) ? stored : toStore(stored, wanted, names);
+		if (!unchanged || stored == null || stored.isBlank()) return toStore(stored, wanted, names);
+		if (!isDefault(stored, names)) return stored;
+		for (String n : names) if (n != null && !n.isBlank()) return main(n);
+		return stored;
 	}
 
 	/** What an agent's record keeps of a prompt the app set: enough to tell it from any other. */

@@ -102,7 +102,7 @@ at their word, stays as they made it at every start and upgrade, and the rest go
 following Tau. This covers the tools, the skill libraries and single skills, the context, the
 read-only workspace access, the time limit on a tool call and taking tasks
 (`SetupDefaults`). The agent's configuration records a hash of what Tau last gave it
-for each (`tauDefaults`), so a later default is told apart from a change. An
+for each (`tauDefaults`), and of the instructions the app last set, so a later default is told apart from a change. An
 agent from before that record keeps a part that is none of the defaults Tau
 ever gave. The agent's page, under *Details*, names the parts that were changed and
 offers Tau's default back for each. The operation comes from `config.json`,

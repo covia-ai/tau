@@ -99,6 +99,8 @@ class PersonaTest {
 		assertEquals("From the file.", Persona.toStore("Mine.", "From the file.", null, names), "never applied before");
 		assertEquals("Mine.", Persona.toStore("Mine.", "From the file.", file, names), "written since the file's were applied");
 		assertEquals(Persona.main("Tau"), Persona.toStore(Persona.main("Tau"), "From the file.", file, names), "Tau's, chosen since");
+		String old = earlier("You are {name}, a private personal AI assistant").replace("{name}", "Tau");
+		assertEquals(Persona.main("Tau"), Persona.toStore(old, "From the file.", file, names), "and it goes on being improved");
 		assertEquals("From the file.", Persona.toStore("Mine.", "From the file.", Persona.mark("Older."), names), "the file has changed since");
 		assertEquals("Mine.", Persona.toStore("Mine.", Persona.main("Tau"), file, names), "the file no longer says");
 		assertEquals("Research.", Persona.toStore("Research.", Persona.main("Tau"), Persona.mark("Research."), names), "a template's own");

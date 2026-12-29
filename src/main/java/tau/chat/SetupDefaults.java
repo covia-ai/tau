@@ -187,6 +187,16 @@ public final class SetupDefaults {
 	}
 
 	/**
+	 * What {@code agent:update} writes to give an agent the owner's
+	 * {@code instructions} in place of {@code configured}, those the app
+	 * would set (null when it sets none): from then on these are the later choice.
+	 */
+	public static AMap<AString, ACell> instructing(String instructions, String configured) {
+		AMap<AString, ACell> update = Maps.of(PROMPT, Strings.create(instructions));
+		return (configured == null) ? update : prompted(update.assoc(GIVEN, Maps.empty()), configured);
+	}
+
+	/**
 	 * {@code update} as it leaves the agent configured as {@code held}: with
 	 * the pins and the record it has besides, which an update merges with.
 	 */

@@ -103,7 +103,7 @@ class AgentInfoTest {
 		assertEquals(0, info.lastActive());
 		assertTrue(listedAgents().contains(agentId));
 
-		Tau.setAgentInstructions(client, agentId, "You are Bob, the editor.");
+		Tau.setAgentInstructions(client, agentId, "You are Bob, the editor.", null);
 		AgentInfo.Summary edited = AgentInfo.load(client, venue.agentRecord(userDID, agentId),
 			agentId, userDID, "Info Test", false);
 		assertEquals("You are Bob, the editor.", edited.systemPrompt());
@@ -130,7 +130,7 @@ class AgentInfoTest {
 		assertEquals(standard, followed(agentId));
 
 		Tau.setAgentTurnLimit(client, agentId, 7L);
-		Tau.setAgentInstructions(client, agentId, "You are Steps.");
+		Tau.setAgentInstructions(client, agentId, "You are Steps.", null);
 		assertEquals(new TurnLimit(7L, standard, false), limitOf(agentId));
 		assertEquals(7, followed(agentId));
 

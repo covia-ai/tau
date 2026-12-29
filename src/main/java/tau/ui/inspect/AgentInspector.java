@@ -747,7 +747,7 @@ public final class AgentInspector {
 			area.setText(defaultInstructions(a));
 			area.setCaretPosition(0);
 		}), "growx 0");
-		if (!Dialogs.form(parent, a.name() + "'s instructions", form)) return;
+		if (!Dialogs.form(parent, shownName(a) + "'s instructions", form)) return;
 		String text = area.getText().trim();
 		if (!text.isEmpty() && !text.equals(a.systemPrompt())) save.accept(text);
 	}
