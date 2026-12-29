@@ -81,7 +81,7 @@ class WebGatewayTest {
 				}
 				seen.add(line.toString());
 				String path = x.getRequestURI().getPath();
-				if (path.startsWith("/redirect")) {
+				if (path.startsWith("/redirect") || target.contains("sent-elsewhere")) {
 					x.getResponseHeaders().add("Location", redirectTo);
 					x.sendResponseHeaders(302, -1);
 					x.close();
@@ -573,6 +573,32 @@ class WebGatewayTest {
 		adapter.searchFreely(owner, "brief", true);
 		run("v/ops/agent/delete", Maps.of("agentId", "brief", "remove", true), RequestContext.of(owner));
 		assertFalse(adapter.searchesFreely(owner, "brief"));
+		assertThrows(IllegalStateException.class, () -> adapter.searchFreely(owner, "brief", true), "deleted while its owner was choosing");
+		assertFalse(adapter.searchesFreely(owner, "brief"), "so nothing is left for a later one");
+		assertFalse(adapter.searchesFreely(owner, ".."), "a name no path can hold reads as asking");
+
+		// Another person's agent of the same name isn't covered, and nobody writes the choice directly.
+		adapter.searchFreely(owner, "Tau", true);
+		assertFalse(adapter.searchesFreely(owner("web-free-searches-other"), "Tau"));
+		for (RequestContext who : List.of(tau, RequestContext.of(owner))) {
+			assertThrows(Exception.class, () -> run("v/ops/covia/write", Maps.of("path", "x/brightside/free-searches/helper", "value", true), who));
+			assertThrows(Exception.class, () -> run("v/ops/covia/delete", Maps.of("path", "x/brightside/free-searches/Tau"), who));
+		}
+		assertNull(WebGateway.searchesFreely(venue.engine(), venue.did(), "Tau"), "the venue's own agents can't search here");
+	}
+
+	@Test
+	void aFreeSearchThatIsRedirectedStillAsksForTheNewSite() throws Exception {
+		AString owner = owner("web-free-redirect");
+		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		readsAFile(owner, "Tau", tau);
+		venue.engine().findAdapter(TauAdapter.class).searchFreely(owner, "Tau", true);
+		run(WebGateway.SEARCH_OP, Maps.of("query", "straight there"), tau);
+		assertTrue(search.got("straight%20there"), "sent without a card: " + search.seen);
+		assertEquals(0, open(owner));
+		search.redirectTo = b.origin() + "from-a-search";
+		blocked(owner, () -> run(WebGateway.SEARCH_OP, Maps.of("query", "sent-elsewhere"), tau));
+		assertFalse(b.got("from-a-search"), "the site it was sent on to asks, as any page does: " + b.seen);
 	}
 
 	@Test

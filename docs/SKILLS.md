@@ -330,7 +330,8 @@ lists:
 
 Because `w/memory` is shared, once any assistant remembers something about
 the owner, every chat of every assistant that pins it starts private, and its
-scheduled runs, with nobody there to ask, are refused new sites and searches.
+scheduled runs, with nobody there to ask, are refused new sites, and searches unless the owner
+lets that agent search without asking.
 Memory or other data the venue delivered as a data result is also judged from
 the conversation as kept, so it keeps that chat private after a restart even
 if it is later forgotten.
@@ -344,7 +345,8 @@ nothing asked. So the rule is the one that never guesses, and the owner pays
 for it in questions, not in leaks:
 
 - in a chat the owner is in, the first page on a new site and every search
-  ask once; *Allow this site for this chat* keeps the rest of the chat quiet
+  ask once (searches unless the owner lets that agent search without asking);
+  *Allow this site for this chat* keeps the rest of the chat quiet
   for that site;
 - a scheduled run can read the owner's trusted sites, which never ask (a long
   or encoded address apart), and nothing else new; it cannot search unless
@@ -387,7 +389,7 @@ Until then nothing asks. Afterwards, in that chat:
   the agent's page. The choice is that agent's alone, off to begin with, and
   covers its scheduled runs and work other agents hand it. It is kept in Tau's
   own state (`TauAdapter.searchesFreely`), which no agent can change, and goes
-  when the agent is deleted. A search blocked in a chat stays blocked there,
+  when the agent is deleted. The same words, blocked in a chat, stay blocked there,
   and a new site still asks.
 
 This bounds a slow leak to an allowed site and makes it visible; it does not

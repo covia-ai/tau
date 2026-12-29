@@ -206,8 +206,8 @@ rooms ([TOOL_ACCESS.md](TOOL_ACCESS.md), [REMOTE_AGENTS.md](REMOTE_AGENTS.md)).
 
 Public web pages and searches need no `outbound` grant: they go through Tau's
 own `v/ops/tau/fetch` and `v/ops/tau/search`, which hold no key for any agent and ask the
-owner first once a chat has used private data
-([SKILLS.md](SKILLS.md#reading-the-web)). Running operations covers them for
+owner first once a chat has used private data, unless, for a search, they
+let that agent search without asking ([SKILLS.md](SKILLS.md#reading-the-web)). Running operations covers them for
 every template, the Research template and the main assistant among them. The
 private agent's set does not name them, and the gateway refuses it, the gods
 and the venue's own agents besides.

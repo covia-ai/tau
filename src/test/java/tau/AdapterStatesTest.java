@@ -313,7 +313,7 @@ class AdapterStatesTest {
 		tau.saveMapSettings(ADA, MapSettings.fromCell(RT.getIn(newest("brightside"), "users", ADA, "peers-map")).toCell());
 		tau.saveEnvoy(ADA, "grok-envoy", Envoys.record("Grok", Strings.create("Reviews"), ADA, T));
 		tau.allow(ADA, new AllowedChange("helper", true, "w/notes", T));
-		tau.searchFreely(ADA, "helper", true);
+		tau.saveFreeSearches(ADA, "helper", true);
 		tau.saveWho(ADA, Privilege.CREATE_TOKENS, Privilege.Who.OWNER);
 		tau.saveWho(ADA, Privilege.REVOKE_TOKENS, Privilege.Who.OWNER_APPROVES);
 		tau.saveEnvoysGiven(ADA);

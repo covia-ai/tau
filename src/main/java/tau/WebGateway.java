@@ -61,8 +61,8 @@ import covia.venue.RequestContext;
  * <p>In a chat that has not used the owner's private data ({@link PrivateChats})
  * a page or a search goes ahead. Once it has, Tau asks the owner in the Inbox
  * before the agent opens a site the chat has not used, or an address that is
- * long or looks encoded (whatever the site), and before every search: Allow
- * once, Allow this site for this chat, or Block. Sites on the owner's trusted
+ * long or looks encoded (whatever the site), and before every search,
+ * unless the owner lets that agent search without asking: Allow once, Allow this site for this chat, or Block. Sites on the owner's trusted
  * list ({@code venue.adapters.tauweb.trustedSites} in config.json, changed on
  * Settings → Connections → Web reading, {@link TrustedSites}) never ask, apart
  * from the long or encoded check. With nobody there to answer (a schedule's
@@ -775,6 +775,7 @@ public final class WebGateway extends AAdapter {
 	 * at all, so there is nothing to choose. For the agent's page.
 	 */
 	static Boolean searchesFreely(Engine engine, String owner, String agent) {
+		if (owner.equals(String.valueOf(engine.getDIDString()))) return null; // the venue's own agents read no web here
 		AString user = Strings.create(owner), id = Strings.create(agent);
 		RequestContext ctx = engine.context(user, Principals.agentDID(user, id)).withAgentId(id);
 		try {

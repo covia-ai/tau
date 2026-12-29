@@ -235,7 +235,7 @@ public final class ChatPanel extends JPanel {
 	public static final String PRIVATE_CHAT = "Private";
 	/** Why a chat is marked Private, on its chip. */
 	public static final String PRIVATE_CHAT_TIP = "This chat has used your private data, so " + APP_NAME
-		+ " asks you before it searches the web or opens a new site.";
+		+ " asks you before it opens a new site, and before it searches the web unless you let this agent search without asking.";
 	/** The chat's header: the agent's name and an info button, both opening Agent info, and the Private chip. */
 	private final JPanel chatHead = new JPanel(new net.miginfocom.swing.MigLayout("insets 6 14 2 14, gapx 4, fillx",
 		"[][][grow][]", "[]"));

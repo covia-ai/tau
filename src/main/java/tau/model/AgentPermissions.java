@@ -221,7 +221,7 @@ public final class AgentPermissions {
 		"Its own notes and the shared memory",
 		"Cancelling or running one of your schedules",
 		"Reading public web pages and searching, through Tau with no keys, until a chat has used your private data; "
-			+ "then it asks before a site that chat has not used, a long or encoded address, or a search",
+			+ "then it asks before a site that chat has not used, or a long or encoded address",
 		"Claude Code's own edits inside the project it works in");
 
 	/** The caps for {@code template}, or Unrestricted when the owner chose it (never for the private agent). */

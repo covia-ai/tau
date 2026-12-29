@@ -475,7 +475,7 @@ public final class AgentInspector {
 			if (searchAsks) {
 				permission(d, new tau.model.AgentPermissions.Grant(SEARCHES, "every search asks"));
 				if (searchFreely != null) d.link(SEARCH_FREELY, () -> {
-					if (Dialogs.confirm(d, "Web searches", Dialogs.message("Let " + a.name() + " search without asking?",
+					if (Dialogs.confirmDanger(d, "Web searches", Dialogs.message("Let " + a.name() + " search without asking?",
 						searchWarning(a.name())), "Let it search")) searchFreely.accept(true);
 				});
 			}

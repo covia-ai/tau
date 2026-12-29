@@ -563,11 +563,39 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 	 */
 	public boolean searchesFreely(AString userDID, String agent) {
 		AdapterState state = adapterState(userDID);
-		return CVMBool.TRUE.equals(state.read(state.userPath(userDID, FREE_SEARCHES + "/" + agent)));
+		try {
+			return CVMBool.TRUE.equals(state.read(state.userPath(userDID, FREE_SEARCHES + "/" + agent)));
+		} catch (RuntimeException e) {
+			return false; // a name that can't be a step of a path ("..") holds no choice
+		}
 	}
 
-	/** Lets {@code agent} search from private chats without asking from now on, or has it ask again. */
+	/**
+	 * Lets {@code agent} search from private chats without asking from now on,
+	 * or has it ask again. Refused for an agent the person doesn't have, so
+	 * that one deleted while its owner was choosing leaves nothing for a later
+	 * agent of its name.
+	 */
 	public void searchFreely(AString userDID, String agent, boolean free) {
+		if (free) requireAgent(userDID, agent);
+		saveFreeSearches(userDID, agent, free);
+		if (!free) return;
+		try {
+			requireAgent(userDID, agent);
+		} catch (IllegalStateException deletedMeanwhile) {
+			saveFreeSearches(userDID, agent, false);
+			throw deletedMeanwhile;
+		}
+	}
+
+	private void requireAgent(AString userDID, String agent) {
+		if (!EmbeddedVenue.agents(engine, userDID.toString()).contains(agent)) {
+			throw new IllegalStateException("there is no agent " + agent + " any more");
+		}
+	}
+
+	/** Keeps the choice {@link #searchFreely} makes. */
+	void saveFreeSearches(AString userDID, String agent, boolean free) {
 		AdapterState state = adapterState(userDID);
 		String path = state.userPath(userDID, FREE_SEARCHES + "/" + agent);
 		if (free) state.write(path, CVMBool.TRUE);
