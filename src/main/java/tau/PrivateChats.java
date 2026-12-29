@@ -16,6 +16,7 @@ import convex.core.data.Blob;
 import convex.core.data.MapEntry;
 import convex.core.data.Strings;
 import convex.core.data.prim.CVMBool;
+import convex.core.data.prim.CVMLong;
 import convex.core.lang.RT;
 import convex.core.util.JSON;
 import covia.adapter.agent.AbstractLLMAdapter;
@@ -267,14 +268,19 @@ final class PrivateChats {
 	boolean unattended(String owner, String agentId, RequestContext ctx) {
 		RequestContext.ExecutionScope scope = ctx.getExecutionScope();
 		if (scope == null || scope.sessionId() == null || scope.taskId() != null) return true;
-		ACell session = session(owner, agentId, scope.sessionId());
-		AVector<ACell> conversation = conversation(session);
-		if (conversation == null) return false;
+		return unattended(owner, session(owner, agentId, scope.sessionId()));
+	}
+
+	/** Whether a chat's latest message came from someone who isn't there. A running subgoal's goal is the agent's own, so only the first frame is read. */
+	static boolean unattended(String owner, ACell session) {
+		AVector<ACell> conversation = conversation(convex.core.data.Maps.of("frames",
+			convex.core.data.Vectors.of((ACell) RT.getIn(session, "frames", 0))));
 		for (long i = conversation.count() - 1; i >= 0; i--) {
 			ACell turn = conversation.get(i);
 			if (!"user".equals(str(RT.getIn(turn, "role")))) continue;
 			String source = str(RT.getIn(turn, "source"));
-			if ("toolOutcome".equals(source)) continue;
+			// The venue's own notes to the agent, and what its own calls gave back, are nobody's message
+			if ("toolOutcome".equals(source) || "transition".equals(source)) continue;
 			if ("request".equals(source)) return true;
 			if (scheduled(turn)) return true;
 			String caller = str(RT.getIn(turn, Fields.CALLER));
@@ -334,9 +340,9 @@ final class PrivateChats {
 			}
 			if ("tool".equals(role)) {
 				if (deliveredPrivate(turn)) return true;
-				// A finished subgoal: the session keeps only its status and result.
-				// What it ran is in the agent's timeline, which isn't read here, so
-				// Tau cannot tell what it read and counts it.
+				// A finished subgoal: the session keeps only its status and result. The
+				// agent's timeline holds what it ran, but not all it was given, such as
+				// what a skill it loaded brings with it, so Tau cannot tell and counts it.
 				if ("subgoal".equals(str(RT.getIn(turn, "name")))) return true;
 				continue;
 			}
@@ -398,7 +404,7 @@ final class PrivateChats {
 	/**
 	 * Whether a tool call reads private data: seen through {@code invoke_tool}
 	 * to the tool it runs; the harness's own tools never do, except a context
-	 * load of a private path.
+	 * load of a private path and a subgoal given one to start with.
 	 */
 	boolean readsPrivate(String owner, String name, ACell input, Map<String, String> index) {
 		if (name == null) return false;
@@ -408,12 +414,23 @@ final class PrivateChats {
 			return readsPrivate(owner, target, arguments(RT.getIn(input, "input")), index);
 		}
 		if ("context_load".equals(name)) return privatePaths(input);
+		if ("subgoal".equals(name)) return loadsPrivate(input);
 		if (VENUE_STEPS.contains(name)) return false;
 		String op = name.contains("/") ? name : null;
 		if (op == null && index != null) op = index.get(name);
 		if (op == null) op = toolOperation(owner, name);
 		if (op == null) return !AbstractLLMAdapter.allHarnessToolNames().contains(name);
 		return privateOperation(op, input);
+	}
+
+	/** Whether a subgoal's {@code input} names a path to load for it that is not public. */
+	private static boolean loadsPrivate(ACell input) {
+		ACell loads = RT.getIn(input, Fields.LOADS);
+		if (!(loads instanceof AMap<?, ?> paths)) return loads != null;
+		for (long i = 0; i < paths.count(); i++) {
+			if (!publicPath(paths.entryAt(i).getKey().toString())) return true;
+		}
+		return false;
 	}
 
 	/** Steps the venue or the harness takes itself, which read nothing of the owner's for the model. */
@@ -583,7 +600,8 @@ final class PrivateChats {
 	 * Every turn of a session, in order: each frame's, a running subgoal's
 	 * included, with each compacted stretch opened into the turns archived
 	 * under it ({@link #opened}), so what a chat did before compaction still
-	 * counts after it.
+	 * counts after it. Compaction repeats only the messages of the exchanges it
+	 * keeps, so those are read where they first stood, with their calls.
 	 */
 	@SuppressWarnings("unchecked")
 	static AVector<ACell> conversation(ACell session) {
@@ -592,7 +610,7 @@ final class PrivateChats {
 		for (long i = 0; i < frames.count(); i++) {
 			if (!(frames.get(i) instanceof AMap<?, ?> frame)) continue;
 			try {
-				all = opened(GoalTreeContext.archivedConversation((AMap<AString, ACell>) frame), all, 0);
+				all = opened(GoalTreeContext.history((AMap<AString, ACell>) frame), all, 0);
 			} catch (RuntimeException e) {
 				// a frame that can't be read adds nothing
 			}
@@ -606,7 +624,8 @@ final class PrivateChats {
 	/**
 	 * {@code out} with {@code entries} added, each compacted segment
 	 * ({@code summary}, {@code turns}, {@code items}, no role) replaced by
-	 * the turns archived under it, nested segments included.
+	 * the turns archived under it, nested segments included, and what a
+	 * compaction repeated left out.
 	 */
 	@SuppressWarnings("unchecked")
 	static AVector<ACell> opened(AVector<ACell> entries, AVector<ACell> out, int depth) {
@@ -619,9 +638,23 @@ final class PrivateChats {
 				}
 				continue;
 			}
-			out = out.conj(entry);
+			if (!repeated(entries, i)) out = out.conj(entry);
 		}
 		return out;
+	}
+
+	/** Whether the entry at {@code at} is one a compaction repeated, the same as the one it says it repeats. */
+	private static boolean repeated(AVector<ACell> entries, long at) {
+		AMap<AString, ACell> entry = RT.ensureMap(entries.get(at));
+		if (entry == null || !(entry.get(GoalTreeContext.K_REPEAT_OF) instanceof CVMLong of)) return false;
+		if (of.longValue() < 0 || of.longValue() >= at) return false;
+		AMap<AString, ACell> original = RT.ensureMap(entries.get(of.longValue()));
+		return original != null && withoutMarks(original).equals(withoutMarks(entry));
+	}
+
+	/** An entry without what a compaction adds to its repeat, or leaves off it. */
+	private static AMap<AString, ACell> withoutMarks(AMap<AString, ACell> entry) {
+		return entry.dissoc(GoalTreeContext.K_REPEAT_OF).dissoc(Fields.PROVIDER_STATE);
 	}
 
 	private static ACell arguments(ACell args) {

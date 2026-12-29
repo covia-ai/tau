@@ -120,6 +120,6 @@ is Odin's, and the network a remote agent comes in by is the owner's.
   answers an envoy reaches an outsider.
 - Nothing tells him when an envoy is stopped by a fault; he sees it when he
   looks.
-- An envoy's token is the owner's, held to the envoy by its caps. One issued by
-  the envoy itself would end with it, but Covia lets a request issue a token
-  only as whoever it acts as.
+- An envoy's token is the owner's, held to the envoy by its caps. Covia can also
+  make one that acts as the envoy and ends with it (`issuer` on
+  `token:create`), which Tau does not use yet.

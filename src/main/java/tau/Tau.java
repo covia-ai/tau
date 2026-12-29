@@ -1685,8 +1685,8 @@ public final class Tau {
 	/**
 	 * Every step the venue's records show leaving this computer, for the
 	 * Record's filter ({@link Departures}): the acting principal's job records,
-	 * its agents' conversations, and, for the owner, the gods' conversations,
-	 * since they act on the owner's behalf. Read off the event thread from the
+	 * its agents' own records, and, for the owner, the gods', since they act on
+	 * the owner's behalf. Read off the event thread from the
 	 * in-process lattice; no job is run.
 	 */
 	public java.util.concurrent.CompletableFuture<List<Departures.Step>> departures() {
@@ -1703,8 +1703,9 @@ public final class Tau {
 		List<Departures.Step> steps = new java.util.ArrayList<>();
 		steps.addAll(Departures.fromJobs(v.engine().jobs().getJobs(covia.venue.RequestContext.of(Strings.create(did))),
 			did, lookup));
-		java.util.Set<String> agents = new java.util.LinkedHashSet<>(v.agentStatuses(did).keySet());
-		for (String aid : agents) steps.addAll(Departures.fromAgent(aid, v.runningRecord(did, aid), lookup));
+		Map<String, ACell> agents = new java.util.LinkedHashMap<>();
+		for (String aid : v.agentStatuses(did).keySet()) agents.put(aid, v.runningRecord(did, aid));
+		steps.addAll(Departures.fromAgents(agents, lookup));
 		if (!operator) {
 			for (God god : Gods.ALL) steps.addAll(Departures.fromAgent(god.id(), v.agentRecord(venueDID, god.id()), lookup));
 			// Connect… on a peer's card runs as the Home's operator, so its job is among the venue's,
