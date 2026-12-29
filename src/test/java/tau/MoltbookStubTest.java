@@ -1,8 +1,10 @@
 package tau;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -13,7 +15,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
@@ -30,11 +34,15 @@ import convex.core.data.ACell;
 import convex.core.data.AMap;
 import convex.core.data.AString;
 import convex.core.data.Maps;
+import convex.core.data.Strings;
 import convex.core.data.prim.CVMBool;
 import convex.core.data.prim.CVMLong;
 import convex.core.lang.RT;
+import convex.core.util.JSON;
+import covia.adapter.AAdapter;
 import covia.grid.Job;
 import covia.grid.Venue;
+import covia.venue.RequestContext;
 
 /**
  * The Moltbook operations against a stand-in for Moltbook on loopback: what
@@ -58,7 +66,10 @@ class MoltbookStubTest {
 	private static final Map<String, Answer> answers = new ConcurrentHashMap<>();
 	/** The query of the latest request on each path, empty when it had none. */
 	private static final Map<String, String> queries = new ConcurrentHashMap<>();
+	/** Every request, as method and path, by the key it came with; {@link #connected(String)} gives each user their own. */
+	private static final Map<String, List<String>> senders = new ConcurrentHashMap<>();
 	private static HttpServer moltbook;
+	private static String api;
 	private static EmbeddedVenue venue;
 
 	@BeforeAll
@@ -73,6 +84,8 @@ class MoltbookStubTest {
 				new Answer(404, null, "{\"success\": false, \"error\": \"Not found\"}"));
 			// "{echo}" in an answer: what the stand-in was sent, the key included, as an echoing server says it back.
 			String auth = exchange.getRequestHeaders().getFirst("Authorization");
+			senders.computeIfAbsent((auth == null) ? "" : auth.substring("Bearer ".length()), k -> new CopyOnWriteArrayList<>())
+				.add(exchange.getRequestMethod() + " " + path);
 			String said = EchoChecks.echo(auth, (auth == null) ? null : auth.substring("Bearer ".length()),
 				exchange.getRequestURI().toString());
 			byte[] body = a.body().replace("{echo}", said).getBytes(StandardCharsets.UTF_8);
@@ -85,8 +98,9 @@ class MoltbookStubTest {
 		});
 		moltbook.start();
 		venue = EmbeddedVenue.launch(SharedVenue.config(home));
-		venue.engine().registerAdapter(new MoltbookAdapter(
-			"http://127.0.0.1:" + moltbook.getAddress().getPort() + "/api/v1"));
+		api = "http://127.0.0.1:" + moltbook.getAddress().getPort() + "/api/v1";
+		venue.engine().registerAdapter(new MoltbookAdapter(api));
+		venue.engine().registerAdapter(new StoppingGate());
 	}
 
 	@AfterAll
@@ -306,6 +320,9 @@ class MoltbookStubTest {
 
 		String badPage = failure(user, "v/ops/moltbook/notifications", Maps.of("limit", 0));
 		assertTrue(badPage.contains("positive whole number"), "notification pages are checked: " + badPage);
+
+		String badId = failure(user, "v/ops/moltbook/delete-post", Maps.of("id", ".."));
+		assertTrue(badId.contains("\"..\""), "an id can't change the path: " + badId);
 	}
 
 	@Test
@@ -339,6 +356,143 @@ class MoltbookStubTest {
 		}
 	}
 
+	/** Every operation that asks Moltbook something, with input it takes. */
+	private static Map<String, AMap<AString, ACell>> inputs() {
+		return Map.ofEntries(
+			Map.entry("account", Maps.empty()), Map.entry("home", Maps.empty()), Map.entry("feed", Maps.empty()),
+			Map.entry("read-post", Maps.of("id", "ruled")),
+			Map.entry("create-post", Maps.of("submolt", "general", "title", "ruled", "content", "words")),
+			Map.entry("comment", Maps.of("post_id", "ruled", "content", "words")),
+			Map.entry("vote", Maps.of("target", "post", "id", "ruled")), Map.entry("search", Maps.of("q", "ruled words")),
+			Map.entry("profile", Maps.empty()), Map.entry("update-profile", Maps.of("description", "words")),
+			Map.entry("submolts", Maps.empty()), Map.entry("subscribe", Maps.of("submolt", "ruled")),
+			Map.entry("follow", Maps.of("name", "ruled")),
+			Map.entry("create-submolt", Maps.of("name", "ruled", "display_name", "Ruled")),
+			Map.entry("verify", Maps.of("verification_code", "code", "answer", "1")),
+			Map.entry("notifications", Maps.empty()), Map.entry("notifications-read", Maps.empty()),
+			Map.entry("delete-post", Maps.of("id", "ruled")));
+	}
+
+	/** A rule on the owner's {@code outbound} binds each request to Moltbook as it binds {@code http:*}. */
+	@Test
+	void theOwnersRulesOnOutboundBindEveryOperation() throws Exception {
+		Venue user = connected("molty-ruled");
+		AString owner = owner("molty-ruled");
+		RequestContext agent = byToken(owner);
+		run(user, "v/ops/rule/create", Maps.of("name", "elsewhere", "with", "outbound", "can", "outbound/http",
+			"nb", Maps.of("url", "https://elsewhere.example/")));
+		Map<String, AMap<AString, ACell>> inputs = inputs();
+		for (String op : MoltbookAdapter.OPS) {
+			if (op.equals("register")) continue; // with no account yet, below
+			String said = refused(op, inputs.get(op), agent);
+			assertTrue(said.startsWith("Refused by a rule on") && said.endsWith(". " + WebGateway.NOTHING_SENT), op + ": " + said);
+			assertFalse(said.contains("/api/v1"), "without the address, which can hold what was searched for: " + said);
+		}
+		run(user, "v/ops/covia/delete", Maps.of("path", "s/" + Moltbook.KEY_SECRET));
+		String said = refused("register", Maps.of("name", "ruled"), agent);
+		assertTrue(said.startsWith("Refused by a rule on") && said.endsWith(WebGateway.NOTHING_SENT), said);
+		assertEquals(List.of(), senders.getOrDefault("molty-ruled", List.of()), "none reached Moltbook");
+		assertFalse(senders.getOrDefault("", List.of()).contains("POST /agents/register"), "nor did the one with no key");
+	}
+
+	/** Each request is asked about by its own method, and an operation that makes two sends neither when a rule refuses one. */
+	@Test
+	void aRuleRefusesOnlyWhatItIsOn() throws Exception {
+		answers.put("/posts/readable", new Answer(200, null, "{\"post\": {\"id\": \"readable\"}}"));
+		answers.put("/posts/readable/comments", new Answer(200, null, "{\"comments\": []}"));
+		answers.put("/posts/readable/upvote", new Answer(200, null, "{\"success\": true}"));
+		answers.put("/agents/me", new Answer(200, null, "{\"success\": true}"));
+		Venue user = connected("molty-reads");
+		AString owner = owner("molty-reads");
+		RequestContext agent = byToken(owner);
+		run(user, "v/ops/rule/create", Maps.of("name", "no-posting", "with", "outbound", "can", "outbound/http/post",
+			"nb", Maps.of("url", "https://elsewhere.example/")));
+		run("read-post", Maps.of("id", "readable"), agent);
+		refused("vote", Maps.of("target", "post", "id", "readable"), agent);
+		run("update-profile", Maps.of("description", "words"), agent);
+		run("delete-post", Maps.of("id", "readable"), agent);
+		assertEquals(List.of("GET /posts/readable", "GET /posts/readable/comments", "PATCH /agents/me", "DELETE /posts/readable"),
+			senders.get("molty-reads"));
+
+		// The owner acting directly is not bound by their own rule
+		run(user, "v/ops/moltbook/vote", Maps.of("target", "post", "id", "readable"));
+		assertEquals("POST /posts/readable/upvote", senders.get("molty-reads").getLast());
+
+		// The first of the account's two requests is allowed, and the second isn't
+		run(user, "v/ops/rule/create", Maps.of("name", "profile-only", "with", "outbound", "can", "outbound/http/get",
+			"nb", Maps.of("url", api + "/agents/me")));
+		int before = senders.get("molty-reads").size();
+		refused("account", Maps.empty(), agent);
+		assertEquals(before, senders.get("molty-reads").size(), "so neither is sent");
+	}
+
+	@Test
+	void aJobStoppedWhileARuleIsAskedSendsNothing() throws Exception {
+		Venue user = connected("molty-stopped");
+		run(user, "v/ops/rule/create", Maps.of("name", "slow", "with", "outbound", "can", "outbound/http",
+			"nb", Maps.of("gate", StoppingGate.OPERATION)));
+		Job job = Job.create(Maps.of("status", "STARTED"));
+		StoppingGate.stops.put("molty-stopped", job);
+		CompletableFuture<ACell> vote = venue.engine().findAdapter(MoltbookAdapter.class).invokeFuture(
+			byToken(owner("molty-stopped")).withJob(job), Maps.of("operation", Maps.of("adapter", "moltbook:vote")),
+			Maps.of("target", "post", "id", "molty-stopped"));
+		assertThrows(Exception.class, () -> vote.get(WAIT_SECONDS, TimeUnit.SECONDS));
+		assertTrue(job.isFinished(), "the rule was asked");
+		assertEquals(List.of(), senders.getOrDefault("molty-stopped", List.of()));
+	}
+
+	/** A rule's gate that lets the use through, once the job it is about has been stopped. */
+	public static final class StoppingGate extends AAdapter {
+		static final String OPERATION = "v/ops/stopping/gate";
+		/** The job to stop, by the post voted on. */
+		static final Map<String, Job> stops = new ConcurrentHashMap<>();
+
+		@Override
+		public String getName() {
+			return "stopping";
+		}
+
+		@Override
+		public String getDescription() {
+			return "Test-only gate";
+		}
+
+		@Override
+		protected void installAssets() {
+			installAsset("stopping/gate", RT.ensureMap(JSON.parse("{\"name\":\"Stopping gate\",\"description\":\"Test-only gate\","
+				+ "\"operation\":{\"adapter\":\"stopping:gate\",\"input\":{\"type\":\"object\"}}}")));
+		}
+
+		@Override
+		public CompletableFuture<ACell> invokeFuture(RequestContext ctx, AMap<AString, ACell> meta, ACell input) {
+			String[] at = String.valueOf(RT.getIn(input, "destination")).split("/");
+			Job job = stops.get(at[at.length - 2]);
+			if (job != null) job.cancel();
+			return CompletableFuture.completedFuture(Maps.empty());
+		}
+	}
+
+	private static AString owner(String name) {
+		return Strings.create(Identity.of(name).userDID(venue.did()));
+	}
+
+	/** A request by an access token with everything the owner may do, which their rules bind. */
+	private static RequestContext byToken(AString owner) throws Exception {
+		return venue.engine().tokenContext(venue.engine().tokens().lookup(
+			new Tokens(venue.engine(), owner).create("ruled", TokenPreset.UNRESTRICTED.scope("Tau")).bearer()));
+	}
+
+	private static ACell run(String op, ACell input, RequestContext ctx) throws Exception {
+		return venue.engine().jobs().invokeInternal("v/ops/moltbook/" + op, input, ctx).get(WAIT_SECONDS, TimeUnit.SECONDS);
+	}
+
+	/** What the operation is refused with. */
+	private static String refused(String op, ACell input, RequestContext ctx) {
+		Throwable t = assertThrows(Exception.class, () -> run(op, input, ctx), op);
+		while (t.getCause() != null && t.getCause() != t) t = t.getCause();
+		return String.valueOf(t.getMessage());
+	}
+
 	/** The value at {@code path}, read as the caller. */
 	private static ACell read(Venue client, String path) throws Exception {
 		ACell out = run(client, "v/ops/covia/read", Maps.of("path", path));
@@ -348,7 +502,7 @@ class MoltbookStubTest {
 
 	/** A user with a Moltbook key in their own secret store. */
 	private static Venue connected(String name) throws Exception {
-		return connected(name, "moltbook_test_only");
+		return connected(name, name);
 	}
 
 	private static Venue connected(String name, String key) throws Exception {
