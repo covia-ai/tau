@@ -339,10 +339,13 @@ public final class ChatSession {
 		// A default prompt never overwrites one the owner wrote; an earlier default nobody edited takes the current one.
 		AString storedCell = RT.ensureString(RT.getIn(info, Fields.CONFIG, "systemPrompt"));
 		String stored = (storedCell == null) ? null : storedCell.toString();
+		AString given = RT.ensureString(RT.getIn(info, Fields.CONFIG, SetupDefaults.GIVEN, SetupDefaults.PROMPT));
 		String prompt = (status == null) ? config.systemPrompt()
-			: tau.model.Persona.toStore(stored, config.systemPrompt(), agentName, config.agentId());
+			: tau.model.Persona.toStore(stored, config.systemPrompt(), (given == null) ? null : given.toString(),
+				new String[] { agentName, config.agentId() });
 		AMap<AString, ACell> agentConfig = AgentSetup.config(config.operation(), config.llmOperation(),
 			prompt, userName, agentName, pinnedSkill, configuredLoads(info));
+		agentConfig = SetupDefaults.prompted(agentConfig, config.systemPrompt());
 		if (createCaps != null) agentConfig = agentConfig.assoc(Fields.CAPS, createCaps);
 		if (status == null) agentConfig = AgentSetup.waiting(agentConfig, silenceSeconds);
 		if (createPrivate && status == null) agentConfig = tau.model.PrivateAgent.marker(agentConfig);

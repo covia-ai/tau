@@ -1178,9 +1178,7 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 					AVector<ACell> kept = Vectors.empty();
 					for (SetupDefaults.Part part : SetupDefaults.changed(held)) kept = kept.conj(part.key);
 					AVector<ACell> own = kept;
-					// The pins it has are not in the update, which leaves them as they are.
-					boolean current = God.configured(info, update.assoc(Fields.LOADS,
-						loads.merge(RT.ensureMap(update.get(Fields.LOADS)))));
+					boolean current = God.configured(info, SetupDefaults.merged(update, held));
 					CompletableFuture<ACell> updated = current ? CompletableFuture.completedFuture(null)
 						: engine.jobs().invokeInternal(OP_AGENT_UPDATE,
 							Maps.of(Fields.AGENT_ID, agentId, Fields.CONFIG, update), ctx);

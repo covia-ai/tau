@@ -100,8 +100,10 @@ makes an agent itself is its record: its system prompt, its model, its private
 memory at `n/memory` (across sessions, not shared with the owner's other
 agents), its sessions, and the skills it can see. The owner writes a new
 agent's system prompt in the New agent dialog, starting from a template, and
-can change it later on the agent's Agent tab; the standard agent's follows
-`config.json`, and a god's is fixed. The new agent's chat
+can change any agent's later on its Agent tab, the standard agent's too; a god's
+is fixed. The editor can start again from Tau's default. Tau's default text improves with
+updates, and anything else stays as it was written. `chat.systemPrompt` in `config.json`
+also sets the standard agent's, and the later of the two changes stands. The new agent's chat
 explains [model warnings](ONBOARDING.md#settings-afterwards) once. Other
 setup warnings, such as two skills of one name, appear in the creation
 dialog in Covia's words (`ChatSession.createWarnings`). What it knows of the owner

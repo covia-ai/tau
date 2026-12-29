@@ -100,4 +100,21 @@ public final class Persona {
 		if (stored == null || stored.isBlank() || isDefault(stored, names)) return wanted;
 		return stored;
 	}
+
+	/**
+	 * As {@link #toStore(String, String, String...)} for an agent whose record
+	 * says what the app last set, as {@code given} ({@link #mark}; null when it
+	 * doesn't). A prompt written in config.json is the owner's, and so is one
+	 * written since on the agent's page: the later of the two stands, so
+	 * config.json's is set again only once it has changed there.
+	 */
+	public static String toStore(String stored, String wanted, String given, String[] names) {
+		boolean unchanged = wanted != null && !isDefault(wanted, names) && mark(wanted).equals(given);
+		return (unchanged && stored != null && !stored.isBlank()) ? stored : toStore(stored, wanted, names);
+	}
+
+	/** What an agent's record keeps of a prompt the app set: enough to tell it from any other. */
+	public static String mark(String prompt) {
+		return convex.core.data.Strings.create(prompt).getHash().toHexString();
+	}
 }

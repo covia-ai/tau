@@ -95,6 +95,22 @@ class SetupDefaultsTest {
 		assertFalse(SetupDefaults.changed(config(agent)).contains(Part.TOOLS), "and it follows Tau again");
 	}
 
+	/** The main assistant's instructions changed on its page stay at the next launch, until config.json's change. */
+	@Test
+	void theMainAssistantsInstructionsStayAsTheOwnerWroteThem() throws Exception {
+		String agent = "kept-words";
+		new ChatSession(client, chat(agent), "Sam", true).ensureAgent();
+		assertEquals(Strings.create("Echo the user."), RT.getIn(config(agent), "systemPrompt"));
+		update(agent, Maps.of("systemPrompt", "Answer in verse."));
+		new ChatSession(client, chat(agent), "Sam", true).ensureAgent();
+		assertEquals(Strings.create("Answer in verse."), RT.getIn(config(agent), "systemPrompt"));
+		new ChatSession(client, new AppConfig.Chat(agent, AppConfig.DEFAULT_OPERATION, AppConfig.ECHO_LLM_OPERATION, "Be brief."),
+			"Sam", true).ensureAgent();
+		assertEquals(Strings.create("Be brief."), RT.getIn(config(agent), "systemPrompt"), "config.json's changed since");
+		assertEquals(Strings.create("unchanged"), RT.getIn(client.run("v/ops/tau/upgrade-agent",
+			Maps.of(Fields.AGENT_ID, agent)).get(20, TimeUnit.SECONDS), "outcome"), "an upgrade finds nothing to do");
+	}
+
 	@Test
 	void anAgentWithNoRecordFollowsTauUnlessItHasSomethingTauNeverGave() {
 		assertEquals(List.of(), SetupDefaults.changed(unrecorded()));

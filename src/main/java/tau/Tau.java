@@ -4493,12 +4493,10 @@ public final class Tau {
 
 	/**
 	 * Whether the owner may change {@code agentId}'s instructions from the Agent
-	 * tab: not the standard agent's, which follow Settings and config.json and
-	 * are re-applied, nor a god's, which carry policy that {@link God} re-applies.
+	 * tab: any but a god's, which carry policy that {@link God} re-applies.
 	 */
 	private boolean instructionsEditable(String agentId) {
-		return agentId != null && !agentId.equals(defaultAgentId())
-			&& !(actingAsOperator && Gods.byId(agentId) != null);
+		return agentId != null && !(actingAsOperator && Gods.byId(agentId) != null);
 	}
 
 	/**

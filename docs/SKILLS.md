@@ -92,7 +92,8 @@ Tau's own parts of that setup are the operation, tools, memory pins, skill
 sources, the context load and taking tasks (`acceptTasks`), so a request,
 a schedule or another agent can hand the agent work. The prompt, model, name, caps and the owner's
 own pins are preserved by the upgrade operation. This differs from the main
-assistant's first-chat setup, which re-applies the configured prompt,
+assistant's first-chat setup, which re-applies the configured prompt unless the owner
+has written another on its page since ([IDENTITY.md](IDENTITY.md)),
 its model (the default, or its own) and Tau's parts, while preserving existing caps. Changing authority needs
 an explicit agent edit by the owner or an authorised administrator.
 
