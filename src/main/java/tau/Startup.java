@@ -73,12 +73,7 @@ public final class Startup {
 		AMap<AString, ACell> from = tau.startupVersions();
 		migrate(from, to);
 		List<String> problems = new ArrayList<>();
-		try {
-			tau.importSavedPeers();
-		} catch (RuntimeException e) {
-			log.warn("Could not finish importing saved peers", e);
-			problems.add("Some saved peers could not be imported. Tau will retry at the next launch.");
-		}
+		if (!savedPeersMoved(tau)) problems.add("Some saved peers could not be imported. Tau will retry at the next launch.");
 		String model = tau.model();
 		if (model != null) Gods.ensureAll(engine, model);
 		problems.addAll(verify(engine, model));
@@ -89,6 +84,15 @@ public final class Startup {
 		tau.saveStartupVersions(to);
 		tau.saveStartupSetup(setup);
 		return new Report(from, to, problems, setupChanged);
+	}
+
+	private static boolean savedPeersMoved(TauAdapter tau) {
+		try {
+			return tau.importSavedPeersAtStart();
+		} catch (RuntimeException e) {
+			log.warn("Could not finish importing saved peers", e);
+			return false;
+		}
 	}
 
 	private static void migrate(AMap<AString, ACell> from, AMap<AString, ACell> to) {

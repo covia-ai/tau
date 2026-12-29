@@ -12,6 +12,8 @@ import covia.venue.migration.MigrationStep;
 /**
  * Version 5 separates map settings from v4 bookmarks. Only the startup pass
  * can move data across adapters, so retain a pending import until it commits.
+ * What isn't a directory or a peer's record holds no peer, and is dropped
+ * rather than keep Tau from starting.
  */
 final class PeerSettingsStep implements MigrationStep {
 	static final AString SETTINGS = Strings.create("peer-settings");
@@ -30,12 +32,12 @@ final class PeerSettingsStep implements MigrationStep {
 			AHashMap<AString, ACell> person = RT.ensureHashMap(user.getValue());
 			if (person == null || !person.containsKey(LEGACY)) continue;
 			AHashMap<AString, ACell> directory = RT.ensureHashMap(person.get(LEGACY));
-			if (directory == null) throw new IllegalStateException("Invalid peer directory");
+			if (directory == null) directory = Maps.empty();
 			AHashMap<AString, ACell> settings = Maps.empty();
 			AHashMap<AString, ACell> pending = Maps.empty();
 			for (var peer : directory.entrySet()) {
 				AHashMap<AString, ACell> fields = RT.ensureHashMap(peer.getValue());
-				if (fields == null) throw new IllegalStateException("Invalid peer settings");
+				if (fields == null) continue;
 				if (CVMBool.TRUE.equals(fields.get(SAVED))) {
 					pending = pending.assoc(peer.getKey(), fields.get(NAME) instanceof AString name ? name : Strings.EMPTY);
 				}

@@ -42,7 +42,7 @@ class PeerDiscoveryIT {
 	Path home;
 
 	@Test
-	void versionFourBookmarksTransferOnceWhenTheAdapterBecomesAvailable() throws Exception {
+	void versionFourBookmarksTransferOnceEvenWhileTheAdapterIsOff() throws Exception {
 		try (var directory = new StoreTestDirectory()) {
 			var config = SharedVenue.config(directory.path()).assoc(Config.STORE,
 				Strings.create(directory.path().resolve("venue.etch").toString()));
@@ -74,14 +74,21 @@ class PeerDiscoveryIT {
 				assertEquals(java.util.Set.of(a, c), map.read().hidden());
 				assertThrows(IllegalStateException.class, () -> map.save(c, "Second writer"));
 				var state = venue.engine().adapterState(TauAdapter.NAME);
-				assertEquals(Maps.of(a, "", b, "Older"), state.read(state.userPath(owner, "peers-import")));
-				assertNull(venue.resolve(owner.toString(), "x/brightside/peers-import"));
+				assertNull(state.read(state.userPath(owner, "peers-import")), "nothing waits for the adapter");
+				assertNull(state.read(state.userPath(operator, "peers-import")));
+				assertNull(venue.resolve(venue.did(), "v/info/adapters/p2p"), "and it is as off as the config says");
+				// Turned on while Tau runs, and edited by Covia's operations alone.
+				venue.engine().enableAdapter("p2p");
+				var ctx = venue.engine().context(operator);
+				assertEquals(java.util.Map.of(a, "Admin"), venue.tau().peerDirectory(operator).read().saved());
+				venue.engine().jobs().invokeInternal("v/ops/p2p/save", Maps.of("did", a, "name", "New"), ctx).get(5, TimeUnit.SECONDS);
+				venue.engine().jobs().invokeInternal("v/ops/p2p/forget", Maps.of("did", a), ctx).get(5, TimeUnit.SECONDS);
 			}
 			try (var venue = EmbeddedVenue.launch(config)) {
 				var state = venue.engine().adapterState(TauAdapter.NAME);
 				var map = venue.tau().peerDirectory(owner);
 				assertEquals(java.util.Map.of(a, "", b, "Existing"), map.read().saved());
-				assertEquals(java.util.Map.of(a, "Admin"), venue.tau().peerDirectory(operator).read().saved());
+				assertEquals(java.util.Map.of(), venue.tau().peerDirectory(operator).read().saved(), "forgotten through Covia is forgotten");
 				assertEquals(Maps.of(a, Maps.of("hidden", true, "future", "keep"), c, Maps.of("hidden", true)),
 					state.read(state.userPath(owner, "peer-settings")));
 				assertNull(state.read(state.userPath(owner, "peers-directory")));
