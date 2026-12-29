@@ -60,7 +60,7 @@ public final class SkillStore {
 	public static void delete(EmbeddedVenue venue, String owner, String path, ACell base) throws Exception {
 		ready(venue, owner);
 		if (!Objects.equals(kept(venue, owner, path), base)) {
-			throw new IllegalStateException("This skill has changed since you opened it, so it wasn't deleted. Look at it again first.");
+			throw new IllegalStateException("This skill changed while you were being asked, so it wasn't deleted. Look at it again first.");
 		}
 		venue.clientAs(owner).run("v/ops/covia/delete", Maps.of("path", path)).get(30, TimeUnit.SECONDS);
 	}

@@ -212,17 +212,25 @@ owner (`SkillStore`), so its tools and anything else it holds are kept, and
 the venue's permission checks decide. A save is refused when the skill
 changed after the edit began; the venue has no write that checks what it
 replaces, so that check and the write are two steps. Any other skill has
-**Copy to edit**, which writes the same value to `w/skills/<name>`: the
+**Copy to edit**, which writes it to `w/skills/<name>`: the
 owner's library comes first, so the copy takes the original's place for
 every agent of theirs but an envoy, and an upgrade leaves it alone. *Your skills* has **New skill…**.
 
 **Switch off**, on the same page, puts a note at `w/skills/<name>` instead of
-a copy (`SkillCopies.off`): agents that look for the skill find the note, which
-says that the owner switched it off and to do without, and nothing the skill
-led to is found through it. It is what an agent is told, not a bar: the
-skill's text can still be read at its own address, and what an agent may do is
-its permissions ([PERMISSIONS.md](PERMISSIONS.md)). **Switch on** deletes the
-note. **Delete…**, on any skill of the owner's, asks first.
+a copy (`SkillCopies.off`): an agent that looks for the skill by name in its
+libraries, or was made with it, finds the note, which says that the owner
+switched it off and to do without, and nothing the skill led to is found
+through it. It is what an agent is told, not a bar. A chat that loaded the
+skill before keeps it, a skill or a configuration that names the original by
+its address still leads to it, and what an agent may do is its permissions
+([PERMISSIONS.md](PERMISSIONS.md)). An agent made with a skill now switched
+off has the note pinned, which counts as the owner's own data as a copy does,
+so its chats are private from the start ([below](#reading-the-web)).
+**Switch on** deletes the note. To switch off a skill they copied, the owner
+deletes their copy first.
+
+**Delete…**, on a skill of the owner's not read from a file, asks first and
+names any skills kept inside it, which go with it.
 
 A copy and a note each record what they stand in place of (`standsFor`: its
 path and, for a copy, its hash then). When the original is no longer the one

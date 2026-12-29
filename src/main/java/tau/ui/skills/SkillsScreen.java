@@ -383,6 +383,11 @@ public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 		}
 
 		@Override
+		public boolean open(String path) {
+			return select(path);
+		}
+
+		@Override
 		public void show(String path) {
 			// Not there yet when the skills have still to be read again: it is opened when they are.
 			if (!select(path)) pendingReveal = path;

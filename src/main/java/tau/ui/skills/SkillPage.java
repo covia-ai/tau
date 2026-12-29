@@ -106,6 +106,9 @@ final class SkillPage extends JPanel {
 		/** Asks the owner before a skill of theirs is deleted. */
 		boolean mayDelete(String name, String then);
 
+		/** Opens the skill at {@code path} if it is among those shown; false when it isn't. */
+		boolean open(String path);
+
 		/** Opens the skill now at {@code path}, once the skills read again hold it. */
 		void show(String path);
 
@@ -151,6 +154,7 @@ final class SkillPage extends JPanel {
 	private String whatWas;
 	private String bodyWas;
 	private boolean busy;
+	private final List<JButton> waiting = new ArrayList<>();
 
 	/** The path of what this page shows. */
 	String path() {
@@ -168,7 +172,7 @@ final class SkillPage extends JPanel {
 		if (file != null) say("Read at each start from " + file + ". Change it there.", false);
 		int leads = s.children().size();
 		add(summary(
-			s.off() ? new StatTile("ban", Tone.WARNING, "State", "Switched off", "Your agents are told not to use it")
+			s.off() ? new StatTile("ban", Tone.WARNING, "State", "Switched off", "Agents that look for it are told so")
 				: new StatTile(s.shadowed() ? "layers" : "circle-check", s.shadowed() ? Tone.WARNING : Tone.SUCCESS, "State",
 					s.shadowed() ? "Shadowed" : "Available", s.shadowed() ? "Another skill has its name"
 						: "The assistant can load it"),
@@ -286,9 +290,11 @@ final class SkillPage extends JPanel {
 		return (p.getComponentCount() == 0) ? null : p;
 	}
 
-	private static JButton button(String words, String icon, String name, String tip, Runnable press) {
+	/** A button that waits while the skill is being edited, since what it does would change or lose what is being typed over. */
+	private JButton button(String words, String icon, String name, String tip, Runnable press) {
 		JButton b = Buttons.withIcon(Buttons.action(words), icon, press);
 		b.setName(name);
+		waiting.add(b);
 		b.setToolTipText(tip);
 		return b;
 	}
@@ -299,9 +305,11 @@ final class SkillPage extends JPanel {
 			+ "is different now.", -1);
 		JPanel p = new JPanel(new MigLayout("insets 0, gapx 8", "", ""));
 		p.setOpaque(false);
-		p.add(button("See the original", "book-open", "see-original", original, () -> edits.show(original)));
+		p.add(button("See the original", "book-open", "see-original", original, () -> {
+			if (!edits.open(original)) say("It isn't among the skills found now. It is kept at " + original + ".", false);
+		}));
 		p.add(button("Keep mine", "circle-check", "keep-copy", "Say nothing more until the original changes again", () -> {
-			if (busy) return;
+			if (busy || editing()) return;
 			busy = true;
 			edits.read(original, (now, error) -> {
 				if (error != null) {
@@ -339,15 +347,23 @@ final class SkillPage extends JPanel {
 	/** Deletes this skill of the owner's; one that stood in place of another gives way to it again. */
 	private void remove() {
 		if (busy || editing()) return;
-		SkillCopies.Origin from = node.skill().origin();
-		if ((from == null || !from.off()) && !edits.mayDelete(node.label(), (from == null) ? "Your agents go on without it, or with the one of the same name they were given, if there is one."
-			: "Your agents use the skill it was copied from again.")) return;
+		SkillIndex.Skill s = node.skill();
+		SkillCopies.Origin from = s.origin();
 		busy = true;
 		edits.read(node.path(), (value, error) -> {
+			busy = false;
 			if (error != null) {
-				ended(error);
+				say(error, true);
 				return;
 			}
+			// A note nobody has added to holds nothing to lose. Anything else goes only on the owner's word, told of all that goes with it.
+			boolean note = s.off() && value.equals(SkillCopies.off(s.path().substring(s.path().lastIndexOf('/') + 1), from.path()));
+			List<String> inside = SkillCopies.inside(value);
+			String then = ((from == null) ? "Your agents go on without it, or with the one of the same name they were given, if there is one."
+				: "If the skill it stands in place of is still there, your agents use that one again.")
+				+ (inside.isEmpty() ? "" : " The skills kept inside it go too: " + String.join(", ", inside) + ".");
+			if (!note && !edits.mayDelete(node.label(), then)) return;
+			busy = true;
 			edits.delete(node.path(), value, refused -> {
 				ended(refused);
 				if (refused == null && from != null && edits.current(this)) edits.show(from.path());
@@ -458,6 +474,7 @@ final class SkillPage extends JPanel {
 			});
 		});
 		editor = form;
+		for (JButton b : waiting) b.setEnabled(false);
 		int at = getComponentZOrder(about);
 		remove(about);
 		if (instructions != null) remove(instructions);

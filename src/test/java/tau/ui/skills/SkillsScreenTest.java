@@ -337,6 +337,33 @@ class SkillsScreenTest {
 		assertEquals(SHIPPED, screen.selectedPath());
 	}
 
+	/** What is kept inside a skill goes with it, so the owner is told, and a note somebody wrote in is not thrown away unasked. */
+	@Test
+	void deletingSaysWhatElseGoes() {
+		Kept kept = new Kept();
+		kept.at.put(MINE, convex.core.data.Maps.of("name", "coding", "description", "Mine.",
+			"skill", convex.core.data.Maps.of("tools", convex.core.data.Vectors.empty()),
+			"java-style", convex.core.data.Maps.of("description", "Java.")));
+		SkillsScreen screen = editable(kept);
+		List<String> asked = new java.util.ArrayList<>();
+		screen.delete = (name, then) -> {
+			asked.add(then);
+			return false;
+		};
+		screen.setSkills("Scout", List.of("w/skills"), List.of(coding(MINE, false, null)));
+		screen.reveal(MINE);
+		button(screen, "delete-skill").doClick();
+		assertEquals(true, asked.get(0).contains("java-style"));
+		assertEquals(false, asked.get(0).contains("skill,"), "its own parts are not skills");
+
+		kept.at.put(MINE, convex.core.lang.RT.ensureMap(tau.SkillCopies.off("coding", SHIPPED))
+			.assoc(convex.core.data.Strings.create("description"), convex.core.data.Strings.create("Written since.")));
+		screen.setSkills("Scout", List.of("w/skills"), List.of(coding(MINE, false, new tau.SkillCopies.Origin(SHIPPED, true, false))));
+		button(screen, "switch-on-skill").doClick();
+		assertEquals(2, asked.size());
+		assertEquals(true, kept.at.containsKey(MINE));
+	}
+
 	/** A copy whose original has changed says so until the owner keeps theirs. */
 	@Test
 	void aCopySaysItsOriginalChangedUntilTheOwnerKeepsTheirs() {
@@ -349,6 +376,10 @@ class SkillsScreenTest {
 		screen.setSkills("Scout", List.of("w/skills", "v/skills/tau-work"), List.of(
 			coding(MINE, false, new tau.SkillCopies.Origin(SHIPPED, false, true)), coding(SHIPPED, true, null)));
 		screen.reveal(MINE);
+		button(screen, "edit-skill").doClick();
+		assertEquals(false, button(screen, "keep-copy").isEnabled(), "an edit under way is saved or cancelled first");
+		assertEquals(false, button(screen, "delete-skill").isEnabled());
+		button(screen, "cancel-edit").doClick();
 		button(screen, "keep-copy").doClick();
 		assertEquals(tau.SkillCopies.of(SHIPPED, after, before), kept.at.get(MINE), "the text is the owner's, and it is marked as seen");
 		button(screen, "see-original").doClick();
