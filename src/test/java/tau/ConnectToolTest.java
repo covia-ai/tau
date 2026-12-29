@@ -146,7 +146,7 @@ class ConnectToolTest {
 			assertTrue(assertFailsOnce(base, "/long", java.time.Duration.ofMinutes(2), 40, asked), "asked");
 			// The stalled answer waits out its time. On a busy computer that can end before the request
 			// reaches the server, which shows nothing: then again, for longer, on a path of its own. The server
-			// never ends it, so that it ends at all shows the time was kept.
+			// never ends it, so that it ends at all shows Tau stops waiting.
 			int seconds = 2;
 			while (!assertFailsOnce(base, "/stall" + seconds, java.time.Duration.ofSeconds(seconds), 40, asked)) {
 				seconds *= 2;
