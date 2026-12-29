@@ -90,12 +90,14 @@ final class RightsEditor {
 		ACell now = AgentRights.choose(caps, chosen);
 		buttons.forEach((right, row) -> {
 			AgentRights.Decided decided = AgentRights.decided(now, right);
-			Choice shown = (decided == null) ? chosen.get(right) : decided.choice();
+			// A line switched off that a wider one still asks about has no box to show that in: its note says so, and it can be put back.
+			boolean own = decided == null || decided.choice() == Choice.ASKS && !row.containsKey(Choice.ASKS);
+			Choice shown = own ? chosen.get(right) : decided.choice();
 			row.forEach((choice, button) -> {
 				button.setSelected(choice == shown);
-				button.setEnabled(decided == null);
+				button.setEnabled(own);
 			});
-			notes.get(right).setText((decided == null) ? "" : "Comes with: " + decided.by());
+			notes.get(right).setText((decided == null) ? "" : own ? "Asks you first instead, as part of: " + decided.by() : "Comes with: " + decided.by());
 			notes.get(right).setVisible(decided != null);
 		});
 	}

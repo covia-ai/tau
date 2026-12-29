@@ -2,6 +2,9 @@ package tau.ui.settings;
 
 import static tau.Tau.APP_NAME;
 
+import java.util.EnumMap;
+import java.util.Map;
+import java.util.function.Predicate;
 import java.util.stream.IntStream;
 
 import javax.swing.DefaultComboBoxModel;
@@ -16,6 +19,7 @@ import tau.StoreSpace;
 import tau.ui.components.Buttons;
 import tau.ui.components.Labels;
 import tau.ui.components.Styles;
+import tau.ui.inbox.Alerts.About;
 import net.miginfocom.swing.MigLayout;
 
 /**
@@ -55,6 +59,9 @@ public final class GeneralPanel extends SettingsPage {
 
 		/** How long your agents wait for a model that sends nothing, in seconds. */
 		void setModelSilence(int seconds);
+
+		/** Alert the owner about this, on the desktop or in the window, or leave it to wait in the Inbox. */
+		void setAlertsOn(About about, boolean value);
 
 		/** Look once a day for a new version, and say in the Inbox when there is one, or don't. */
 		void setTellOfUpdates(boolean value);
@@ -118,6 +125,7 @@ public final class GeneralPanel extends SettingsPage {
 	private final JCheckBox readAloud = new JCheckBox("Read replies aloud");
 	private final JLabel readAloudNote = Labels.small(
 		"Off: right-click a reply and choose Read aloud to hear just that one. Esc stops it.");
+	private final Map<About, JCheckBox> alerts = new EnumMap<>(About.class);
 	private final JCheckBox updates = new JCheckBox("Tell me when there's a new version of " + APP_NAME);
 	private final JLabel updatesNote = Labels.small(" ");
 	private final JLabel storeSize = new JLabel(" ");
@@ -225,6 +233,15 @@ public final class GeneralPanel extends SettingsPage {
 			pause);
 		addSpan(readAloud);
 		addSpan(readAloudNote);
+
+		group("Alerts");
+		alert(About.REQUESTS, "When an agent needs my answer", "On arrival, and once more before the request runs out");
+		alert(About.FIXES, "When something has stopped until I fix it", "Such as a connected account that needs signing in again");
+		alert(About.NEWS, "When there is news", "Such as a finished task or a reminder");
+		alert(About.SECURITY, "When there is a security notice", "A security action taken for you, or a threat found");
+		alert(About.ROOMS, "When a room has new posts", "On the desktop, while you are doing something else");
+		alert(About.SUMMARY, "What is waiting, each time I unlock " + APP_NAME, "One summary of what came while you were away");
+		addSpan(Labels.small("Whatever you turn off still waits in the Inbox, or in its room. An agent that needs your answer waits until you look there."));
 
 		keepInTray.setOpaque(false);
 		minimiseToTray.setOpaque(false);
@@ -356,6 +373,30 @@ public final class GeneralPanel extends SettingsPage {
 		pauses.addElement(new Pause(0));
 		pauses.setSelectedItem(new Pause(sendAfterPause));
 		pause.setModel(pauses);
+		syncing = false;
+	}
+
+	/** One kind of alert, on or off. */
+	private void alert(About about, String words, String tip) {
+		JCheckBox box = new JCheckBox(words);
+		box.setOpaque(false);
+		box.setToolTipText(tip);
+		box.addActionListener(e -> {
+			if (!syncing) host.setAlertsOn(about, box.isSelected());
+		});
+		alerts.put(about, box);
+		addSpan(box);
+	}
+
+	/** The box for one kind of alert. */
+	JCheckBox alertBox(About about) {
+		return alerts.get(about);
+	}
+
+	/** Refreshes which alerts the owner wants. */
+	public void refreshAlerts(Predicate<About> on) {
+		syncing = true;
+		alerts.forEach((about, box) -> box.setSelected(on.test(about)));
 		syncing = false;
 	}
 

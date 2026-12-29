@@ -30,7 +30,13 @@ class AlertsTest {
 	private long now = 100 * DAY;
 	private Where where = Where.AWAY;
 	private final List<Alert> shown = new ArrayList<>();
+	private final Set<Alerts.About> off = java.util.EnumSet.noneOf(Alerts.About.class);
 	private final Alerts.Delivery delivery = new Alerts.Delivery() {
+		@Override
+		public boolean wants(Alerts.About about) {
+			return !off.contains(about);
+		}
+
 		@Override
 		public Where where() {
 			return where;
@@ -187,6 +193,25 @@ class AlertsTest {
 		alerts.tick(open);
 		alerts.tick(open);
 		assertEquals(List.of(OWNER + "/day", OWNER + "/week"), shown.stream().map(Alert::item).toList(), "a day before");
+	}
+
+	@Test
+	void whatTheOwnerTurnedOffIsNotToldAndTheRestIs() {
+		for (Alerts.About about : Alerts.About.values()) {
+			shown.clear();
+			off.clear();
+			off.add(about);
+			Alerts some = new Alerts(delivery, () -> now, true);
+			some.begin(List.of(), new Snapshot(List.of(notice("old", null, Kind.NEWS)), Set.of(), List.of()));
+			some.request(request("r", "scout", DAY));
+			some.notice(notice("n", "one", Kind.NEWS));
+			some.notice(notice("f", "two", Kind.FIX));
+			some.notice(notice("s", null, Kind.SECURITY));
+			some.tick(List.of(new Inbox.Request("soon", OWNER, "scout", "Soon", null, List.of(), covia.grid.hitl.Hitl.OPEN.toString(),
+				now - 6 * DAY, now + HOUR, null, OWNER)));
+			// Six things to tell, two of them about requests; a room's posts are told of elsewhere.
+			assertEquals(switch (about) { case REQUESTS -> 4; case ROOMS -> 6; default -> 5; }, shown.size(), about.name());
+		}
 	}
 
 	@Test

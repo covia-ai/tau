@@ -34,6 +34,39 @@ public final class Alerts implements InboxBinding.Arrivals {
 		LOCKED
 	}
 
+	/** What an alert is about, each of which the owner can turn off (Settings → General → Alerts). The Inbox shows all of it either way. */
+	public enum About {
+		/** An approval or a question, and its one reminder. */
+		REQUESTS("alerts.requests"),
+		/** Something stopped until the owner puts it right ({@link Kind#FIX}). */
+		FIXES("alerts.fixes"),
+		/** Ordinary news ({@link Kind#NEWS}). */
+		NEWS("alerts.news"),
+		/** A security action or a threat ({@link Kind#SECURITY}). */
+		SECURITY("alerts.security"),
+		/** New posts in a room, which are told of from the room and never reach the Inbox. */
+		ROOMS("alerts.rooms"),
+		/** The one summary of what waits, on unlocking. */
+		SUMMARY("alerts.summary");
+
+		/** Where the choice is kept, in {@link tau.Prefs}. */
+		public final String pref;
+
+		About(String pref) {
+			this.pref = pref;
+		}
+
+		/** What a notice of {@code kind} is about; null for one that never alerts. */
+		static About of(Kind kind) {
+			return switch (kind) {
+				case SECURITY -> SECURITY;
+				case FIX -> FIXES;
+				case NEWS -> NEWS;
+				case QUIET -> null;
+			};
+		}
+	}
+
 	/** One alert: who or what it is from, what it says, and the item it opens ({@code owner/id}), or null for the Inbox itself. */
 	public record Alert(String title, String text, String item, Kind kind) {
 	}
@@ -47,6 +80,11 @@ public final class Alerts implements InboxBinding.Arrivals {
 
 		/** Whether an agent is private, so that no title of its leaves the window. */
 		boolean isPrivate(String agent);
+
+		/** Whether the owner wants alerts about this. */
+		default boolean wants(About about) {
+			return true;
+		}
 
 		/** In the window for {@link Where#IN_APP}, on the desktop otherwise. */
 		void show(Alert alert, Where where);
@@ -82,12 +120,13 @@ public final class Alerts implements InboxBinding.Arrivals {
 	public void begin(List<Inbox.Request> requests, Notifications.Snapshot told) {
 		long now = clock.getAsLong();
 		for (Inbox.Request r : requests) if (due(r, now)) reminded.add(InboxBinding.key(r));
-		String waiting = greets ? summary(requests, told) : null;
+		String waiting = greets && delivery.wants(About.SUMMARY) ? summary(requests, told) : null;
 		if (waiting != null) show(new Alert(tau.Tau.APP_NAME, waiting, null, null));
 	}
 
 	@Override
 	public void request(Inbox.Request request) {
+		if (!delivery.wants(About.REQUESTS)) return;
 		String who = who(request);
 		boolean hidden = request.agent() != null && delivery.isPrivate(request.agent());
 		tell(request.owner() + "/" + request.agent(), new Alert(who + " needs your answer", hidden ? "" : request.title(),
@@ -96,7 +135,8 @@ public final class Alerts implements InboxBinding.Arrivals {
 
 	@Override
 	public void notice(Notifications.Notice notice) {
-		if (notice.kind() == Kind.QUIET) return;
+		About about = About.of(notice.kind());
+		if (about == null || !delivery.wants(about)) return;
 		boolean hidden = notice.sender() == Notifications.Sender.AGENT && delivery.isPrivate(notice.agent());
 		// One that arrives late says when it was for, as its card does, so a morning's reminder is not taken for the evening's.
 		String earlier = NoticeCard.earlier(notice);
@@ -159,7 +199,7 @@ public final class Alerts implements InboxBinding.Arrivals {
 			return false;
 		});
 		for (Inbox.Request r : requests) {
-			if (due(r, now) && reminded.add(InboxBinding.key(r))) {
+			if (due(r, now) && reminded.add(InboxBinding.key(r)) && delivery.wants(About.REQUESTS)) {
 				boolean hidden = r.agent() != null && delivery.isPrivate(r.agent());
 				show(new Alert(who(r) + " still needs your answer: " + RequestForm.expiry(r.expires(), now),
 					hidden ? "" : r.title(), InboxBinding.key(r), null));
