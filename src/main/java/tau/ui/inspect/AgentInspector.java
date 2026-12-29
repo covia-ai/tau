@@ -29,6 +29,7 @@ import com.formdev.flatlaf.FlatClientProperties;
 
 import tau.AgentInfo;
 import tau.chat.SetupDefaults;
+import tau.model.AgentRights;
 import tau.AllowedChange;
 import tau.chat.AgentActivity;
 import tau.model.TurnLimit;
@@ -89,13 +90,24 @@ public final class AgentInspector {
 	}
 
 	/**
-	 * The main assistant's permission choice: {@code set} switches it (true:
-	 * Unrestricted, once the owner has read what that means and said yes);
+	 * The owner's choice of what an agent may do: {@code set} switches it (true:
+	 * Unrestricted, once the owner has read what that means and said yes;
+	 * false: the scoped assistant set, which only the main assistant has);
 	 * {@code beside} says what it could do with what is connected while it is
-	 * Unrestricted (null when there is nothing to say).
+	 * Unrestricted (null when there is nothing to say); {@code rights} takes
+	 * what was chosen permission by permission, and whether it was Unrestricted
+	 * then (null: not offered).
 	 */
-	public record Choice(Consumer<Boolean> set, String beside) {
+	public record Choice(Consumer<Boolean> set, String beside,
+			java.util.function.BiConsumer<Boolean, java.util.Map<AgentRights.Right, AgentRights.Choice>> rights) {
+
+		public Choice(Consumer<Boolean> set, String beside) {
+			this(set, beside, null);
+		}
 	}
+
+	/** The button that sets what it may do, permission by permission. */
+	static final String CHOOSE_RIGHTS = "Choose what it may do…";
 
 	/** The button that offers Unrestricted. */
 	static final String MAKE_UNRESTRICTED = "Make it Unrestricted…";
@@ -244,6 +256,8 @@ public final class AgentInspector {
 	public static JComponent view(AgentInfo.Summary a, AgentActivity.Call call, Consumer<String> saveInstructions,
 			Runnable stop, Choice choice, Consumer<AllowedChange> askAgain, Consumer<Long> saveLimit, Runnable changeModel,
 			Consumer<SetupDefaults.Part> restore, Consumer<Boolean> searchFreely, BiConsumer<ACell, AMap<AString, ACell>> changeSetup) {
+		// An envoy's permissions are its remote agent's terms, set where it was made.
+		if (AgentInfo.envoy(convex.core.lang.RT.getIn(record(a), covia.api.Fields.CONFIG))) choice = null;
 		JPanel view = new JPanel(new BorderLayout());
 		view.setOpaque(false);
 		Readout doc = document(a, choice, askAgain, searchFreely);
@@ -618,7 +632,7 @@ public final class AgentInspector {
 	}
 
 	/** Whether {@code a}'s permissions read as everything its owner can do. */
-	static boolean unrestricted(AgentInfo.Summary a) {
+	public static boolean unrestricted(AgentInfo.Summary a) {
 		return a.permissions() == null
 			|| a.permissions().equals(List.of(new tau.model.AgentPermissions.Grant(tau.model.AgentPermissions.UNRESTRICTED_WORDS, null)));
 	}
@@ -647,15 +661,24 @@ public final class AgentInspector {
 	}
 
 	/**
-	 * The buttons under what it may do, for the main assistant's choice: Use
-	 * the scoped set… while it is Unrestricted, else Make it Unrestricted….
-	 * Empty when no choice is offered.
+	 * The buttons under what it may do: choosing each permission, then for one
+	 * that is Unrestricted going back to the scoped set, if it is the main
+	 * assistant, else making it Unrestricted, unless it was made to stay on
+	 * this computer. Empty when no choice is offered.
 	 */
 	static List<PressButton> choiceActions(JComponent parent, AgentInfo.Summary a, Choice choice) {
 		if (choice == null) return List.of();
 		Consumer<Boolean> set = choice.set();
-		if (unrestricted(a)) {
-			return List.of(Buttons.action(USE_SCOPED, () -> {
+		List<PressButton> out = new java.util.ArrayList<>();
+		boolean wide = unrestricted(a), made = a.privacy() != null && a.privacy() != tau.model.PrivateAgent.State.NOT_PRIVATE;
+		if (choice.rights() != null) {
+			ACell held = convex.core.lang.RT.getIn(record(a), covia.api.Fields.CONFIG, covia.api.Fields.CAPS);
+			ACell from = !wide ? held : AgentRights.start(a.standard(), made);
+			if (from != null) out.add(Buttons.action(CHOOSE_RIGHTS, () -> RightsEditor.ask(parent, shownName(a), from, wide, made,
+				chosen -> choice.rights().accept(wide, chosen))));
+		}
+		if (wide && a.standard()) {
+			out.add(Buttons.action(USE_SCOPED, () -> {
 				if (Dialogs.confirm(parent, "Permissions", Dialogs.message("Use the scoped set for " + a.name() + "?",
 					scopedChanges(a.name())), "Use the scoped set")) {
 					set.accept(false);
@@ -663,13 +686,14 @@ public final class AgentInspector {
 			}));
 		}
 		// Asked about by the app, which knows what is connected at that moment.
-		return List.of(Buttons.danger(MAKE_UNRESTRICTED, () -> set.accept(true)));
+		if (!wide && !made) out.add(Buttons.danger(MAKE_UNRESTRICTED, () -> set.accept(true)));
+		return List.copyOf(out);
 	}
 
 	/** What the permissions chip and row say on hover. */
 	private static String permissionsTip(boolean wide, List<AllowedChange> always) {
 		return wide ? "It can do everything you can, and its deletes and overwrites don't ask you first."
-			: "It can do what its permissions list, and overwrites and deletes ask you first"
+			: "It can do what its permissions list, and asks you first where they say so"
 				+ (always.isEmpty() ? "." : ", except where you chose Always allow.");
 	}
 

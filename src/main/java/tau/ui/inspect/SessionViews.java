@@ -97,8 +97,13 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		default void changeModel(String agentId) {
 		}
 
-		/** Switch the main assistant between the scoped set (false) and Unrestricted (true). */
+		/** Make an agent Unrestricted (true), or give the main assistant the scoped set (false). */
 		default void setUnrestricted(String agentId, boolean unrestricted) {
+		}
+
+		/** Set each of {@code chosen} for the agent, which was Unrestricted when it was chosen if {@code unrestricted}. */
+		default void setRights(String agentId, boolean unrestricted,
+				java.util.Map<tau.model.AgentRights.Right, tau.model.AgentRights.Choice> chosen) {
 		}
 
 		/** Set who may message a linked agent. */
@@ -810,8 +815,8 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 				: AgentInspector.view(info, call,
 				editable ? text -> host.saveInstructions(agentId, text) : null,
 				() -> host.stopAgent(agentId),
-				info.standard() ? new AgentInspector.Choice(unrestricted -> host.setUnrestricted(agentId, unrestricted),
-					beside) : null,
+				(info.standard() || editable) ? new AgentInspector.Choice(unrestricted -> host.setUnrestricted(agentId, unrestricted),
+					beside, editable ? (wide, chosen) -> host.setRights(agentId, wide, chosen) : null) : null,
 				host::askAgain, limit -> host.saveTurnLimit(agentId, limit), () -> host.changeModel(agentId),
 				part -> host.restorePart(agentId, part), free -> host.searchFreely(agentId, free),
 				editable ? (from, change) -> host.changeSetup(agentId, from, change) : null);

@@ -282,15 +282,37 @@ schedules, reading public pages and searching through Tau until a chat has
 used private data ([SKILLS.md](SKILLS.md#reading-the-web)), and Claude Code's
 own edits inside its project.
 
+**Choosing for yourself.** Those sets are where an agent starts. *Choose what
+it may do…* on its page lists each permission they are made of, with *Allowed*,
+*Ask me first* and *Off* (`AgentRights`, `RightsEditor`), and saving writes the
+agent's caps. What asks is the same gate, which asks about each post in a room,
+new room, Claude Code run or stored asset, showing the post or prompt, where the owner chooses that. Three things
+bound the choices:
+
+- *Ask me first* is there only where the gate really asks. Reads, messages to
+  other agents and schedules are allowed or off.
+- Making or changing other agents and storing keys are asked about or off, never
+  allowed outright: through another agent's permissions, or a key that connects
+  a platform, an agent could give itself more than its owner chose.
+- A permission a wider one takes in says which. Writing to the workspace takes
+  in the shared memory, which never asks.
+
+A connection's grants, and any other the form has no line for, stay as they
+are. An agent made to stay on this computer can only be given less. The form
+isn't on an envoy's page, whose permissions are its remote agent's terms, or a
+god's.
+
 *Unrestricted* is an explicit, labelled choice: in the New agent dialog, and
-for the main assistant on its page (*Make it Unrestricted…*), which says that
+on an agent's page (*Make it Unrestricted…*), which says that
 its deletes and overwrites will not ask, scheduled runs included, and what it
 could do with anything the owner has connected. Tau then keeps each connected
 key that has one site to it ([CONNECTIONS.md](CONNECTIONS.md#what-your-agent-may-do-with-a-connection)). An
 assistant from an older install keeps the caps it has, less any the scoped set
 has since given up (its rights over access tokens, unless granted since), and
-one still on the standard set is given the right to make envoys once; its
-page offers *Use the scoped set…* in one click, listing what changes. The agent's page (*Agent
+one still on the standard set is given the right to make envoys once, unless
+its owner has chosen its permissions; its
+page offers *Use the scoped set…* in one click, listing what changes. Choosing the permissions of an
+Unrestricted agent starts from the scoped set, or for another agent the personal assistant's. The agent's page (*Agent
 info*) lists what it may do in plain words. Caps are an owner's decision:
 setting up an existing agent never changes them.
 

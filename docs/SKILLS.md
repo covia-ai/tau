@@ -615,5 +615,7 @@ The main assistant of a new install holds the scoped assistant set, so its
 deletes and overwrites ask, scheduled runs included. An assistant from an
 older install keeps Unrestricted until the owner chooses *Use the scoped set*
 on its page, and any agent given Unrestricted holds no gated grants: its
-deletes and overwrites do not ask.
+deletes and overwrites do not ask. The owner can also allow a kind of change
+outright for one agent, or have other things asked about, on its page
+([IDENTITY.md](IDENTITY.md#what-an-agent-may-do)).
 

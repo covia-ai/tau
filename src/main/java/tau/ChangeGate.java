@@ -214,7 +214,7 @@ final class ChangeGate {
 			case PERMISSIONS -> "give " + target + " permissions";
 			case CONNECT -> "store " + target;
 			case RENAME_DRIVE -> "rename " + target;
-			case UNKNOWN -> "run " + op + " on " + target;
+			case UNKNOWN -> plainCall(op, target);
 			default -> "change " + target;
 		};
 		Pending answered = settle(ctx, key, owner, what, always, waitMillis, () -> ask(ctx, caller, owner, change, op, target, input, always, god));
@@ -785,7 +785,7 @@ final class ChangeGate {
 			return agent + " wants to rename " + target + ". Its files stay in it, but links and permissions that use the old name stop working.";
 		}
 		if (DELETE_DRIVE.equals(op)) return agent + " wants to delete " + target + " and everything in it, for good.";
-		if (change == Change.UNKNOWN) return agent + " wants to run " + op + " on " + plainTarget(op, target) + ".";
+		if (change == Change.UNKNOWN) return agent + " wants to " + plainCall(op, target) + ".";
 		return agent + " wants to " + plainVerb(change) + " " + plainTarget(op, target) + ".";
 	}
 
@@ -798,10 +798,42 @@ final class ChangeGate {
 		}
 		if (change == Change.RENAME_DRIVE) return "Rename " + target + "?";
 		if (DELETE_DRIVE.equals(op)) return "Delete " + target + " and everything in it?";
-		if (change == Change.UNKNOWN) return "Run " + op.substring(OPS.length()) + " on " + plainTarget(op, target) + "?";
+		if (change == Change.UNKNOWN) {
+			String call = plainCall(op, target);
+			return Character.toUpperCase(call.charAt(0)) + call.substring(1) + "?";
+		}
 		String verb = plainVerb(change);
 		return Character.toUpperCase(verb.charAt(0)) + verb.substring(1) + " " + plainTarget(op, target) + "?";
 	}
+
+	/**
+	 * What a call does that neither replaces nor deletes, after "wants to":
+	 * in plain words for the operations behind the permissions an owner can
+	 * have asked about (AgentRights), else the operation by name.
+	 */
+	static String plainCall(String op, String target) {
+		return switch (op) {
+			case "v/ops/room/post" -> "post in the room " + target;
+			case "v/ops/room/create" -> "make the room " + target;
+			case "v/ops/claudecode/run" -> "run Claude Code in the project " + target;
+			case "v/ops/asset/store" -> "store an asset";
+			default -> "run " + op + " on " + plainTarget(op, target);
+		};
+	}
+
+	/** The words such a call would send, for the card: the owner judges a post or a coding job by them. Null when it has none. */
+	private static String said(String op, ACell input) {
+		String field = switch (op) {
+			case "v/ops/room/post" -> "text";
+			case "v/ops/claudecode/run" -> "prompt";
+			default -> null;
+		};
+		String text = (field == null) ? null : str(RT.getIn(input, field));
+		if (text == null || text.isBlank()) return null;
+		return (text.length() <= SAID_MAX) ? text : text.substring(0, SAID_MAX) + "… (" + text.length() + " characters in all)";
+	}
+
+	private static final int SAID_MAX = 2000;
 
 	/** The last step of a target, as a secret's name is named. */
 	private static String keyName(String target) {
@@ -856,8 +888,10 @@ final class ChangeGate {
 		if (change == Change.PERMISSIONS) {
 			what += " It would be able to: " + String.join("; ", AgentPermissions.words(GivenCaps.of(op, input).caps())) + ".";
 		}
+		String said = (change == Change.UNKNOWN) ? said(op, input) : null;
+		what += (said == null) ? " " : "\n\n“" + said + "”\n\n";
 		var card = Hitl.request(title)
-			.description(what + " Nothing changes until you approve.\n\nDetails: " + target + "  ·  " + op)
+			.description(what + "Nothing changes until you approve.\n\nDetails: " + target + "  ·  " + op)
 			.ask(Hitl.approval("ok", "Allow it?")).timeout(ASK_SECONDS);
 		if (always != null) {
 			card = card.ask(Hitl.approval(OwnAsks.ALWAYS, "With Always allow, " + agent + " may "
@@ -937,7 +971,8 @@ final class ChangeGate {
 
 	/** What a call acts on, in words: the agent or secret it names, or its place with the root or drive. */
 	static String target(String op, ACell input) {
-		String own = (op == null) ? null : op.contains("/agent/") ? "agentId" : op.contains("/secret/") ? "name" : null;
+		String own = (op == null) ? null : op.contains("/agent/") ? "agentId" : op.contains("/secret/") ? "name"
+			: op.startsWith("v/ops/room/") ? "room" : op.startsWith("v/ops/claudecode/") ? "project" : null;
 		String named = (own == null) ? null : str(RT.getIn(input, own));
 		if (named != null) return named;
 		StringBuilder sb = new StringBuilder();

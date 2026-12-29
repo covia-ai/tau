@@ -102,6 +102,27 @@ class AgentInspectorLabelsTest {
 		assertTrue(rendered(AgentInspector.document(wide(), null, beside)).contains("what it reaches"));
 	}
 
+	/** Every agent of the owner's has its permissions to choose; one made to stay here is never made Unrestricted. */
+	@Test
+	void eachAgentsPermissionsAreItsOwnersToChoose() throws Exception {
+		javax.swing.JPanel parent = new javax.swing.JPanel();
+		AgentInspector.Choice choice = new AgentInspector.Choice(b -> { }, null, (wide, chosen) -> { });
+		assertEquals(List.of(AgentInspector.CHOOSE_RIGHTS, AgentInspector.MAKE_UNRESTRICTED), labels(AgentInspector.choiceActions(parent, own(false,
+			tau.model.PrivateAgent.State.NOT_PRIVATE), choice)));
+		assertEquals(List.of(AgentInspector.CHOOSE_RIGHTS), labels(AgentInspector.choiceActions(parent, own(true,
+			tau.model.PrivateAgent.State.NOT_PRIVATE), choice)), "the scoped assistant set is the main assistant's");
+		assertEquals(List.of(AgentInspector.CHOOSE_RIGHTS), labels(AgentInspector.choiceActions(parent, own(false,
+			tau.model.PrivateAgent.State.PRIVATE), choice)));
+	}
+
+	private static AgentInfo.Summary own(boolean wide, tau.model.PrivateAgent.State privacy) {
+		String raw = convex.core.util.JSON.toString(convex.core.data.Maps.of("config", convex.core.data.Maps.of("caps",
+			tau.model.AgentPermissions.caps(tau.model.AgentTemplate.GENERAL))));
+		return new AgentInfo.Summary("helper", "Helper", "did:key:zH", "did:key:zMe", "Sam", false, "SLEEPING",
+			null, 0, 0, null, null, null, true, List.of(), List.of(), List.of(), List.of(), List.of(), 0, 0, raw,
+			wide ? null : List.of(), privacy);
+	}
+
 	@Test
 	void whatTheOwnerAlwaysAllowsIsListedOnTheAgentsPage() throws Exception {
 		tau.AllowedChange allowed = new tau.AllowedChange("Tau", false, "w/notes", 1);

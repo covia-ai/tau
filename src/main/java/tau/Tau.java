@@ -4500,7 +4500,7 @@ public final class Tau {
 			AgentInfo.Summary read = info;
 			tau.chat.AgentActivity.Call call = v.toolCall(did, agentId);
 			// What it could do with the owner's connections, for the page of one that is Unrestricted.
-			String beside = (standard && assistantUnrestricted()) ? besideConnections(v) : null;
+			String beside = (read != null && editable && tau.ui.inspect.AgentInspector.unrestricted(read)) ? besideConnections(v) : null;
 			SwingUtilities.invokeLater(() -> window.showAgentInfo(agentId, version, read, call, editable, beside));
 		}, "tau-agent-info");
 		t.setDaemon(true);
@@ -4812,16 +4812,16 @@ public final class Tau {
 	}
 
 	/**
-	 * Switches the main assistant between the scoped assistant set and
-	 * Unrestricted, on the owner's word from its page: {@code agent:update}
-	 * of its caps, as the owner. Other agents are left as they are. Returns at
+	 * Makes one of the owner's agents Unrestricted, or gives the main
+	 * assistant the scoped set, on the owner's word from its page:
+	 * {@code agent:update} of its caps, as the owner. Returns at
 	 * once; the future completes once the change is written, refused or has
 	 * failed (the window is told on the event thread).
 	 */
 	public java.util.concurrent.CompletableFuture<Void> setAgentPermissions(String agentId, boolean unrestricted) {
 		java.util.concurrent.CompletableFuture<Void> done = new java.util.concurrent.CompletableFuture<>();
 		Venue c = client;
-		if (c == null || agentId == null || !agentId.equals(defaultAgentId())) {
+		if (c == null || !instructionsEditable(agentId) || !(unrestricted || agentId.equals(defaultAgentId()))) {
 			done.complete(null);
 			return done;
 		}
@@ -4892,6 +4892,56 @@ public final class Tau {
 		}, "tau-agent-permissions");
 		t.setDaemon(true);
 		t.start();
+	}
+
+	/**
+	 * Sets what an agent may do as its owner {@code chosen} on its page, permission by
+	 * permission, off the event thread. {@code wasUnrestricted}: whether it
+	 * was when they chose; nothing changes when that no longer holds.
+	 */
+	public void setAgentRights(String agentId, boolean wasUnrestricted,
+			Map<tau.model.AgentRights.Right, tau.model.AgentRights.Choice> chosen) {
+		EmbeddedVenue v = venue;
+		String did = (v == null) ? null : userDID;
+		if (did == null || !instructionsEditable(agentId) || chosen == null || chosen.isEmpty()) return;
+		String name = displayNameFor(agentId);
+		boolean standard = agentId.equals(defaultAgentId());
+		Thread t = new Thread(() -> {
+			String note;
+			try {
+				if (standard) v.engine().findAdapter(TauAdapter.class).saveEnvoysGiven(Strings.create(did)); // theirs to choose from now on
+				changeRights(v, did, agentId, standard, wasUnrestricted, chosen);
+				if (standard) bindConnections(); // one that was Unrestricted holds none of its connections' grants yet
+				v.durable();
+				log.info("Agent '{}' has changed permissions: {}", agentId, chosen);
+				note = "Changed what " + name + " may do.";
+			} catch (Exception e) {
+				log.warn("Could not change the permissions of agent {}: {}", agentId, e.toString());
+				note = "Couldn't change " + name + "'s permissions (" + rootMessage(e) + ").";
+			}
+			String text = note;
+			SwingUtilities.invokeLater(() -> {
+				window.agentChanged();
+				window.showSystemMessage(text);
+			});
+		}, "tau-agent-permissions");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	/** The work of {@link #setAgentRights}, on the permissions the agent has at this moment. */
+	static void changeRights(EmbeddedVenue v, String did, String agentId, boolean standard, boolean wasUnrestricted,
+			Map<tau.model.AgentRights.Right, tau.model.AgentRights.Choice> chosen) throws Exception {
+		ACell config = convex.core.lang.RT.getIn(v.agentRecord(did, agentId), covia.api.Fields.CONFIG);
+		ACell held = convex.core.lang.RT.getIn(config, covia.api.Fields.CAPS);
+		boolean unrestricted = tau.model.AgentPermissions.unrestricted(held);
+		if (config == null || unrestricted != wasUnrestricted) {
+			throw new IllegalStateException("they were changed while you had this open; look again");
+		}
+		boolean isPrivate = tau.model.PrivateAgent.state(config) != tau.model.PrivateAgent.State.NOT_PRIVATE;
+		ACell from = unrestricted ? tau.model.AgentRights.start(standard, isPrivate) : held;
+		invokeOp(v.clientAs(did), "v/ops/agent/update", Maps.of("agentId", agentId, "config",
+			Maps.of(covia.api.Fields.CAPS, tau.model.AgentRights.choose(from, chosen))));
 	}
 
 	/** The work of {@link #setAgentPermissions}, on its own thread. */

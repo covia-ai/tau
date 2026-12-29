@@ -311,12 +311,12 @@ public final class AgentPermissions {
 			case "agent/create" -> "asks you first when it gives one permissions";
 			case "agent/write" -> "asks you first before changing what one may do, or deleting";
 			case "secret/write" -> "asks you first before replacing one, or storing one that connects a platform";
-			case "mcp/token", "admin/token" -> "asks you first";
+			case "mcp/token", "admin/token", "room/post", "room/create", "claudecode/run", "asset/store" -> "asks you first";
 			default -> "asks you first before overwriting or deleting";
 		};
 	}
 
-	private static String describe(String can, String with) {
+	static String describe(String can, String with) {
 		String where = switch (with) {
 			case "" -> "anything";
 			case "w/" -> "your workspace";
@@ -340,7 +340,12 @@ public final class AgentPermissions {
 		};
 		return switch (can) {
 			case "invoke" -> "v/ops/".equals(with) ? "Run operations" : PrivateAgent.runWords(with);
-			case "crud/read" -> "Read " + where;
+			case "crud/read" -> switch (with) {
+				// None of these reads gives a value away: no agent sees a key.
+				case "s/" -> "See which keys you have stored, never their values";
+				case "x/token" -> "See which access tokens you have, never their keys";
+				default -> "Read " + where;
+			};
 			case "crud/write" -> "Write to " + where;
 			case "crud/delete" -> "Delete from " + where;
 			case "job/read" -> "Follow " + where;
@@ -354,7 +359,7 @@ public final class AgentPermissions {
 			case "agent/write" -> "Change " + where + " and their conversations";
 			case "secret/use" -> "Use " + where + " without seeing them";
 			case "oauth/use" -> "Use " + where;
-			case "secret/write" -> "Store " + where;
+			case "secret/write" -> "s/".equals(with) ? "Store keys for you" : "Store " + where;
 			case "asset/store" -> "Store assets";
 			case "mcp/token", "admin/token" -> "Manage " + where;
 			case "tau/token" -> "Create, renew and revoke access tokens, as your setting for each allows";

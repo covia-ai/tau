@@ -369,9 +369,14 @@ public class RoomAdapter extends AAdapter {
 
 	/** A right to make a room, in the caller's own namespace: the room it makes is its own. */
 	private void requireRight(RequestContext ctx, AString name, AString ability, String doing) {
-		if (!engine.authorityCovers(ctx, resource(name), ability)) {
-			throw new AuthException(MAY_NOT.formatted(doing, name));
-		}
+		requireRight(ctx, name, resource(name), ability, doing);
+	}
+
+	/** Refuses in the room's own words, or in the owner's gate's where that is what holds the call back: it says it is waiting, or declined. */
+	private void requireRight(RequestContext ctx, AString name, AString resource, AString ability, String doing) {
+		if (engine.authorityCovers(ctx, resource, ability)) return;
+		if (!engine.authorityMayCover(ctx, resource, ability)) throw new AuthException(MAY_NOT.formatted(doing, name));
+		engine.requireAuthority(ctx, resource, ability);
 	}
 
 	/**
@@ -379,12 +384,15 @@ public class RoomAdapter extends AAdapter {
 	 * own authority covers it, and anyone else needs the owner's grant.
 	 */
 	private void requireRight(RequestContext ctx, AString name, AMap<AString, ACell> room, AString ability, String doing) {
-		if (!covers(ctx, name, room, ability)) throw new AuthException(MAY_NOT.formatted(doing, name));
+		requireRight(ctx, name, inOwners(name, room), ability, doing);
 	}
 
 	private boolean covers(RequestContext ctx, AString name, AMap<AString, ACell> room, AString ability) {
-		AString inOwners = Strings.create(userOf(owner(room)) + "/" + resource(name));
-		return engine.authorityCovers(ctx, inOwners, ability);
+		return engine.authorityCovers(ctx, inOwners(name, room), ability);
+	}
+
+	private static AString inOwners(AString name, AMap<AString, ACell> room) {
+		return Strings.create(userOf(owner(room)) + "/" + resource(name));
 	}
 
 	/** Public rights still respect the limits of a token or callable. */

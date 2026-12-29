@@ -93,7 +93,7 @@ any operation that resolves one (`http`, `mcp/tools-call`, a bridged
 `o/mcp/` operation). Whether to have one beside a connection is the owner's
 choice, made on Tau's own screens after they are told what it means:
 
-- *Make it Unrestricted* on the assistant's page, and *Unrestricted* for a
+- *Make it Unrestricted* on an agent's page, and *Unrestricted* for a
   new agent, ask first and name what is connected. The new agent's question
   also offers the scoped set.
 - Storing a connection's key while any of the owner's agents is Unrestricted,
