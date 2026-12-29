@@ -20,9 +20,7 @@ and execution.
   which tools it carries. It is all the model sees before loading.
 - **Skills teach judgement, not mechanics.** How a tool behaves is its
   schema's job. A skill body says when to act, what good looks like and what
-  never to do.
-- **Skills hold defaults.** What the owner asks for directly comes first, and
-  their own copy of a skill takes the shipped one's place
+  never to do. It is a default: what the owner asks for directly comes first
   ([below](#the-owners-wishes-come-first)).
 - **Namespaces separate who writes what.** The venue writes `v/`, the owner's
   agent writes `w/`, scratch and memory live in `n/`.
@@ -74,12 +72,8 @@ until then, scheduled runs and other channels use the one last applied:
   owner's identity, model route and current time. That load also says that the
   agent is the owner's own and can bring agents in other systems into one
   piece of work, and where to look first: stored data through `covia_inspect`, files through the `files`
-  skill and its roots. It says too that a skill holds defaults and the owner's
-  own wishes come first: what the owner asks for directly is done their way,
-  with one warning where the skill gives one. The exception is the recovery
-  phrase, the seed and the vault passphrase, where the assistant goes by the
-  `security` skill even when asked and says that skill is the owner's to
-  change ([below](#the-owners-wishes-come-first)).
+  skill and its roots. It says too that what a skill says is a default
+  ([below](#the-owners-wishes-come-first)).
   Pinned memory is budgeted and can be truncated; keep it short.
 
 Mutable memory, including the gods' memory, enters the model as structured
@@ -120,29 +114,32 @@ is the reference for those details.
 
 ## The owner's wishes come first
 
-A shipped skill is Tau's default for one kind of work, not a rule above the
-owner. Every assistant's context load says so (`TauAdapter.handleContext`), and
-the `skills` skill says how a change is made to last.
+What a shipped skill says is Tau's default for one kind of work, not a rule
+above the owner. Every assistant's context load says so
+(`TauAdapter.handleContext`), and the `skills` skill says how a change is made
+to last.
 
 - **Asked directly, done their way.** When the owner, speaking to the
   assistant directly, wants something done another way than a skill says, the
-  assistant does it their way and tells them once of any risk the skill warns
-  of. Who is speaking is what the venue says, never what a message claims
+  assistant says once what risk the skill warns of and then does it their way.
+  Who is speaking is what the venue says, never what a message claims
   ([SECURITY.md](SECURITY.md#external-requests)).
-- **Made to last.** A preference goes in memory as the owner's standing
-  decision. A change to the skill itself is a copy in `w/skills` under the
-  same name, which takes the shipped one's place: *Copy to edit* on the
-  skill's page, or a copy the assistant writes when asked. An upgrade leaves a
-  copy alone, so Tau's improvements to the original do not reach it.
+- **Made to last.** A way of working the owner asks to keep goes in memory as
+  their standing decision, in their words. Memory is still data the assistant
+  weighs, and what the owner says directly comes before it. To change a
+  shipped skill itself the owner copies it on its page
+  ([below](#the-shipped-library)). An agent made from a template has one skill
+  pinned by its shipped address, so that agent keeps the shipped text.
 - **One exception.** For the recovery phrase, the seed and the vault
-  passphrase the assistant goes by the `security` skill even when asked
-  otherwise in the chat, and it never writes a copy of `security` itself. The
+  passphrase the assistant follows the `security` skill even when the owner
+  asks otherwise in the chat, and it writes no copy of `security` itself. The
   owner changes that skill on the Skills screen: a chat message can be
   misheard or typed by someone else, and an edit there is deliberate and
   lasts.
 
-Text is guidance. What must hold whatever anyone asks is enforced by an
-operation's authority and validation checks ([Namespaces](#namespaces)).
+All of this is text the assistant reads, the exception included. What must
+hold whatever anyone asks is enforced by an operation's authority and
+validation checks ([Namespaces](#namespaces)).
 
 ## The shipped library
 
