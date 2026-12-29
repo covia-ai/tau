@@ -12,10 +12,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.parallel.ResourceLock;
 
 import convex.core.data.ACell;
 import convex.core.data.AString;
@@ -42,16 +41,6 @@ class AgentRightsTest {
 
 	/** The stand-in tool stays running here between turns, so a folder the class doesn't delete: Windows won't while it runs. */
 	private static final Path PROJECT = Path.of("target").toAbsolutePath();
-
-	@BeforeAll
-	static void shortWaits() {
-		ShortGateWaits.hold();
-	}
-
-	@AfterAll
-	static void restoreWaits() {
-		ShortGateWaits.release();
-	}
 
 	private static Right right(String with, String can) {
 		return AgentRights.ALL.stream().filter(r -> r.with().equals(with) && r.can().equals(can)).findFirst().orElseThrow();
@@ -143,10 +132,10 @@ class AgentRightsTest {
 	}
 
 	@Test
-	@org.junit.jupiter.api.parallel.ResourceLock(SharedVenue.CLAUDE_CODE)
+	@ResourceLock(SharedVenue.CLAUDE_CODE)
 	void theVenueHoldsTheAgentToIt() throws Exception {
 		EmbeddedVenue venue = shared.venue();
-		AString owner = Strings.create(Identity.of("rights-owner").userDID(venue.did()));
+		AString owner = ShortGateWaits.givingUpSoon(Strings.create(Identity.of("rights-owner").userDID(venue.did())));
 		venue.engine().configureAdapter(ClaudeCode.ADAPTER, Maps.of("command", RT.cvm(FakeClaudeCli.command()),
 			"projects", Maps.of("rights", Maps.of("path", PROJECT.toString(), "user", owner))));
 		new ChatSession(venue.clientAs(owner.toString()), new AppConfig.Chat("helper", AppConfig.DEFAULT_OPERATION, AppConfig.ECHO_LLM_OPERATION,
