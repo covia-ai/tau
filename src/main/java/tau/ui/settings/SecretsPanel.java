@@ -42,8 +42,10 @@ public final class SecretsPanel extends SettingsPage {
 	public interface Host {
 		List<String> listSecrets();
 
-		boolean storeSecret(String name, String value);
+		/** Stores it, asking the owner first when need be; null when done, else why not. Blocks. */
+		String storeSecret(String name, String value);
 
+		/** Whether it was there to delete. Blocks. */
 		boolean deleteSecret(String name);
 
 		String revealSecret(String name, char[] passphrase) throws Exception;
@@ -151,6 +153,7 @@ public final class SecretsPanel extends SettingsPage {
 		// Nothing of the store is followed once its owner has gone: the next bind starts again.
 		if (watch != null) watch.close();
 		watch = null;
+		session++;
 		shown = List.of();
 		version++;
 		rows.removeAll();
@@ -204,9 +207,9 @@ public final class SecretsPanel extends SettingsPage {
 		forget.addActionListener(e -> {
 			if (!Dialogs.confirmDanger(this, "Delete secret",
 				"Delete \"" + name + "\"? Anything that refers to it (s/" + name + ") stops working, and the value can't be recovered.")) return;
-			boolean done = host.deleteSecret(name);
-			refresh(host.listSecrets());
-			setNote(done ? "Deleted " + name + "." : "Couldn't delete " + name + ".", !done);
+			forget.setEnabled(false);
+			work(() -> host.deleteSecret(name) ? null : "Couldn't delete " + name + ".", "Deleted " + name + ".",
+				() -> { }, () -> forget.setEnabled(true));
 		});
 
 		rows.add(label, "wmin 0");
@@ -277,15 +280,41 @@ public final class SecretsPanel extends SettingsPage {
 			Fields.flag(nameField);
 			return;
 		}
-		boolean stored = host.storeSecret(name, value);
-		if (stored) {
+		primary.setEnabled(false);
+		work(() -> host.storeSecret(name, value), "Stored " + name + ".", () -> {
 			nameField.setText("");
 			valueField.setText("");
-			refresh(host.listSecrets());
-			setNote("Stored " + name + ".", false);
-		} else {
-			setNote("Couldn't store it: names use letters, digits, dots, dashes, and underscores.", true);
-			Fields.flag(nameField);
-		}
+		}, () -> primary.setEnabled(true));
 	}
+
+	/** Runs {@code change} off the event thread, since it may ask the owner or wait; then says how it went: what it returns, or {@code done}. */
+	private void work(java.util.concurrent.Callable<String> change, String done, Runnable changed, Runnable after) {
+		int at = session;
+		new SwingWorker<String, Void>() {
+			@Override
+			protected String doInBackground() throws Exception {
+				return change.call();
+			}
+
+			@Override
+			protected void done() {
+				after.run();
+				if (session != at) return; // another owner's page by now
+				String problem;
+				try {
+					problem = get();
+				} catch (Exception ex) {
+					problem = "That didn't work: " + ex.getMessage();
+				}
+				if (problem == null) {
+					changed.run();
+					refresh(host.listSecrets());
+				}
+				setNote((problem == null) ? done : problem, problem != null);
+			}
+		}.execute();
+	}
+
+	/** Bumped when the owner logs out, so work of theirs still going says nothing after. */
+	private int session;
 }

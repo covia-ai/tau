@@ -126,10 +126,6 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		/** Open the record of what was done (Jobs, until the Record view lands). */
 		default void openRecord() {
 		}
-
-		/** Open Settings → Connections, where what stops Unrestricted is disconnected. */
-		default void openConnections() {
-		}
 	}
 
 	/**

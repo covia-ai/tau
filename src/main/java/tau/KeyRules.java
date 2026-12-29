@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.function.Function;
 
 import convex.core.data.ACell;
 import convex.core.data.AMap;
@@ -26,7 +25,7 @@ import tau.connections.Platform;
  * platform is connected beside such an agent, Tau puts a rule on each key that
  * has one site: used there or nowhere. A rule stops no agent deleting the key
  * or storing another in its place, and a connected account with more than one
- * site can't be kept this way. {@link Reach#words} tells the owner both before
+ * site can't be kept this way. {@link KeyConsent} tells the owner both before
  * they choose.
  */
 final class KeyRules {
@@ -42,9 +41,24 @@ final class KeyRules {
 	 *
 	 * @param what     what it connects, as the owner sees it: "GitHub"
 	 * @param resource what a rule on it names: {@code s/GITHUB_TOKEN}, {@code x/oauth/github}
-	 * @param site     the one site it is used at, null when it has none, or several
+	 * @param home     the one site it is used at, null when it has none, several, or one Tau doesn't know
+	 * @param ruled    the site a rule keeps it to now, null when none does
 	 */
-	record Key(String what, String resource, String site) {
+	record Key(String what, String resource, String home, String ruled) {
+
+		Key(String what, String resource, String home) {
+			this(what, resource, home, null);
+		}
+
+		/** Where it is kept to, or would be by {@link KeyRules#keep}: null when nowhere. */
+		String site() {
+			return (ruled != null) ? ruled : home;
+		}
+
+		/** Whether a rule keeps it somewhere other than its own site: one the owner wrote. */
+		boolean elsewhere() {
+			return ruled != null && !ruled.equals(home);
+		}
 
 		/** The ability that uses it. */
 		String ability() {
@@ -66,82 +80,84 @@ final class KeyRules {
 			return keys.isEmpty();
 		}
 
-		/** What is kept to its own site, and what isn't, by name. */
-		List<String> names(boolean kept) {
+		/** What nothing keeps to a site, by name. */
+		List<String> loose() {
 			LinkedHashSet<String> out = new LinkedHashSet<>();
-			for (Key k : keys) if ((k.site() != null) == kept) out.add(k.what());
+			for (Key k : keys) if (k.site() == null) out.add(k.what());
+			return List.copyOf(out);
+		}
+
+		/** What is kept to its own site, by name; one with a second key that isn't is {@link #loose}. */
+		List<String> kept() {
+			LinkedHashSet<String> out = new LinkedHashSet<>();
+			for (Key k : keys) if (k.site() != null && !k.elsewhere()) out.add(k.what());
+			out.removeAll(loose());
 			return List.copyOf(out);
 		}
 
 		/** What {@code agent}, Unrestricted, could and couldn't do with all this, for the owner; null when there is nothing. */
 		String words(String agent) {
 			if (keys.isEmpty()) return null;
-			List<String> kept = names(true), loose = names(false);
-			StringBuilder out = new StringBuilder();
+			List<String> out = new ArrayList<>(), kept = kept(), loose = loose();
 			if (!kept.isEmpty()) {
 				boolean one = kept.size() == 1;
-				out.append(UnrestrictedGuard.listed(kept)).append(one ? " is" : " are").append(" connected. ").append(agent)
-					.append(" can use ").append(one ? "its key" : "their keys").append(" for anything ")
-					.append(one ? "it allows" : "they allow").append(", but only at ").append(one ? "its own site" : "their own sites")
-					.append(". It could still delete ").append(one ? "the key" : "a key").append(" or put another in its place.");
+				out.add(UnrestrictedGuard.listed(kept) + (one ? " is" : " are") + " connected. " + agent + " can use "
+					+ (one ? "its key" : "their keys") + " for anything " + (one ? "it allows" : "they allow") + ", but only at "
+					+ (one ? "its own site" : "their own sites") + ".");
+			}
+			for (Key k : keys) {
+				if (k.elsewhere()) out.add("A rule of yours keeps " + k.what() + "'s key to " + k.ruled() + ", so " + agent + " can use it only there.");
 			}
 			if (!loose.isEmpty()) {
-				if (out.length() > 0) out.append("\n\n");
-				out.append("Nothing keeps ").append(UnrestrictedGuard.listed(loose)).append(" to ")
-					.append(loose.size() == 1 ? "its own site" : "their own sites").append(": ").append(agent)
-					.append(" could send ").append(loose.size() == 1 ? "its key" : "their keys").append(" to any address.");
+				out.add("Nothing keeps " + UnrestrictedGuard.listed(loose) + " to " + (loose.size() == 1 ? "its own site" : "their own sites")
+					+ ": " + agent + " could send " + (loose.size() == 1 ? "its key" : "their keys") + " to any address.");
 			}
-			return out.toString();
+			out.add(agent + " could also delete a key, or put another in its place.");
+			return String.join("\n\n", out);
 		}
 	}
 
 	/**
-	 * What {@code did} has connected, each with the site a rule would keep it
-	 * to. {@code caps}: the main assistant's, which name the site of a platform
-	 * that has one per customer (Jira), as the owner's Connect bound it. Blocks.
+	 * What {@code did} has connected, each with the site {@link #keep} would
+	 * keep it to. {@code caps}: the main assistant's, which name the site of a
+	 * platform that has one per customer (Jira), as the owner's Connect bound it.
+	 * Blocks.
 	 */
-	static Reach planned(EmbeddedVenue v, String did, ACell caps) {
-		AVector<ACell> rules = rules(v, did);
-		return reach(v, did, resource -> siteIn(rules, resource), caps);
+	static Reach planned(EmbeddedVenue v, String did, ACell caps) throws Exception {
+		return reach(v, did, rules(v, did), caps);
 	}
 
-	/** What {@code did} has connected, each with the site a rule keeps it to now. Blocks. */
-	static Reach held(EmbeddedVenue v, String did) {
-		AVector<ACell> rules = rules(v, did);
+	/** What {@code did} has connected, each with the site a rule keeps it to now, and none where no rule does. Blocks. */
+	static Reach held(EmbeddedVenue v, String did) throws Exception {
 		List<Key> out = new ArrayList<>();
-		for (Key k : reach(v, did, r -> null, null).keys()) out.add(new Key(k.what(), k.resource(), siteIn(rules, k.resource())));
+		for (Key k : planned(v, did, null).keys()) out.add((k.ruled() != null) ? k : new Key(k.what(), k.resource(), null));
 		return new Reach(List.copyOf(out));
 	}
 
 	/** Everything {@link UnrestrictedGuard#exposed} names, key by key. */
-	private static Reach reach(EmbeddedVenue v, String did, Function<String, String> ruled, ACell caps) {
+	private static Reach reach(EmbeddedVenue v, String did, AVector<ACell> rules, ACell caps) {
 		List<Key> out = new ArrayList<>();
-		if (v == null || did == null) return new Reach(out);
 		List<String> stored = UnrestrictedGuard.storedNames(v.engine(), did);
 		for (Platform p : Catalogue.get().platforms()) {
 			for (String name : p.secretNames()) {
-				if (stored.contains(name)) out.add(key(p.name(), "s/" + name, ruled, siteOf(p, name, caps)));
+				if (!stored.contains(name)) continue;
+				String ruled = siteIn(rules, "s/" + name), home = p.siteBased() ? null : Grants.origin(p.host());
+				if (p.siteBased()) home = (ruled != null && p.allowsHost(host(ruled))) ? ruled
+					: (caps == null) ? null : Grants.boundOrigin(caps, name);
+				out.add(new Key(p.name(), "s/" + name, home, ruled));
 			}
 		}
-		if (stored.contains(Moltbook.KEY_SECRET)) out.add(key("Moltbook", Grants.MOLTBOOK_SECRET, ruled, Grants.MOLTBOOK_SITE));
+		if (stored.contains(Moltbook.KEY_SECRET)) {
+			out.add(new Key("Moltbook", Grants.MOLTBOOK_SECRET, Grants.MOLTBOOK_SITE, siteIn(rules, Grants.MOLTBOOK_SECRET)));
+		}
 		List<String> providers = Tau.connectedAccounts(v, did);
 		if (providers == null) out.add(new Key(UnrestrictedGuard.UNLISTED_ACCOUNTS, Grants.OAUTH, null));
 		else for (String provider : providers) {
 			List<String> sites = Grants.accountSites(provider);
-			out.add(key(UnrestrictedGuard.account(provider), Grants.OAUTH + provider, ruled, (sites.size() == 1) ? sites.get(0) : null));
+			out.add(new Key(UnrestrictedGuard.account(provider), Grants.OAUTH + provider, (sites.size() == 1) ? sites.get(0) : null,
+				siteIn(rules, Grants.OAUTH + provider)));
 		}
 		return new Reach(List.copyOf(out));
-	}
-
-	private static Key key(String what, String resource, Function<String, String> ruled, String site) {
-		String held = ruled.apply(resource);
-		return new Key(what, resource, (held != null) ? held : site);
-	}
-
-	/** Where {@code p}'s key {@code secret} is used: its one address, or the one bound in {@code caps} for a platform with a site of the owner's. */
-	private static String siteOf(Platform p, String secret, ACell caps) {
-		if (!p.siteBased()) return Grants.origin(p.host());
-		return (caps == null) ? null : Grants.boundOrigin(caps, secret);
 	}
 
 	/**
@@ -149,9 +165,18 @@ final class KeyRules {
 	 * keeps it there. A rule of the owner's own on the same key stands: a second
 	 * for another site would leave the key usable nowhere. Blocks.
 	 *
-	 * @throws Exception when a rule couldn't be made, so that nothing goes on as if it had been
+	 * @throws Exception when a rule couldn't be read or made, so that nothing goes on as if it had been
 	 */
 	static void keep(EmbeddedVenue v, String did, List<Key> keys) throws Exception {
+		keep(v, did, keys, true);
+	}
+
+	/** Moves the rules Tau already has on {@code keys} to the sites they name now, and makes none. Blocks. */
+	static void follow(EmbeddedVenue v, String did, List<Key> keys) throws Exception {
+		keep(v, did, keys, false);
+	}
+
+	private static void keep(EmbeddedVenue v, String did, List<Key> keys, boolean make) throws Exception {
 		AVector<ACell> rules = rules(v, did);
 		Venue owner = v.clientAs(did);
 		for (Key k : keys) {
@@ -163,7 +188,7 @@ final class KeyRules {
 				if (k.rule().equals(text(r, "name"))) ours = url(r);
 				else theirs = true;
 			}
-			if (theirs || k.site().equals(ours)) continue;
+			if ((theirs && ours == null) || k.site().equals(ours) || (ours == null && !make)) continue;
 			AMap<AString, ACell> rule = Maps.of("name", k.rule(), "with", k.resource(), "can", k.ability(), "nb", Maps.of("url", k.site()),
 				"description", "Tau keeps " + k.what() + "'s key to its own site, for every agent");
 			Tau.runOp(owner, (ours == null) ? CREATE : UPDATE, rule);
@@ -178,9 +203,41 @@ final class KeyRules {
 		}
 	}
 
-	/** The site a rule keeps {@code resource} to, Tau's or the owner's own; null when none does. Blocks. */
+	/** A site a rule keeps a key to, and whether the rule is Tau's to take away. */
+	record Kept(String site, boolean ours) {
+	}
+
+	/** Where rules keep every one of {@code resources}, as the first of them has it; null when any is kept nowhere. Blocks. */
+	static Kept kept(EmbeddedVenue v, String did, List<String> resources) throws Exception {
+		AVector<ACell> rules = rules(v, did);
+		String site = null;
+		boolean ours = false;
+		for (String resource : resources) {
+			String at = siteIn(rules, resource), name = new Key(null, resource, null).rule();
+			if (at == null) return null;
+			if (site == null) site = at;
+			for (ACell r : rules) ours |= name.equals(text(r, "name"));
+		}
+		return (site == null) ? null : new Kept(site, ours);
+	}
+
+	/** The site a rule keeps {@code resource} to, Tau's or the owner's own; null when none does, or the venue can't say. Blocks. */
 	static String site(EmbeddedVenue v, String did, String resource) {
-		return siteIn(rules(v, did), resource);
+		try {
+			Kept k = kept(v, did, List.of(resource));
+			return (k == null) ? null : k.site();
+		} catch (Exception e) {
+			return null;
+		}
+	}
+
+	/** The host of address {@code url}, or null when it has none. */
+	static String host(String url) {
+		try {
+			return (url == null) ? null : java.net.URI.create(url).getHost();
+		} catch (IllegalArgumentException e) {
+			return null;
+		}
 	}
 
 	private static String siteIn(AVector<ACell> rules, String resource) {
@@ -199,15 +256,11 @@ final class KeyRules {
 		return can != null && (can.equals("*") || can.equals(ability) || ability.startsWith(can + "/"));
 	}
 
-	/** {@code did}'s rules, as the venue lists them to them; empty when it can't say. */
-	private static AVector<ACell> rules(EmbeddedVenue v, String did) {
-		if (v == null || did == null) return convex.core.data.Vectors.empty();
-		try {
-			AVector<ACell> list = RT.ensureVector(RT.getIn(Tau.runOp(v.clientAs(did), LIST, Maps.empty()), "rules"));
-			return (list == null) ? convex.core.data.Vectors.empty() : list;
-		} catch (Exception e) {
-			return convex.core.data.Vectors.empty();
-		}
+	/** {@code did}'s rules, as the venue lists them to them. Fails rather than say there are none. */
+	private static AVector<ACell> rules(EmbeddedVenue v, String did) throws Exception {
+		AVector<ACell> list = RT.ensureVector(RT.getIn(Tau.runOp(v.clientAs(did), LIST, Maps.empty()), "rules"));
+		if (list == null) throw new IllegalStateException("the venue didn't list your rules");
+		return list;
 	}
 
 	private static String url(ACell rule) {

@@ -72,19 +72,14 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 		/** {@code p}'s record, or null. */
 		Records.Record record(Platform p);
 
-		/** What connecting {@code p} would give the owner's Unrestricted agents, to accept first; null when there are none. */
-		default String connectWarning(Platform p) {
-			return null;
-		}
-
 		/**
-		 * Stores what the owner typed as {@code p}'s secrets, and its record; null when done, else why not.
-		 * {@code accepted}: the {@link #connectWarning} they said yes to, null when there was none.
+		 * Stores what the owner typed as {@code p}'s secrets, and its record, once they have accepted what that
+		 * gives any Unrestricted agent of theirs; null when done, else why not.
 		 */
-		String connect(Platform p, Map<String, String> inputs, String accepted);
+		String connect(Platform p, Map<String, String> inputs);
 
-		/** Where {@code p}'s key is kept to for every agent, Unrestricted ones included; null when nowhere. */
-		default String keptTo(Platform p) {
+		/** Where {@code p}'s keys are kept to for every agent, Unrestricted ones included; null when nowhere. */
+		default Kept keptTo(Platform p) {
 			return null;
 		}
 
@@ -123,13 +118,17 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 		}
 	}
 
+	/** The {@code site} a rule keeps a platform's keys to for every agent; {@code ours}: a rule of Tau's, so it can be taken off here. */
+	public record Kept(String site, boolean ours) {
+	}
+
 	/**
 	 * Where one platform stands: stored or not, its record, this run's last
 	 * Test, whether the assistant may use it (its token bound to the
 	 * platform's address), and the site its token is kept to for every agent
 	 * (null: none).
 	 */
-	record State(boolean connected, Records.Record record, PlatformTest.Result last, boolean usable, String kept) {
+	record State(boolean connected, Records.Record record, PlatformTest.Result last, boolean usable, Kept kept) {
 		static final State NONE = new State(false, null, null, true);
 
 		State(boolean connected, Records.Record record, PlatformTest.Result last) {
@@ -152,6 +151,9 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 	/** The notice over the cards while the assistant is Unrestricted. */
 	static final String UNRESTRICTED = "It can use anything you connect here without asking you, and could delete a token. "
 		+ "The safer permissions let it use only what each skill needs, and it asks before it changes or deletes things.";
+	/** Added to it while a stored token is kept to no site. */
+	static final String LOOSE = " It could send a token to any address too, unless its card names the only site it works at: "
+		+ "connecting it again keeps it there.";
 
 	/** The message under every Connect form. */
 	/** The tab's line when the switch to the safer permissions was refused; the chat says why. */
@@ -225,7 +227,7 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 			boolean on = p.secretNames().stream().anyMatch(names::contains);
 			boolean token = on && p.pastes();
 			read.put(p.id(), new State(on, token ? host.record(p) : null, null, !token || wide || host.usable(p),
-				token ? host.keptTo(p) : null));
+				on ? host.keptTo(p) : null));
 		}
 		return new Read(wide, read);
 	}
@@ -315,7 +317,8 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 		JPanel text = new JPanel(new MigLayout("insets 0, fillx, wrap 1, gapy 3", "[grow,fill]", ""));
 		text.setOpaque(false);
 		text.add(Labels.heading("Your assistant is Unrestricted"));
-		text.add(SelectableText.description(UNRESTRICTED).small().muted(), "growx, wmin 0, w 10::");
+		boolean loose = states.values().stream().anyMatch(s -> s.connected() && s.kept() == null);
+		text.add(SelectableText.description(loose ? UNRESTRICTED + LOOSE : UNRESTRICTED).small().muted(), "growx, wmin 0, w 10::");
 		card.add(text, "growx, wmin 0");
 		JButton safer = Buttons.plain("Use the safer permissions");
 		safer.setEnabled(!switching);
@@ -418,7 +421,7 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 			text.add(line, "growx, wmin 0, w 10::, gaptop 2");
 		}
 		if (s.connected() && s.kept() != null) {
-			text.add(SelectableText.description("Its token works only at " + s.kept() + ", whichever agent uses it.").small().muted(),
+			text.add(SelectableText.description("Its token works only at " + s.kept().site() + ", whichever agent uses it.").small().muted(),
 				"growx, wmin 0, w 10::, gaptop 2");
 		}
 		JComponent links = links(p, s);
@@ -474,7 +477,7 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 			actions.add(Buttons.web(p.createsTokens() ? "Create a new token" : p.tokenLinkText(), () -> host.openLink(s.last().link())));
 		}
 		actions.add(Buttons.action("Replace token…", () -> openConnect(p)));
-		if (s.kept() != null) actions.add(Buttons.action(STOP_KEEPING, () -> openStopKeeping(p, s.kept())));
+		if (s.kept() != null && s.kept().ours()) actions.add(Buttons.action(STOP_KEEPING, () -> openStopKeeping(p, s.kept().site())));
 		actions.add(Buttons.danger("Remove…", () -> openRemove(p)));
 		JPanel links = Buttons.linkRow(actions);
 		// The prompts wrap, so a narrow window never pushes the card's text
@@ -545,49 +548,31 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 
 	private void openConnect(Platform p) {
 		Map<String, String> inputs = askConnect.apply(p);
-		if (inputs != null) connectChecked(p, inputs);
-	}
-
-	/** Connects {@code p}, once the owner has accepted what it gives their Unrestricted agents, if they have any. */
-	CompletableFuture<?> connectChecked(Platform p, Map<String, String> inputs) {
-		return run(() -> host.connectWarning(p), warning -> SwingUtilities.invokeLater(() -> {
-			if (warning == null || accept.test(p, warning)) connectNow(p, inputs, warning);
-		}));
-	}
-
-	/** Asks the owner to accept what connecting a platform would give their Unrestricted agents; replaced by tests. */
-	java.util.function.BiPredicate<Platform, String> accept = (p, warning) -> accepts(this, p, warning);
-
-	/** Whether the owner accepts {@code warning}, asked over {@code parent}. Event thread. */
-	public static boolean accepts(java.awt.Component parent, Platform p, String warning) {
-		return Dialogs.confirmDanger(parent, "Connect " + p.name(),
-			Dialogs.message("Connect " + p.name() + " beside an Unrestricted agent?", warning), "Connect it");
+		if (inputs != null) connectNow(p, inputs);
 	}
 
 	/** Asks whether to stop keeping {@code p}'s token to {@code site}, then does. */
 	private void openStopKeeping(Platform p, String site) {
 		if (Dialogs.confirmDanger(this, p.name(), Dialogs.message("Stop keeping " + p.name() + "'s token to " + site + "?",
-			"An Unrestricted agent could then send the token to any address. Your other agents stay bound by their own permissions."),
+			"An Unrestricted agent could then send the token to any address. Your other agents stay bound by their own permissions."
+				+ (p.siteBased() && unrestricted ? "\n\nWhile your assistant is Unrestricted, this is also how Tau knows your site: "
+					+ "you would connect " + p.name() + " again before testing it or going back to the safer permissions." : "")),
 			"Stop keeping it there")) stopKeepingNow(p);
 	}
 
 	/** Stops keeping {@code p}'s token to its site, then reads the page again: for the dialog and tests. */
 	CompletableFuture<?> stopKeepingNow(Platform p) {
 		return run(() -> host.stopKeeping(p), done -> {
-			setNote(done ? p.name() + "'s token is no longer kept to its site by a rule." : "Couldn't change that for " + p.name() + ".", !done);
+			setNote(done ? "Tau no longer keeps " + p.name() + "'s token to its site." : "Couldn't change that for " + p.name() + ".", !done);
 			reload();
 		});
 	}
 
 	/** Stores what was typed for {@code p}, then tests it: for the dialog and tests. */
 	CompletableFuture<?> connectNow(Platform p, Map<String, String> inputs) {
-		return connectNow(p, inputs, null);
-	}
-
-	private CompletableFuture<?> connectNow(Platform p, Map<String, String> inputs, String accepted) {
 		setNote("Saving and testing " + p.name() + "…", false);
 		return run(() -> {
-			String problem = host.connect(p, inputs, accepted);
+			String problem = host.connect(p, inputs);
 			if (problem != null) return new Object[] { problem, null, false, null };
 			return new Object[] { null, host.test(p), host.usable(p), host.keptTo(p) };
 		}, got -> {
@@ -597,7 +582,7 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 				return;
 			}
 			PlatformTest.Result r = (PlatformTest.Result) got[1];
-			states.put(p.id(), new State(true, null, r, (Boolean) got[2], (String) got[3]));
+			states.put(p.id(), new State(true, null, r, (Boolean) got[2], (Kept) got[3]));
 			setNote(r.ok() ? p.name() + " is connected." : p.name() + " is saved, but needs a look.", !r.ok());
 			rebuild();
 		});

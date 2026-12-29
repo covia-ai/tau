@@ -96,28 +96,32 @@ choice, made on Tau's own screens after they are told what it means:
 - *Make it Unrestricted* on the assistant's page, and *Unrestricted* for a
   new agent, ask first and name what is connected. The new agent's question
   also offers the scoped set.
-- Connecting a platform while any of the owner's agents is Unrestricted, or
-  holds caps as wide in effect (use of the owner's keys or accounts bound to
-  no address), names those agents and asks *Connect it*. The Platforms tab
-  says when the assistant is one, and offers *Use the safer permissions*.
+- Storing a connection's key while any of the owner's agents is Unrestricted,
+  or holds caps as wide in effect (use of the owner's keys or accounts bound
+  to no address), names those agents and asks *Connect it*: from the
+  Platforms, Discord and Moltbook tabs, Settings → Secrets, and a key caught
+  in a chat message. The Platforms tab says when the assistant is one, and
+  offers *Use the safer permissions*.
 
 Before either goes ahead, Tau puts a Covia rule on each key that has one site
-(`KeyRules`, `v/ops/rule/create` with `nb.url`): the key can be used there or
+(`KeyConsent`, `KeyRules`, `v/ops/rule/create` with `nb.url`): the key can be used there or
 nowhere, by every agent, whatever it was granted. Only the owner acting
 directly makes, changes or deletes a rule, and Tau's own tests of a connection
-and web searches are the owner's, so they still work. If a rule can't be made,
-nothing is connected and no agent is made Unrestricted. The rule stays when
+and web searches are the owner's, so they still work. If the rules can't be
+read or made, nothing is stored and no agent is made Unrestricted. The rule stays when
 the agent goes back to the scoped set. A rule the owner wrote on the same key
 stands, and Tau adds none beside it: two rules naming different sites would
-leave the key usable nowhere. Connecting the platform again moves Tau's rule
+leave the key usable nowhere. The question then names the address that rule
+gives. Connecting the platform again moves Tau's rule
 to the new site, disconnecting it deletes the rule, and the platform's card
-says which site the key is kept to, with *Stop keeping it there…*.
+says which site its keys are kept to when every one of them is, with *Stop
+keeping it there…* for a rule of Tau's.
 
 What a rule does not do, which the question says too: an Unrestricted agent
 can still use the key for anything it allows at its site without asking,
 delete it, or store another in its place. A platform whose site is the
 owner's own (Jira, Confluence, Zendesk, Shopify) is kept to the site the
-assistant's grant names, so one stored but never connected has none, and an
+assistant's grant names, so one stored by name and never connected has none, and an
 account with several addresses (Google) can't be kept by a rule, which holds
 one. The question names each of those as able to go to any address. The page
 of an assistant that is Unrestricted says the same of what is connected now
@@ -139,14 +143,15 @@ agent is refused too: no screen of Tau's starts one yet.
 The MCP servers' tokens need none of this: they are sealed apart from the
 owner's store ([MCP servers](#mcp-servers)). The switch back to the scoped set
 binds every stored token of a platform with a fixed address, and one of a
-site-based platform when a rule names its site; without a rule its card asks
+site-based platform when a rule names a site of that platform's; without a rule its card asks
 to connect again, since a site is taken only from the owner. Because a stored
 token of such a platform is bound at the next launch whoever stored it, an
 agent storing a new key under one of those names (`TELEGRAM_BOT_TOKEN`,
 `SLACK_BOT_TOKEN` and the like) asks the owner first: the card names the
 platform it would connect (`ChangeGate`, [SKILLS.md](SKILLS.md)). Access
-tokens and logins with the owner's whole authority act as the owner, whom a
-rule does not bind (see [SECURITY.md](SECURITY.md#what-the-main-assistant-may-do)).
+tokens with the owner's whole authority are bound by a rule as an agent is,
+and by nothing where there is none (see
+[SECURITY.md](SECURITY.md#what-the-main-assistant-may-do)).
 
 **Read-only tokens.** A connection gives the assistant whatever the token
 allows at that platform. The scopes on each card are the narrowest that let

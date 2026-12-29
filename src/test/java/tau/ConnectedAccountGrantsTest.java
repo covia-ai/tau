@@ -231,7 +231,7 @@ class ConnectedAccountGrantsTest {
 		String refused = UnrestrictedGuard.refusal(venue, did);
 		assertTrue(refused != null && refused.contains("GitHub"), String.valueOf(refused));
 		KeyRules.Reach reach = KeyRules.planned(venue, did, before);
-		assertEquals(List.of("GitHub"), reach.names(true));
+		assertEquals(List.of("GitHub"), reach.kept());
 		KeyRules.keep(venue, did, reach.keys());
 		Tau.setAgentCaps(venue.clientAs(did), "Tau", true, before);
 		assertTrue(unrestricted(did));
@@ -246,7 +246,7 @@ class ConnectedAccountGrantsTest {
 		refused = UnrestrictedGuard.refusal(venue, did);
 		assertTrue(refused != null && refused.contains("fake"), String.valueOf(refused));
 		reach = KeyRules.planned(venue, did, before);
-		assertTrue(reach.names(true).isEmpty() && reach.names(false).size() == 1, reach.toString());
+		assertTrue(reach.kept().isEmpty() && reach.loose().size() == 1, reach.toString());
 
 		// With nothing connected there is nothing to say.
 		assertTrue(Tau.disconnectAccount(venue, did, "Tau", "fake"));

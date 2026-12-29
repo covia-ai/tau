@@ -60,16 +60,18 @@ class KeyRulesTest {
 		store(did, "GITHUB_TOKEN");
 		RequestContext free = unrestricted(did);
 		assertEquals("value-of-GITHUB_TOKEN", use(free, "GITHUB_TOKEN", OTHER), "nothing keeps it yet");
-		assertEquals(List.of("GitHub"), KeyRules.held(v, did).names(false));
+		assertEquals(List.of("GitHub"), KeyRules.held(v, did).loose());
 
 		KeyRules.Reach reach = KeyRules.planned(v, did, null);
-		assertEquals(List.of("GitHub"), reach.names(true));
+		assertEquals(List.of("GitHub"), reach.kept());
 		KeyRules.keep(v, did, reach.keys());
 		KeyRules.keep(v, did, reach.keys()); // again: nothing to do
 		assertEquals("value-of-GITHUB_TOKEN", use(free, "GITHUB_TOKEN", GITHUB + "user"));
 		assertThrows(Exception.class, () -> use(free, "GITHUB_TOKEN", OTHER));
 		assertEquals("value-of-GITHUB_TOKEN", use(RequestContext.of(Strings.create(did)), "GITHUB_TOKEN", OTHER), "the owner isn't bound");
-		assertEquals(reach, KeyRules.held(v, did));
+		assertEquals(List.of("GitHub"), KeyRules.held(v, did).kept());
+		assertEquals(new KeyRules.Kept(GITHUB, true), KeyRules.kept(v, did, List.of("s/GITHUB_TOKEN")));
+		assertNull(KeyRules.kept(v, did, List.of("s/GITHUB_TOKEN", "s/SLACK_BOT_TOKEN")), "not all of them are");
 		String rule = reach.keys().get(0).rule();
 		assertThrows(Exception.class, () -> v.engine().jobs().invokeOperation("v/ops/rule/delete", Maps.of("name", rule), free).awaitResult(5000));
 		assertEquals(GITHUB, KeyRules.site(v, did, "s/GITHUB_TOKEN"));
@@ -87,6 +89,9 @@ class KeyRulesTest {
 			"nb", Maps.of("url", OTHER)));
 		KeyRules.Reach reach = KeyRules.planned(v, did, null);
 		assertEquals(OTHER, reach.keys().get(0).site());
+		assertTrue(reach.kept().isEmpty() && reach.keys().get(0).elsewhere(), "not called its own site");
+		assertTrue(reach.words("It").contains(OTHER), "the owner is told where their rule keeps it");
+		assertFalse(KeyRules.kept(v, did, List.of("s/GITHUB_TOKEN")).ours());
 		KeyRules.keep(v, did, reach.keys());
 		assertEquals("value-of-GITHUB_TOKEN", use(unrestricted(did), "GITHUB_TOKEN", OTHER), "no second rule to shut it out of both");
 		KeyRules.release(v, did, "s/GITHUB_TOKEN");
@@ -102,15 +107,26 @@ class KeyRulesTest {
 		EmbeddedVenue v = shared.venue();
 		String did = owner("key-rules-site"), site = "https://acme.atlassian.net/";
 		store(did, "ATLASSIAN_AUTH");
-		assertFalse(KeyRules.planned(v, did, null).names(false).isEmpty(), "no site known: said so, not guessed");
+		assertFalse(KeyRules.planned(v, did, null).loose().isEmpty(), "no site known: said so, not guessed");
 		ACell caps = Grants.connect(AgentPermissions.ASSISTANT, List.of("ATLASSIAN_AUTH"), site);
 		KeyRules.Reach reach = KeyRules.planned(v, did, caps);
-		assertTrue(reach.names(false).isEmpty(), reach.toString());
+		assertTrue(reach.loose().isEmpty(), reach.toString());
 		KeyRules.keep(v, did, reach.keys());
 		// Unrestricted held no binding; back on the scoped set, the rule says where.
 		ACell again = Tau.boundCaps(AgentPermissions.ASSISTANT, List.of("ATLASSIAN_AUTH"), null, n -> KeyRules.site(v, did, "s/" + n));
 		assertEquals(site, Grants.boundOrigin(again, "ATLASSIAN_AUTH"));
 		assertNull(Grants.boundOrigin(Tau.boundCaps(AgentPermissions.ASSISTANT, List.of("ATLASSIAN_AUTH"), null), "ATLASSIAN_AUTH"));
+		assertNull(Grants.boundOrigin(Tau.boundCaps(AgentPermissions.ASSISTANT, List.of("ATLASSIAN_AUTH"), null, n -> OTHER), "ATLASSIAN_AUTH"),
+			"a rule for somewhere else holds a key back: it grants nothing there");
+	}
+
+	@Test
+	void rulesThatCantBeReadAreNeverTakenForNone() {
+		// The venue lists no rules to one it doesn't know.
+		String nobody = "not-a-did";
+		assertThrows(Exception.class, () -> KeyRules.kept(shared.venue(), nobody, List.of("s/GITHUB_TOKEN")));
+		assertThrows(Exception.class, () -> KeyRules.release(shared.venue(), nobody, "s/GITHUB_TOKEN"));
+		assertThrows(Exception.class, () -> KeyRules.keep(shared.venue(), nobody, List.of(new KeyRules.Key("GitHub", "s/GITHUB_TOKEN", GITHUB))));
 	}
 
 	@Test

@@ -290,9 +290,7 @@ public final class MainWindow extends JFrame {
 
 			@Override
 			public tau.connections.PlatformTest.Result connectPasted(tau.connections.Platform p, String value) {
-				String warning = app.connectWarning(p);
-				String problem = (warning != null && !acceptsConnecting(p, warning)) ? "You chose not to connect it. Nothing was saved."
-					: app.connectPlatform(p, Map.of(p.fields().get(0).id(), value), warning);
+				String problem = app.connectPlatform(p, Map.of(p.fields().get(0).id(), value));
 				if (problem != null) {
 					return new tau.connections.PlatformTest.Result(tau.connections.PlatformTest.Outcome.FAILED, null, problem,
 						null, null, null, null);
@@ -499,11 +497,6 @@ public final class MainWindow extends JFrame {
 			@Override
 			public void askAgain(tau.AllowedChange change) {
 				app.askAgain(change);
-			}
-
-			@Override
-			public void openConnections() {
-				MainWindow.this.openConnections();
 			}
 
 			@Override
@@ -953,12 +946,7 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
-			public String connectWarning(tau.connections.Platform p) {
-				return app.connectWarning(p);
-			}
-
-			@Override
-			public String keptTo(tau.connections.Platform p) {
+			public tau.ui.settings.ConnectionsPlatformsPanel.Kept keptTo(tau.connections.Platform p) {
 				return app.keptTo(p);
 			}
 
@@ -968,8 +956,8 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
-			public String connect(tau.connections.Platform p, Map<String, String> inputs, String accepted) {
-				return app.connectPlatform(p, inputs, accepted);
+			public String connect(tau.connections.Platform p, Map<String, String> inputs) {
+				return app.connectPlatform(p, inputs);
 			}
 
 			@Override
@@ -1138,17 +1126,19 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
-			public boolean storeSecret(String name, String value) {
-				boolean stored = app.storeSecret(name, value);
-				updateModelChip(); // it may be the model's key
-				if (stored) app.keyStored(name);
-				return stored;
+			public String storeSecret(String name, String value) {
+				String problem = app.storeSecret(name, value);
+				javax.swing.SwingUtilities.invokeLater(() -> { // it may be the model's key
+					updateModelChip();
+					if (problem == null) app.keyStored(name);
+				});
+				return problem;
 			}
 
 			@Override
 			public boolean deleteSecret(String name) {
 				boolean deleted = app.deleteSecret(name);
-				updateModelChip();
+				javax.swing.SwingUtilities.invokeLater(MainWindow.this::updateModelChip);
 				return deleted;
 			}
 
@@ -2311,11 +2301,6 @@ public final class MainWindow extends JFrame {
 		views.showNotMade(agentId, version);
 	}
 
-	/** Settings → Connections, on its Platforms tab: where what stops Unrestricted is disconnected. */
-	public void openConnections() {
-		showConnections(tau.ui.settings.IntegrationsPanel.PLATFORMS);
-	}
-
 	/** The agent on screen changed: its Agent tab, and the Connections tabs that show its permissions, are read again. */
 	public void agentChanged() {
 		views.agentChanged();
@@ -2633,19 +2618,6 @@ public final class MainWindow extends JFrame {
 	private static String str(convex.core.data.ACell c) {
 		convex.core.data.AString s = convex.core.lang.RT.ensureString(c);
 		return (s == null) ? null : s.toString();
-	}
-
-	/** Asks the owner, from off the event thread, to accept what connecting {@code p} gives their Unrestricted agents. */
-	private boolean acceptsConnecting(tau.connections.Platform p, String warning) {
-		boolean[] yes = { false };
-		try {
-			javax.swing.SwingUtilities.invokeAndWait(() -> yes[0] = tau.ui.settings.ConnectionsPlatformsPanel.accepts(this, p, warning));
-		} catch (InterruptedException e) {
-			Thread.currentThread().interrupt();
-		} catch (java.lang.reflect.InvocationTargetException e) {
-			throw new IllegalStateException(e.getCause());
-		}
-		return yes[0];
 	}
 
 	/** The New agent dialog: from the Agents list's + Agent, File → New agent, and the palette. */

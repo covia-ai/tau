@@ -57,9 +57,8 @@ class ConnectionsPlatformsPanelTest {
 	private volatile java.util.concurrent.CountDownLatch saferGate;
 	private final java.util.concurrent.CountDownLatch saferStarted = new java.util.concurrent.CountDownLatch(1);
 	/** When set, reading the secret names takes its snapshot, counts {@link #readTaken} down, then waits on it. */
-	/** What connecting would give an Unrestricted agent, what the owner accepted, and where tokens are kept to. */
-	private volatile String warning, acceptedWarning;
-	private final Map<String, String> kept = new java.util.concurrent.ConcurrentHashMap<>();
+	/** Where tokens are kept to. */
+	private final Map<String, ConnectionsPlatformsPanel.Kept> kept = new java.util.concurrent.ConcurrentHashMap<>();
 	private volatile java.util.concurrent.CountDownLatch readGate;
 	private final java.util.concurrent.CountDownLatch readTaken = new java.util.concurrent.CountDownLatch(1);
 
@@ -78,11 +77,9 @@ class ConnectionsPlatformsPanelTest {
 			return read;
 		}
 		public Records.Record record(Platform p) { return null; }
-		public String connectWarning(Platform p) { return warning; }
-		public String keptTo(Platform p) { return kept.get(p.id()); }
+		public ConnectionsPlatformsPanel.Kept keptTo(Platform p) { return kept.get(p.id()); }
 		public boolean stopKeeping(Platform p) { return kept.remove(p.id()) != null; }
-		public String connect(Platform p, Map<String, String> inputs, String accepted) {
-			acceptedWarning = accepted;
+		public String connect(Platform p, Map<String, String> inputs) {
 			// As the app does: the platform turns what was typed into what is stored.
 			store.putAll(p.secretValues(inputs));
 			return null;
@@ -227,30 +224,9 @@ class ConnectionsPlatformsPanelTest {
 	}
 
 	@Test
-	void connectingBesideAnUnrestrictedAgentIsTheOwnersToAccept() throws Exception {
-		unrestricted = true;
-		warning = "Helper could use it";
-		ConnectionsPlatformsPanel panel = loaded();
-		List<String> read = new java.util.concurrent.CopyOnWriteArrayList<>();
-		panel.accept = (p, words) -> {
-			read.add(words);
-			return read.size() > 1;
-		};
-		await(panel.connectChecked(platform("github"), Map.of("token", TOKEN)));
-		settle(panel);
-		assertEquals(List.of(warning), read);
-		assertTrue(store.isEmpty(), "declined, so nothing is saved");
-
-		await(panel.connectChecked(platform("github"), Map.of("token", TOKEN)));
-		settle(panel);
-		assertEquals(TOKEN, store.get("GITHUB_TOKEN"));
-		assertEquals(warning, acceptedWarning, "the app is told what was accepted");
-	}
-
-	@Test
 	void aTokenKeptToItsSiteSaysSoAndTheOwnerCanStopThat() throws Exception {
 		store.put("GITHUB_TOKEN", TOKEN);
-		kept.put("github", "api.github.example");
+		kept.put("github", new ConnectionsPlatformsPanel.Kept("api.github.example", true));
 		ConnectionsPlatformsPanel panel = loaded();
 		assertTrue(panel.allText().contains("api.github.example"));
 		assertNotNull(find(panel, ConnectionsPlatformsPanel.STOP_KEEPING));

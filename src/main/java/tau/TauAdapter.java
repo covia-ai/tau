@@ -1759,7 +1759,7 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 					+ god.id() + " for them. Nothing was changed.");
 			}
 			// An Unrestricted agent could send the user's connections' keys anywhere: a god makes
-			// none while anything is connected, as the owner's own screens don't (UnrestrictedGuard).
+			// none while anything is connected. Only the owner can accept that, on their own screens (UnrestrictedGuard).
 			if (makesUnrestricted(given)) {
 				String refused = UnrestrictedGuard.refusal(engine, user.toString());
 				if (refused != null) throw new covia.exception.AuthException(refused);
