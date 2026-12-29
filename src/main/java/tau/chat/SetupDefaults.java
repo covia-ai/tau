@@ -115,6 +115,7 @@ public final class SetupDefaults {
 	private static final List<List<String>> EARLIER_LIBRARIES = List.of(
 		List.of("w/skills"),
 		List.of("w/skills", "v/skills/root"),
+		List.of("w/skills", OlderInstall.SKILLSET),
 		List.of("w/skills", OlderInstall.SKILLSET, "v/skills/root"),
 		List.of("w/skills", TauSkillsAdapter.SKILLSET, "v/skills/root"),
 		List.of("w/skills", TauSkillsAdapter.ROOT));

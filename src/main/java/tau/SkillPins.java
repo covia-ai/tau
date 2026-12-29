@@ -104,11 +104,14 @@ final class SkillPins {
 	/**
 	 * Whether something written at {@code path} in the workspace would be, or be
 	 * part of, the owner's own version of a template's skill, which every agent
-	 * made with it would then go by. A path in any other form that names one counts.
+	 * made with it would then go by. The whole of {@code w/skills}, or of the
+	 * workspace, may hold one, and a path in any other form that names one counts.
 	 */
 	static boolean replacesTemplates(String path) {
 		if (path == null) return false;
 		List<String> steps = List.of(path.split("[^A-Za-z0-9_-]+"));
+		String last = steps.isEmpty() ? "" : steps.get(steps.size() - 1);
+		if (last.equals("skills") || last.equals("w")) return true;
 		if (!steps.contains("skills")) return false;
 		for (AgentTemplate template : AgentTemplate.values()) {
 			if (template.skill() != null && steps.contains(template.skill().substring(template.skill().lastIndexOf('/') + 1))) return true;

@@ -97,6 +97,13 @@ class SkillPinsTest {
 		assertEquals(ChangeGate.Change.OVERWRITE, gate.change("v/ops/covia/copy", Maps.of("from", "w/x", "to", OWN), owner));
 		assertEquals(ChangeGate.Change.OVERWRITE, gate.change("v/ops/covia/write",
 			Maps.of("path", convex.core.data.Vectors.of("w", "skills", "coding"), "value", "x"), owner));
+		// Nor inside a value written at the place that holds it, for an owner with no skills yet.
+		String fresh = Identity.of("pin-newcomer").userDID(venue.did());
+		venue.clientAs(fresh);
+		for (ACell place : java.util.List.of(Strings.create("w/skills"), convex.core.data.Vectors.of("w", "skills"), Strings.create("w/skills/"), Strings.create("w"))) {
+			assertEquals(ChangeGate.Change.OVERWRITE, gate.change("v/ops/covia/write", Maps.of("path", place, "value", Maps.empty()), fresh), "" + place);
+			assertEquals(ChangeGate.Change.OVERWRITE, gate.change("v/ops/covia/copy", Maps.of("from", "n/x", "to", place), fresh), "" + place);
+		}
 		assertEquals(ChangeGate.Change.NEW, gate.change("v/ops/covia/write", Maps.of("path", "w/skills/tea-making", "value", "x"), owner));
 		assertEquals(ChangeGate.Change.NEW, gate.change("v/ops/covia/write", Maps.of("path", "w/research/plan", "value", "x"), owner));
 	}

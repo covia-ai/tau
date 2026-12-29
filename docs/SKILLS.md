@@ -65,8 +65,8 @@ until then, scheduled runs and other channels use the one last applied:
   `research`, `coding` and `writing`, and the pin stays as the owner's. While
   the owner has a skill of that name in `w/skills` that loads, that pin is theirs
   instead of Tau's, on every agent of theirs that has it (`SkillPins`). It moves within
-  moments of the skill being written or deleted, and at Tau's next start if Tau was
-  closed. What is in `w/skills` is the owner's, so such an agent's chats count as
+  moments of the skill being written or deleted, or when the owner next unlocks Tau
+  if it was not following them then. What is in `w/skills` is the owner's, so such an agent's chats count as
   [private](#reading-the-web) from their first turn.
 - **Tools:** read-only lattice inspection, memory editing, the scoped feedback
   reporter and compaction. Optional tools arrive through skills.
