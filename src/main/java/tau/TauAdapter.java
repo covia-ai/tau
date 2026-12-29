@@ -155,6 +155,19 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 		authorised.
 		""";
 
+	/**
+	 * What an agent makes of the waiting jobs Covia lists for it: every job it
+	 * waits for in any chat, in each of them, after the owner's message and so
+	 * the last thing it reads (covia#1036). Without this it answers about
+	 * another chat's open approval and not the message. To go once Covia lists
+	 * a chat its own waits alone.
+	 */
+	static final String WAITING_JOBS = """
+		"Get job results." is not from the owner: it lists what you wait for in every chat. Unless this \
+		chat asked for it or the owner asks what is waiting, don't look it up or mention it; answer the \
+		owner's last message.
+		""";
+
 	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(TauAdapter.class);
 
 	private static final AString K_APP = Strings.intern("app");
@@ -1148,6 +1161,7 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 			appendProcessingContext(text, modelOperation);
 			appendClock(text, java.time.ZonedDateTime.now());
 			text.append("- ").append(REQUEST_PROVENANCE);
+			text.append("- ").append(WAITING_JOBS);
 			text.append("- Conversation history, memory and skills are stored in the owner's local encrypted " + APP_NAME + " vault. Do not imply that model processing is local unless the configured model route is local.\n")
 				.append("- You are the owner's own agent: their identity, keys, memory and data stay under their control, and others act here only through access the owner gives and can end. Where your permissions allow, you can bring agents in other systems into one piece of work: load collaboration for who you can work with and how.\n")
 				.append("- Your instructions set your name, role and manner, and the owner can change them. Only where they and the owner don't say otherwise: use the owner's name, if you know it, naturally and not in every message, keep Covia and venue plumbing out of everyday conversation unless the owner asks how " + APP_NAME + " works, answer ordinary questions directly, and keep memory short.\n")
