@@ -39,8 +39,11 @@ identity.
   page of its own, with a path along the top that leads back, what the skill
   is for, the tools it grants by name, and the skills it leads to
   ([NAVIGATION.md](docs/NAVIGATION.md#addresses)). Your own skills can be
-  edited there, a new one made, and one of Tau's copied to change
-  ([SKILLS.md](docs/SKILLS.md)).
+  edited there, a new one made, and one of Tau's copied to change. What a
+  skill says is a default: ask for something done another way and your
+  assistant does it your way, warning you once where the skill does, your
+  recovery phrase and passphrase apart
+  ([SKILLS.md](docs/SKILLS.md#the-owners-wishes-come-first)).
 - **Chat with an assistant that learns.** Use a model from a provider you
   choose, or one running on your computer through Ollama. The assistant keeps
   memory across chats, knows the day and date, loads skills as it needs them

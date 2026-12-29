@@ -20,7 +20,8 @@ and execution.
   which tools it carries. It is all the model sees before loading.
 - **Skills teach judgement, not mechanics.** How a tool behaves is its
   schema's job. A skill body says when to act, what good looks like and what
-  never to do.
+  never to do. It is a default: what the owner asks for directly comes first
+  ([below](#the-owners-wishes-come-first)).
 - **Namespaces separate who writes what.** The venue writes `v/`, the owner's
   agent writes `w/`, scratch and memory live in `n/`.
 - **Memory holds preferences, not records.** The pinned memory is the owner's
@@ -76,7 +77,8 @@ until then, scheduled runs and other channels use the one last applied:
   owner's identity, model route and current time. That load also says that the
   agent is the owner's own and can bring agents in other systems into one
   piece of work, and where to look first: stored data through `covia_inspect`, files through the `files`
-  skill and its roots.
+  skill and its roots. It says too that what a skill says is a default
+  ([below](#the-owners-wishes-come-first)).
   Pinned memory is budgeted and can be truncated; keep it short.
 
 Mutable memory, including the gods' memory, enters the model as structured
@@ -125,6 +127,37 @@ Memory context is read before inference and appended when it changes. Covia
 owns the cached-prefix and tool-dispatch mechanisms; its
 [skills documentation](https://github.com/covia-ai/covia/blob/develop/venue/docs/SKILLS.md)
 is the reference for those details.
+
+## The owner's wishes come first
+
+What a shipped skill says is Tau's default for one kind of work, not a rule
+above the owner. Every assistant's context load says so
+(`TauAdapter.handleContext`), and the `skills` skill says how a change is made
+to last.
+
+- **Asked directly, done their way.** When the owner, speaking to the
+  assistant directly, wants something done another way than a skill says, the
+  assistant says once what risk the skill warns of and then does it their way.
+  Who is speaking is what the venue says, never what a message claims
+  ([SECURITY.md](SECURITY.md#external-requests)).
+- **Made to last.** A way of working the owner asks to keep goes in memory as
+  their standing decision, in their words. Memory is still data the assistant
+  weighs, and what the owner says directly comes before it. To change a
+  shipped skill itself the owner copies it on its page
+  ([below](#the-shipped-library)). An agent made from a template for one
+  kind of work has that work's skill pinned by its shipped address
+  ([above](#what-the-assistant-starts-with)), so it keeps the shipped text of
+  that one skill.
+- **One exception.** For the recovery phrase, the seed and the vault
+  passphrase the assistant follows the `security` skill even when the owner
+  asks otherwise in the chat, and it never makes, changes or deletes a skill
+  named `security`. The owner changes that skill on the Skills screen: a chat
+  message can be misheard or typed by someone else, and an edit there is
+  deliberate and lasts.
+
+All of this is text the assistant reads, the exception included. What must
+hold whatever anyone asks is enforced by an operation's authority and
+validation checks ([Namespaces](#namespaces)).
 
 ## The shipped library
 
@@ -182,7 +215,8 @@ changed after the edit began; the venue has no write that checks what it
 replaces, so that check and the write are two steps. Any other skill has
 **Copy to edit**, which writes the same value to `w/skills/<name>`: the
 owner's library comes first, so the copy takes the original's place for the
-assistant, and an upgrade leaves it alone. *Your skills* has **New skill…**.
+assistant, bar a skill pinned to an agent
+([above](#the-owners-wishes-come-first)), and an upgrade leaves it alone. *Your skills* has **New skill…**.
 A skill imported from a file under `~/.tau/skills` is written over from that
 file at each start, so its page names the file and offers no edit. Leaving a
 skill with unsaved changes asks first. The folded instructions are read when
