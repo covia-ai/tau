@@ -724,7 +724,8 @@ public final class AgentInspector {
 	/** Whether {@code a}'s instructions are other than a default of Tau's, so no update changes them. */
 	static boolean ownInstructions(AgentInfo.Summary a) {
 		return a.systemPrompt() != null && !a.systemPrompt().isBlank()
-			&& !tau.model.Persona.isDefault(a.systemPrompt(), shownName(a), a.id());
+			&& !tau.model.Persona.isDefault(a.systemPrompt(), shownName(a), a.id(), a.standard() ? APP_NAME : null,
+				SetupDefaults.nameGiven(convex.core.lang.RT.getIn(record(a), covia.api.Fields.CONFIG)));
 	}
 
 	/** The name everyday screens use: the standard agent without a configured name is the app itself. */

@@ -134,6 +134,15 @@ class SetupDefaultsTest {
 		update(agent, Maps.of("systemPrompt", Persona.main("Tau")));
 		launch(agent, Persona.main("Max"));
 		assertEquals(Strings.create(Persona.main("Max")), RT.getIn(config(agent), "systemPrompt"), "unedited, it takes the new name");
+		for (String name : List.of("Leo", "Leo, the second", "Tau")) {
+			update(agent, Maps.of("name", name));
+			launch(agent, Persona.main(name));
+			assertEquals(Strings.create(Persona.main(name)), RT.getIn(config(agent), "systemPrompt"), "and each one after it");
+		}
+		String renamed = Persona.main("Jarvis");
+		update(agent, Maps.of("systemPrompt", renamed));
+		launch(agent, Persona.main("Tau"));
+		assertEquals(Strings.create(renamed), RT.getIn(config(agent), "systemPrompt"), "a name the owner wrote in is theirs");
 	}
 
 	/** An edit made before the launch's first message, when config.json's instructions are next looked at. */

@@ -83,6 +83,18 @@ class PersonaTest {
 	}
 
 	@Test
+	void aDefaultSaysWhichNameItWasWrittenUnder() {
+		for (String name : List.of("Tau", "Leo, the second", "one of the user's own agents")) {
+			for (String e : Persona.EARLIER) assertEquals(name, Persona.nameIn(e.replace("{name}", name)));
+			assertEquals(name, Persona.nameIn(Persona.main(name)));
+			assertEquals(name, Persona.nameIn(Persona.agent(name)));
+		}
+		for (String other : new String[] { null, "", "You are ", "You are Tau.", Persona.main("Tau") + " Rhyme." }) {
+			org.junit.jupiter.api.Assertions.assertNull(Persona.nameIn(other), other);
+		}
+	}
+
+	@Test
 	void noEarlierDefaultIsCutShort() {
 		for (String e : Persona.EARLIER) {
 			assertTrue(e.endsWith("."), "ends a sentence, not cut off: …" + e.substring(Math.max(0, e.length() - 40)));

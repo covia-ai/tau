@@ -117,6 +117,27 @@ public final class Persona {
 		return stored;
 	}
 
+	/**
+	 * The name {@code prompt} was written under when it is one of the
+	 * defaults, current or earlier, or null when it is none under any name.
+	 */
+	public static String nameIn(String prompt) {
+		String start = "You are ", mark = "{name}";
+		if (prompt == null || !prompt.startsWith(start)) return null;
+		List<String> defaults = new ArrayList<>(EARLIER);
+		defaults.add(main(mark));
+		defaults.add(agent(mark));
+		for (String d : defaults) {
+			// Each begins with the name, so what follows it is the default's own to the next name, if any.
+			int from = start.length() + mark.length(), next = d.indexOf(mark, from);
+			int end = prompt.indexOf(d.substring(from, (next < 0) ? d.length() : next), start.length());
+			if (end <= start.length()) continue;
+			String name = prompt.substring(start.length(), end);
+			if (prompt.equals(d.replace(mark, name))) return name;
+		}
+		return null;
+	}
+
 	/** What an agent's record keeps of a prompt the app set: enough to tell it from any other. */
 	public static String mark(String prompt) {
 		return convex.core.data.Strings.create(prompt).getHash().toHexString();

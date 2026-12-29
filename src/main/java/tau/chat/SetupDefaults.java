@@ -187,6 +187,17 @@ public final class SetupDefaults {
 	}
 
 	/**
+	 * The name the instructions of the agent configured as {@code held} are
+	 * under, when they are a default the app wrote and nobody has touched, or
+	 * null: the agent may have had another name then.
+	 */
+	public static String nameGiven(ACell held) {
+		AString prompt = RT.ensureString(RT.getIn(held, PROMPT)), given = RT.ensureString(RT.getIn(held, GIVEN, PROMPT));
+		return (prompt != null && given != null && given.toString().equals(tau.model.Persona.mark(prompt.toString())))
+			? tau.model.Persona.nameIn(prompt.toString()) : null;
+	}
+
+	/**
 	 * What {@code agent:update} writes to give an agent the owner's
 	 * {@code instructions} in place of {@code configured}, those the app
 	 * would set (null when it sets none): from then on these are the later choice.

@@ -342,7 +342,8 @@ public final class ChatSession {
 		AString given = RT.ensureString(RT.getIn(info, Fields.CONFIG, SetupDefaults.GIVEN, SetupDefaults.PROMPT));
 		// The names a default may have been written under: the app's own for an assistant with no other.
 		AString named = RT.ensureString(RT.getIn(info, Fields.CONFIG, "name"));
-		String[] names = { agentName, (named == null) ? null : named.toString(), tau.Tau.APP_NAME, config.agentId() };
+		String[] names = { agentName, (named == null) ? null : named.toString(), tau.Tau.APP_NAME, config.agentId(),
+			SetupDefaults.nameGiven(RT.getIn(info, Fields.CONFIG)) };
 		String prompt = (status == null) ? config.systemPrompt()
 			: tau.model.Persona.toStore(stored, config.systemPrompt(), (given == null) ? null : given.toString(), names);
 		AMap<AString, ACell> agentConfig = AgentSetup.config(config.operation(), config.llmOperation(),
