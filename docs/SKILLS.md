@@ -144,10 +144,9 @@ to last.
   their standing decision, in their words. Memory is still data the assistant
   weighs, and what the owner says directly comes before it. To change a
   shipped skill itself the owner copies it on its page
-  ([below](#the-shipped-library)). An agent made from a template for one
-  kind of work has that work's skill pinned by its shipped address
-  ([above](#what-the-assistant-starts-with)), so it keeps the shipped text of
-  that one skill.
+  ([below](#the-shipped-library)). An agent made from a template for that
+  kind of work goes by the owner's copy too
+  ([above](#what-the-assistant-starts-with)).
 - **One exception.** For the recovery phrase, the seed and the vault
   passphrase the assistant follows the `security` skill even when the owner
   asks otherwise in the chat, and it never makes, changes or deletes a skill
@@ -214,9 +213,8 @@ the venue's permission checks decide. A save is refused when the skill
 changed after the edit began; the venue has no write that checks what it
 replaces, so that check and the write are two steps. Any other skill has
 **Copy to edit**, which writes the same value to `w/skills/<name>`: the
-owner's library comes first, so the copy takes the original's place for the
-assistant, bar a skill pinned to an agent
-([above](#the-owners-wishes-come-first)), and an upgrade leaves it alone. *Your skills* has **New skill…**.
+owner's library comes first, so the copy takes the original's place for
+every agent of theirs, and an upgrade leaves it alone. *Your skills* has **New skill…**.
 A skill imported from a file under `~/.tau/skills` is written over from that
 file at each start, so its page names the file and offers no edit. Leaving a
 skill with unsaved changes asks first. The folded instructions are read when
