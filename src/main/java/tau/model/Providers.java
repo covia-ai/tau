@@ -107,8 +107,9 @@ public final class Providers {
 
 	private static List<Provider> providers(ACell catalogue) {
 		return List.of(
+			// The model a new install starts on (AppConfig.DEFAULT_LLM_OPERATION); Opus costs twice as much.
 			provider(catalogue, "anthropic", "Anthropic", "ANTHROPIC_API_KEY",
-				"https://console.anthropic.com/settings/keys", "claude-opus-5-6", false),
+				"https://console.anthropic.com/settings/keys", "claude-sonnet-5-6", false),
 			// Sol, as the default: Astra costs four times as much.
 			provider(catalogue, "openai", "OpenAI", "OPENAI_API_KEY", "https://platform.openai.com/api-keys",
 				"gpt-6.2-sol", false),
