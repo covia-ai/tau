@@ -12,7 +12,7 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
-import tau.model.Providers;
+import tau.AppConfig;
 import convex.core.data.ACell;
 import convex.core.data.Maps;
 import convex.core.data.Vectors;
@@ -148,7 +148,8 @@ class ProvidersTest {
 		Providers.Provider anthropic = Providers.byId("anthropic");
 		assertEquals("ANTHROPIC_API_KEY", anthropic.secretName());
 		assertTrue(anthropic.needsApiKey());
-		assertEquals("claude-opus-5-6", anthropic.defaultModelId(), "Opus 5.6 is the default (strong tool use)");
+		assertEquals(AppConfig.DEFAULT_LLM_OPERATION, Providers.modelOp("anthropic", anthropic.defaultModelId()),
+			"the picker suggests the model a new install starts on");
 
 		Providers.Provider ollama = Providers.byId("ollama");
 		assertFalse(ollama.needsApiKey(), "local provider needs no key");
