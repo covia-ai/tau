@@ -124,6 +124,25 @@ class AgentInspectorLabelsTest {
 		assertTrue(main.contains("What it may do"), main);
 	}
 
+	/** A Tau-made agent's page names only what was changed, with the way back; any other agent has no such section. */
+	@Test
+	void whatTheOwnerChangedInTheSetupIsNamedWithTheWayBack() throws Exception {
+		var setup = tau.chat.AgentSetup.config("op", tau.AppConfig.ECHO_LLM_OPERATION, "", null, null, null, null);
+		var tools = tau.chat.SetupDefaults.Part.TOOLS;
+		assertEquals(List.of(), AgentInspector.changedParts(configured(setup)));
+		assertFalse(rendered(AgentInspector.detailsDocument(configured(setup), null, null, p -> { })).contains(AgentInspector.CHANGED));
+		var changed = setup.assoc(tools.key, convex.core.data.Vectors.empty());
+		assertEquals(List.of(tools), AgentInspector.changedParts(configured(changed)));
+		assertTrue(rendered(AgentInspector.detailsDocument(configured(changed), null, null, p -> { })).contains(AgentInspector.USE_DEFAULT));
+		assertEquals(List.of(), AgentInspector.changedParts(configured(changed.dissoc(covia.api.Fields.LOADS))), "not one Tau made");
+	}
+
+	private static AgentInfo.Summary configured(convex.core.data.ACell config) {
+		String raw = convex.core.util.JSON.toString(convex.core.data.Maps.of("config", config));
+		return new AgentInfo.Summary("Tau", "Tau", "did:key:zTau", "did:key:zMe", "Sam", true, "SLEEPING",
+			null, 0, 0, null, null, null, true, List.of(), List.of(), List.of(), List.of(), List.of(), 0, 0, raw, List.of());
+	}
+
 	/** The limit in force and the default both show, the field starts empty for the default, and no limit means no section. */
 	@Test
 	void theLimitOnATurnIsShownBesideTheDefault() throws Exception {

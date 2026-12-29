@@ -5,6 +5,7 @@ import static tau.Tau.APP_NAME;
 import java.util.concurrent.CompletableFuture;
 
 import tau.chat.AgentSetup;
+import tau.chat.SetupDefaults;
 import tau.chat.ChatSession;
 import tau.model.Providers;
 
@@ -1170,10 +1171,16 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 							+ " made: it has no " + ChatSession.CONTEXT_LOAD_KEY + " load");
 					}
 					AString operation = RT.ensureString(RT.getIn(held, Fields.OPERATION));
-					AMap<AString, ACell> update = AgentSetup.standard(AgentSetup.config(
+					// What was changed since Tau gave it is the owner's, and stays.
+					AMap<AString, ACell> update = SetupDefaults.keeping(AgentSetup.standard(AgentSetup.config(
 						(operation != null) ? operation.toString() : AppConfig.DEFAULT_OPERATION,
-						told[0], "", told[1], null, null, loads));
-					boolean current = God.configured(info, update);
+						told[0], "", told[1], null, null, loads)), held);
+					AVector<ACell> kept = Vectors.empty();
+					for (SetupDefaults.Part part : SetupDefaults.changed(held)) kept = kept.conj(part.key);
+					AVector<ACell> own = kept;
+					// The pins it has are not in the update, which leaves them as they are.
+					boolean current = God.configured(info, update.assoc(Fields.LOADS,
+						loads.merge(RT.ensureMap(update.get(Fields.LOADS)))));
 					CompletableFuture<ACell> updated = current ? CompletableFuture.completedFuture(null)
 						: engine.jobs().invokeInternal(OP_AGENT_UPDATE,
 							Maps.of(Fields.AGENT_ID, agentId, Fields.CONFIG, update), ctx);
@@ -1185,6 +1192,7 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 						.thenApply(r -> (ACell) Maps.of(
 							K_AGENT_ID, agentId,
 							K_OUTCOME, Strings.create(current ? "unchanged" : "updated"),
+							"kept", own,
 							K_RESUMED, CVMBool.of(resume)));
 				});
 		} catch (Exception e) {

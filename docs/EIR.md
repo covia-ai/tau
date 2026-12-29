@@ -83,9 +83,11 @@ told ([GODS.md](GODS.md)); taking some away does not.
 After a new version, or a change to Tau's agent setup or shipped skills, she
 brings the owner's account up to date. Each agent Tau made goes onto Tau's
 current setup through `v/ops/tau/upgrade-agent`, which changes only Tau's
-own parts and keeps the agent's prompt, model, name, caps and the owner's
-pins ([SKILLS.md](SKILLS.md#what-the-assistant-starts-with)). App-owned tools
-and context are replaced, so the upgrade can change behaviour; she reports it.
+own parts and keeps the agent's prompt, model, name, caps, the owner's
+pins and any of Tau's parts that was changed on that agent
+([SKILLS.md](SKILLS.md#what-the-assistant-starts-with)). Tools
+and context nobody changed are replaced, so the upgrade can change behaviour; she reports it,
+with what was kept.
 A skill of the owner's in `w/skills` with the name of one Tau ships
 shadows it ([SKILLS.md](SKILLS.md#namespaces)); when the owner's looks like an
 older copy rather than their own variant, she offers to replace it, showing

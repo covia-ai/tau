@@ -193,6 +193,7 @@ public final class AgentInfo {
 			for (long i = 0; i < m.count(); i++) {
 				MapEntry<?, ?> e = m.entryAt(i);
 				ACell entry = (ACell) e.getValue();
+				if (entry == null) continue; // a pin taken away: an update merges, so its place stays
 				String kind = CVMBool.TRUE.equals(RT.getIn(entry, "skill")) ? "skill"
 					: (RT.getIn(entry, "op") != null) ? "op" : "entry";
 				out.add(new Pin(e.getKey().toString(), str(RT.getIn(entry, "label")), kind, lng(RT.getIn(entry, "budget"))));

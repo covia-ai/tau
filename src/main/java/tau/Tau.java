@@ -104,6 +104,8 @@ public final class Tau {
 	private volatile StoreSpace storeSpace;
 	private volatile ChatSession chat;
 	private volatile InboxBinding inboxBinding; // replaced with the venue or acting principal
+	/** Follows the acting principal's own versions of the templates' skills ({@link SkillPins}). Event thread. */
+	private tau.ui.binding.Watcher.Watch<?> ownSkills;
 	private volatile Identity identity;
 	private volatile covia.grid.Venue client; // in-process client for the acting user
 	private volatile String userDID; // the acting user's DID (for in-process lattice reads)
@@ -953,6 +955,7 @@ public final class Tau {
 			godsEnsured.set(false);
 			SwingUtilities.invokeAndWait(() -> {
 				if (oldInbox != null) oldInbox.close();
+				unbindOwnSkills();
 				window.clearJobs();
 				window.closeSessions();
 				if (unlockDialog != null) unlockDialog.showProgress("Restarting…");
@@ -4164,6 +4167,7 @@ public final class Tau {
 			window.setAgents(agentRefs, aid, defaultAgentId());
 			if (inboxBinding == null || bind == Bind.FIRST || bind == Bind.PRINCIPAL_SWITCH) {
 				bindInbox(v, did, bind == Bind.FIRST);
+				bindOwnSkills(v, did);
 				window.setJobs(v.jobs(did), did);
 			}
 			if (tray != null) tray.setTooltip(APP_NAME + " — " + named(id).name() + (actingAsOperator ? " (" + id.operatorName() + ")" : ""));
@@ -4281,6 +4285,8 @@ public final class Tau {
 				making.ensureAgent();
 				// Hold the model advisory for this agent's chat, which opens in another session.
 				toolWarnings.note(did + "/g/" + aid, making.setupWarnings());
+				// Its first message already goes by the owner's own version of the template's skill.
+				if (skill != null) SkillPins.follow(v, did);
 			} catch (Exception e) {
 				log.warn("Could not create agent {}: {}", aid, e.toString());
 				SwingUtilities.invokeLater(() -> tau.ui.components.Dialogs.warn(window, "New agent",
@@ -4790,6 +4796,35 @@ public final class Tau {
 			Maps.of("agentId", agentId, "config", Maps.of("systemPrompt", instructions)));
 	}
 
+	/** Gives one part of an agent's setup back Tau's default, which it follows from then on, off the event thread. */
+	public void restoreAgentPart(String agentId, tau.chat.SetupDefaults.Part part) {
+		Venue c = client;
+		if (c == null || agentId == null || part == null) return;
+		String name = displayNameFor(agentId);
+		Thread t = new Thread(() -> {
+			String note;
+			try {
+				restoreAgentPart(c, agentId, part);
+				log.info("Agent '{}' follows Tau's {} again", agentId, part.key);
+				note = name + " now follows " + APP_NAME + "'s default for \"" + part.label + "\", from its next turn.";
+			} catch (Exception e) {
+				log.warn("Could not restore {} of agent {}: {}", part.key, agentId, e.toString());
+				note = "Couldn't change \"" + part.label + "\" for " + name + " (" + rootMessage(e) + ").";
+			}
+			String text = note;
+			SwingUtilities.invokeLater(() -> {
+				window.agentChanged();
+				window.showSystemMessage(text);
+			});
+		}, "tau-agent-setup");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	static void restoreAgentPart(Venue client, String agentId, tau.chat.SetupDefaults.Part part) throws Exception {
+		invokeOp(client, "v/ops/agent/update", Maps.of("agentId", agentId, "config", tau.chat.SetupDefaults.restoring(part)));
+	}
+
 	/** Sets an agent's own limit on tool steps in a turn; null leaves it none, so the default applies. */
 	static void setAgentTurnLimit(Venue client, String agentId, Long limit) throws Exception {
 		// agent:update only merges, so a limit is taken away by a null, which Covia reads as none.
@@ -4879,6 +4914,18 @@ public final class Tau {
 		Thread t = new Thread(() -> notices.tidy(System.currentTimeMillis()), "tau-notices-tidy");
 		t.setDaemon(true);
 		t.start();
+	}
+
+	/** Has agents made from a template use {@code did}'s own version of its skill, now and whenever it is written or deleted, while Tau is locked too. Event thread. */
+	private void bindOwnSkills(EmbeddedVenue v, String did) {
+		unbindOwnSkills();
+		ownSkills = tau.ui.binding.Watcher.observe(() -> SkillPins.own(v, did),
+			own -> Thread.ofVirtual().name("tau-skill-pins").start(() -> SkillPins.follow(v, did)));
+	}
+
+	private void unbindOwnSkills() {
+		if (ownSkills != null) ownSkills.close();
+		ownSkills = null;
 	}
 
 	/**
@@ -5999,6 +6046,7 @@ public final class Tau {
 				if (window != null) window.closeSessions();
 				InboxBinding i = inboxBinding;
 				if (i != null) i.close();
+				unbindOwnSkills();
 				if (window != null) window.clearJobs();
 				offScreen();
 				if (askingAboutBackup) for (java.awt.Window w : java.awt.Window.getWindows()) {

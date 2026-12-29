@@ -212,6 +212,7 @@ final class PrivateChats {
 
 	/** Whether one {@code config.loads} entry, under its key, brings the owner's data. */
 	static boolean loadPrivate(String key, ACell spec, Predicate<String> held) {
+		if (spec == null) return false; // a pin taken away: an update merges, so its place stays
 		if (CVMBool.TRUE.equals(RT.getIn(spec, "skill"))) return !publicPath(key);
 		for (String source : new String[] { "op", "ref", "text", "job" }) {
 			if (RT.getIn(spec, source) != null) return declaresPrivate(spec, held);

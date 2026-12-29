@@ -32,6 +32,7 @@ import covia.grid.Venue;
 import covia.venue.Config;
 import covia.venue.RequestContext;
 import tau.chat.ChatSession;
+import tau.chat.SetupDefaults;
 import tau.peers.MapSettings;
 import tau.skills.FilesystemSkills;
 import tau.vault.Vault;
@@ -72,6 +73,7 @@ class BrightsideInstallIT {
 				everythingIsThere(venue, home);
 				assertEquals(expected(), chats(venue), "every chat reads as the old build showed it");
 
+				theSetupItWasGivenIsBroughtUpToDate(venue);
 				chatsCarryOn(venue, home);
 				scheduledWorkRuns(venue);
 				waitingQuestionCanBeAnswered(venue);
@@ -305,6 +307,16 @@ class BrightsideInstallIT {
 	private static List<String> expected() throws IOException {
 		try (InputStream in = BrightsideInstallIT.class.getResourceAsStream(FIXTURE + "expected.txt")) {
 			return new String(in.readAllBytes(), StandardCharsets.UTF_8).lines().toList();
+		}
+	}
+
+	/** Nobody changed what that build gave the owner's agents, so none of it is taken for a change of theirs. */
+	private static void theSetupItWasGivenIsBroughtUpToDate(EmbeddedVenue venue) throws Exception {
+		for (String id : List.of(OlderInstall.AGENT_ID, PLANNER)) {
+			assertEquals(List.of(), SetupDefaults.changed(RT.getIn(venue.agentRecord(ADA, id), Fields.CONFIG)), id);
+			run(venue.clientAs(ADA), "v/ops/tau/upgrade-agent", Maps.of(Fields.AGENT_ID, id));
+			assertEquals(SetupDefaults.of(SetupDefaults.Part.LIBRARIES),
+				RT.getIn(venue.agentRecord(ADA, id), Fields.CONFIG, "skillsets"), id);
 		}
 	}
 

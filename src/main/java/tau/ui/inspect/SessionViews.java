@@ -85,6 +85,10 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		default void saveTurnLimit(String agentId, Long limit) {
 		}
 
+		/** Give one part of the agent's setup back Tau's default. */
+		default void restorePart(String agentId, tau.chat.SetupDefaults.Part part) {
+		}
+
 		/** Ask for another model for this one agent. */
 		default void changeModel(String agentId) {
 		}
@@ -804,7 +808,8 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 				() -> host.stopAgent(agentId),
 				info.standard() ? new AgentInspector.Choice(unrestricted -> host.setUnrestricted(agentId, unrestricted),
 					blockers, host::openConnections) : null,
-				host::askAgain, limit -> host.saveTurnLimit(agentId, limit), () -> host.changeModel(agentId));
+				host::askAgain, limit -> host.saveTurnLimit(agentId, limit), () -> host.changeModel(agentId),
+				part -> host.restorePart(agentId, part));
 			fill(slot, now);
 			AgentInspector.keepPlace(before, now);
 		}

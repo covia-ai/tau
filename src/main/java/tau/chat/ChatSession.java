@@ -314,7 +314,8 @@ public final class ChatSession {
 	/**
 	 * Makes sure the chat agent exists with the configured operation, model
 	 * and system prompt. Creates it on first use. For Tau's standard agent
-	 * it re-applies configuration on later runs; named agents can instead retain
+	 * it re-applies configuration on later runs, keeping the parts of it that
+	 * were changed since ({@link SetupDefaults}); named agents can instead retain
 	 * the configuration already stored in their agent record. Idempotent per
 	 * session object.
 	 *
@@ -355,10 +356,12 @@ public final class ChatSession {
 			}
 			// Authority is an explicit owner/admin decision. Omit caps from the
 			// merge so even a concurrent restriction survives ordinary chat setup.
-			input = input.assoc(Fields.CONFIG, tau.model.AgentModel.routed(agentConfig.dissoc(Fields.CAPS),
-				RT.getIn(info, Fields.CONFIG), config.llmOperation()));
+			// So is a part of Tau's setup that was changed since Tau gave it.
+			ACell held = RT.getIn(info, Fields.CONFIG);
+			input = input.assoc(Fields.CONFIG, tau.model.AgentModel.routed(
+				SetupDefaults.keeping(agentConfig.dissoc(Fields.CAPS), held), held, config.llmOperation()));
 			// agent:update is a recursive *merge* (vectors replace, maps merge), not
-			// a replace: tools/skillsets/context above are re-applied wholesale, but
+			// a replace: a tools/skillsets/context the owner left alone is re-applied wholesale, but
 			// a `loads` pin dropped from this map would linger on existing agents.
 			try {
 				said(warnings(run(OP_UPDATE, input, ADMIN_TIMEOUT_SECONDS)));

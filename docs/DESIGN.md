@@ -102,6 +102,17 @@ What the owner may change, they change on its page, where it is shown:
 - What Tau ships is replaced on upgrade, so it is not edited in place: the
   page offers a copy that is the owner's.
 
+How an agent behaves, and how the screens do, is the owner's to decide. What Tau
+ships, in a skill, an agent's setup or a setting, is a default:
+
+- The owner can change it on its page, and an agent can change it at their word.
+- A change is theirs until they undo it. No start, update or repair puts Tau's
+  back, and what they left alone goes on following Tau.
+- Where theirs differs from Tau's, the page says so and offers Tau's again.
+- What stays fixed protects the owner: a stored key's value is never shown to an
+  agent, no agent widens its own permissions or drops its own approvals, and
+  only the owner's press opens a link or copies text for them.
+
 ## Controls and navigation
 
 Choose a button by what it does. The shared controls in `ui/components`

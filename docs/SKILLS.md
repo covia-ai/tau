@@ -62,7 +62,12 @@ until then, scheduled runs and other channels use the one last applied:
   The eight shipped entries are `interactions`, `collaboration`, `work`, `integrations`,
   `covia-grid`, `convex`, `system` and `security`. No skill is pinned, except in an agent made from a template for one
   kind of work: Research, Software development and Writing & editing pin
-  `research`, `coding` and `writing`, and the pin stays as the owner's.
+  `research`, `coding` and `writing`, and the pin stays as the owner's. While
+  the owner has a skill of that name in `w/skills` that loads, that pin is theirs
+  instead of Tau's, on every agent of theirs that has it (`SkillPins`). It moves within
+  moments of the skill being written or deleted, or when the owner next unlocks Tau
+  if it was not following them then. What is in `w/skills` is the owner's, so such an agent's chats count as
+  [private](#reading-the-web) from their first turn.
 - **Tools:** read-only lattice inspection, memory editing, the scoped feedback
   reporter and compaction. Optional tools arrive through skills.
 - **Context:** shared `w/memory`, private `n/memory`, the list of the
@@ -88,12 +93,22 @@ sources, the context load and taking tasks (`acceptTasks`), so a request,
 a schedule or another agent can hand the agent work. The prompt, model, name, caps and the owner's
 own pins are preserved by the upgrade operation. This differs from the main
 assistant's first-chat setup, which re-applies the configured prompt,
-its model (the default, or its own) and standard tools, while preserving existing caps. Changing authority needs
+its model (the default, or its own) and Tau's parts, while preserving existing caps. Changing authority needs
 an explicit agent edit by the owner or an authorised administrator.
+
+Those parts are defaults. One that has been changed on an agent, whether by the owner or
+at their word, stays as they made it at every start and upgrade, and the rest go on
+following Tau. This covers the tools, the skill libraries and single skills, the context, the
+read-only workspace access, the time limit on a tool call and taking tasks
+(`SetupDefaults`). The agent's configuration records a hash of what Tau last gave it
+for each (`tauDefaults`), so a later default is told apart from a change. An
+agent from before that record keeps a part that is none of the defaults Tau
+ever gave. The agent's page, under *Details*, names the parts that were changed and
+offers Tau's default back for each. The operation comes from `config.json`,
+and the context load, which carries facts only Tau knows, is always Tau's.
 `v/ops/tau/upgrade-agent` brings an
 existing agent that Tau made (identified by the `tau-context` load) onto
-Tau's current parts and leaves
-the rest; it creates nothing. When a start finds Tau's parts or a shipped
+Tau's current parts, leaves the rest, and lists the changed parts it kept; it creates nothing. When a start finds Tau's parts or a shipped
 skill changed since the last one, Tau asks Eir to upgrade the owner's
 agents ([EIR.md](EIR.md#upgrades)).
 
@@ -469,7 +484,8 @@ holds its write and delete grants under a gate, `v/ops/tau/confirm-change`
 so no prompt or skill can talk past it. It covers the workspace and the file
 roots, and any other surface (dlfs, the vault, the lattice) whose operations
 check `crud/write` or `crud/delete` under those grants. A write that makes
-something new goes straight through. An overwrite or a delete raises an
+something new goes straight through, except the first version of a skill that would
+take the place of one a template pins, which asks as an overwrite does. An overwrite or a delete raises an
 approval in the owner's Inbox, which shows beside the chat when the owner is
 there, and waits a short while: approved, the call goes ahead; declined, it is
 refused. Unanswered, the call is refused with "waiting for your approval", and
