@@ -4493,12 +4493,10 @@ public final class Tau {
 
 	/**
 	 * Whether the owner may change {@code agentId}'s instructions from the Agent
-	 * tab: not the standard agent's, which follow Settings and config.json and
-	 * are re-applied, nor a god's, which carry policy that {@link God} re-applies.
+	 * tab: any but a god's, which carry policy that {@link God} re-applies.
 	 */
 	private boolean instructionsEditable(String agentId) {
-		return agentId != null && !agentId.equals(defaultAgentId())
-			&& !(actingAsOperator && Gods.byId(agentId) != null);
+		return agentId != null && !(actingAsOperator && Gods.byId(agentId) != null);
 	}
 
 	/**
@@ -4509,10 +4507,11 @@ public final class Tau {
 		Venue c = client;
 		if (c == null || !instructionsEditable(agentId) || instructions == null || instructions.isBlank()) return;
 		String name = displayNameFor(agentId);
+		String configured = agentId.equals(defaultAgentId()) ? config.systemPromptFor(name) : null;
 		Thread t = new Thread(() -> {
 			String note;
 			try {
-				setAgentInstructions(c, agentId, instructions.trim());
+				setAgentInstructions(c, agentId, instructions.trim(), configured);
 				log.info("Changed the instructions of agent '{}'", agentId);
 				note = "Saved " + name + "'s instructions. They apply from its next turn.";
 			} catch (Exception e) {
@@ -4790,10 +4789,14 @@ public final class Tau {
 			unrestricted ? covia.venue.Config.UNRESTRICTED : tau.model.AgentPermissions.withConnections(current))));
 	}
 
-	/** Replaces an agent's instructions: {@code agent:update} merging in its {@code systemPrompt}, keeping the rest. */
-	static void setAgentInstructions(Venue client, String agentId, String instructions) throws Exception {
-		invokeOp(client, "v/ops/agent/update",
-			Maps.of("agentId", agentId, "config", Maps.of("systemPrompt", instructions)));
+	/**
+	 * Replaces an agent's instructions: {@code agent:update} merging in its
+	 * {@code systemPrompt}, keeping the rest. {@code configured}: those the app
+	 * would set at its next message, which these then stand over; null for none.
+	 */
+	static void setAgentInstructions(Venue client, String agentId, String instructions, String configured) throws Exception {
+		invokeOp(client, "v/ops/agent/update", Maps.of("agentId", agentId, "config",
+			tau.chat.SetupDefaults.instructing(instructions, configured)));
 	}
 
 	/** Gives one part of an agent's setup back Tau's default, which it follows from then on, off the event thread. */

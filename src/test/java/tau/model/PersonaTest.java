@@ -83,12 +83,40 @@ class PersonaTest {
 	}
 
 	@Test
+	void aDefaultSaysWhichNameItWasWrittenUnder() {
+		for (String name : List.of("Tau", "Leo, the second", "one of the user's own agents")) {
+			for (String e : Persona.EARLIER) assertEquals(name, Persona.nameIn(e.replace("{name}", name)));
+			assertEquals(name, Persona.nameIn(Persona.main(name)));
+			assertEquals(name, Persona.nameIn(Persona.agent(name)));
+		}
+		for (String other : new String[] { null, "", "You are ", "You are Tau.", Persona.main("Tau") + " Rhyme." }) {
+			org.junit.jupiter.api.Assertions.assertNull(Persona.nameIn(other), other);
+		}
+	}
+
+	@Test
 	void noEarlierDefaultIsCutShort() {
 		for (String e : Persona.EARLIER) {
 			assertTrue(e.endsWith("."), "ends a sentence, not cut off: …" + e.substring(Math.max(0, e.length() - 40)));
 			assertTrue(e.startsWith("You are {name}"), e.substring(0, 30));
 		}
 		assertEquals(Persona.EARLIER.size(), new java.util.HashSet<>(Persona.EARLIER).size(), "no line twice");
+	}
+
+	/** config.json's instructions and those written on the agent's page are both the owner's: the later stands. */
+	@Test
+	void theLaterOfTwoOwnersChoicesStands() {
+		String[] names = { "Tau" };
+		String file = Persona.mark("From the file.");
+		assertEquals("From the file.", Persona.toStore("Mine.", "From the file.", null, names), "never applied before");
+		assertEquals("Mine.", Persona.toStore("Mine.", "From the file.", file, names), "written since the file's were applied");
+		assertEquals(Persona.main("Tau"), Persona.toStore(Persona.main("Tau"), "From the file.", file, names), "Tau's, chosen since");
+		String old = earlier("You are {name}, a private personal AI assistant").replace("{name}", "Tau");
+		assertEquals(Persona.main("Tau"), Persona.toStore(old, "From the file.", file, names), "and it goes on being improved");
+		assertEquals("From the file.", Persona.toStore("Mine.", "From the file.", Persona.mark("Older."), names), "the file has changed since");
+		assertEquals("Mine.", Persona.toStore("Mine.", Persona.main("Tau"), file, names), "the file no longer says");
+		assertEquals("Research.", Persona.toStore("Research.", Persona.main("Tau"), Persona.mark("Research."), names), "a template's own");
+		assertEquals("From the file.", Persona.toStore("", "From the file.", file, names));
 	}
 
 	@Test

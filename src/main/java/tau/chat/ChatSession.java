@@ -339,10 +339,16 @@ public final class ChatSession {
 		// A default prompt never overwrites one the owner wrote; an earlier default nobody edited takes the current one.
 		AString storedCell = RT.ensureString(RT.getIn(info, Fields.CONFIG, "systemPrompt"));
 		String stored = (storedCell == null) ? null : storedCell.toString();
+		AString given = RT.ensureString(RT.getIn(info, Fields.CONFIG, SetupDefaults.GIVEN, SetupDefaults.PROMPT));
+		// The names a default may have been written under: the app's own for an assistant with no other.
+		AString named = RT.ensureString(RT.getIn(info, Fields.CONFIG, "name"));
+		String[] names = { agentName, (named == null) ? null : named.toString(), tau.Tau.APP_NAME, config.agentId(),
+			SetupDefaults.nameGiven(RT.getIn(info, Fields.CONFIG)) };
 		String prompt = (status == null) ? config.systemPrompt()
-			: tau.model.Persona.toStore(stored, config.systemPrompt(), agentName, config.agentId());
+			: tau.model.Persona.toStore(stored, config.systemPrompt(), (given == null) ? null : given.toString(), names);
 		AMap<AString, ACell> agentConfig = AgentSetup.config(config.operation(), config.llmOperation(),
 			prompt, userName, agentName, pinnedSkill, configuredLoads(info));
+		agentConfig = SetupDefaults.prompted(agentConfig, config.systemPrompt());
 		if (createCaps != null) agentConfig = agentConfig.assoc(Fields.CAPS, createCaps);
 		if (status == null) agentConfig = AgentSetup.waiting(agentConfig, silenceSeconds);
 		if (createPrivate && status == null) agentConfig = tau.model.PrivateAgent.marker(agentConfig);
@@ -350,14 +356,16 @@ public final class ChatSession {
 		if (status != null) {
 			if (!updateExisting) {
 				// Left as configured, except a prompt still equal to an earlier default, which takes the current one.
-				if (prompt != null && !prompt.equals(stored) && tau.model.Persona.isDefault(stored, agentName, config.agentId())
-					&& tau.model.Persona.isDefault(prompt, agentName, config.agentId())) updatePrompt(prompt);
+				if (prompt != null && !prompt.equals(stored) && tau.model.Persona.isDefault(stored, names)
+					&& tau.model.Persona.isDefault(prompt, names)) updatePrompt(prompt);
 				return ready();
 			}
 			// Authority is an explicit owner/admin decision. Omit caps from the
 			// merge so even a concurrent restriction survives ordinary chat setup.
 			// So is a part of Tau's setup that was changed since Tau gave it.
 			ACell held = RT.getIn(info, Fields.CONFIG);
+			// Instructions that stay as they are aren't written, so an edit made meanwhile stands.
+			if (prompt != null && prompt.equals(stored)) agentConfig = agentConfig.dissoc(SetupDefaults.PROMPT);
 			input = input.assoc(Fields.CONFIG, tau.model.AgentModel.routed(
 				SetupDefaults.keeping(agentConfig.dissoc(Fields.CAPS), held), held, config.llmOperation()));
 			// agent:update is a recursive *merge* (vectors replace, maps merge), not

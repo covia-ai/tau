@@ -112,6 +112,11 @@ public final class AgentInspector {
 	static final String CHANGED = "Changed from " + APP_NAME + "'s setup";
 	/** The link under one of them that gives it back Tau's default. */
 	static final String USE_DEFAULT = "Use " + APP_NAME + "'s default";
+	/** Said of instructions still as Tau wrote them, and of any others. */
+	static final String DEFAULT_INSTRUCTIONS = APP_NAME + "'s default. An update of " + APP_NAME + " may improve them.",
+		OWN_INSTRUCTIONS = "These stay as they are until you change them.";
+	/** The button beside the instructions being edited that puts Tau's own text there. */
+	static final String DEFAULT_TEXT = "Start from " + APP_NAME + "'s default";
 	/** The fold that holds everything technical. */
 	static final String DETAILS = "Details";
 
@@ -342,9 +347,7 @@ public final class AgentInspector {
 		h.add(Labels.icon(tau.ui.components.IdentityMark.icon(identity, 38)), "spany 3, aligny top");
 		JPanel title = new JPanel(new MigLayout("insets 0, gap 10", "", ""));
 		title.setOpaque(false);
-		// The name everyday screens use: the standard agent without a configured name is the app itself.
-		String shown = (a.standard() && (a.name() == null || a.name().equals(a.id()))) ? APP_NAME : a.name();
-		title.add(Labels.section(shown), "wmin 0");
+		title.add(Labels.section(shownName(a)), "wmin 0");
 		StatusLabel state = state(a);
 		state.setToolTipText(a.error());
 		title.add(state);
@@ -523,8 +526,7 @@ public final class AgentInspector {
 		d.prose(orDash(a.systemPrompt()));
 		if (saveInstructions != null) {
 			d.link("Edit instructions", () -> editInstructions(d, a, saveInstructions));
-		} else if (a.standard()) {
-			d.note("Set in Settings and config.json.");
+			if (a.systemPrompt() != null && !a.systemPrompt().isBlank()) d.note(ownInstructions(a) ? OWN_INSTRUCTIONS : DEFAULT_INSTRUCTIONS);
 		}
 		List<SetupDefaults.Part> changed = changedParts(a);
 		if (!changed.isEmpty()) {
@@ -714,6 +716,23 @@ public final class AgentInspector {
 		return sb.toString();
 	}
 
+	/** Tau's own instructions for {@code a}, under the name the app shows for it. */
+	static String defaultInstructions(AgentInfo.Summary a) {
+		return a.standard() ? tau.model.Persona.main(shownName(a)) : tau.model.Persona.agent(shownName(a));
+	}
+
+	/** Whether {@code a}'s instructions are other than a default of Tau's, so no update changes them. */
+	static boolean ownInstructions(AgentInfo.Summary a) {
+		return a.systemPrompt() != null && !a.systemPrompt().isBlank()
+			&& !tau.model.Persona.isDefault(a.systemPrompt(), shownName(a), a.id(), a.standard() ? APP_NAME : null,
+				SetupDefaults.nameGiven(convex.core.lang.RT.getIn(record(a), covia.api.Fields.CONFIG)));
+	}
+
+	/** The name everyday screens use: the standard agent without a configured name is the app itself. */
+	private static String shownName(AgentInfo.Summary a) {
+		return (a.standard() && (a.name() == null || a.name().equals(a.id()))) ? APP_NAME : a.name();
+	}
+
 	/** Asks for new instructions, starting from the current ones, and saves them unless cancelled, blank or unchanged. */
 	private static void editInstructions(JComponent parent, AgentInfo.Summary a, Consumer<String> save) {
 		TextArea area = new TextArea(16, 60);
@@ -721,11 +740,15 @@ public final class AgentInspector {
 		area.setWrapStyleWord(true);
 		area.setText((a.systemPrompt() == null) ? "" : a.systemPrompt());
 		area.setCaretPosition(0);
-		JPanel form = new JPanel(new MigLayout("insets 8, fill, wrap 1", "[grow,fill]", "[grow,fill][]"));
+		JPanel form = new JPanel(new MigLayout("insets 8, fill, wrap 1", "[grow,fill]", "[grow,fill][][]"));
 		form.setOpaque(false);
 		form.add(Scrolls.vertical(area), "wmin 0, hmin 200");
 		form.add(Labels.small("They open every turn, scheduled runs included, from the next one."));
-		if (!Dialogs.form(parent, a.name() + "'s instructions", form)) return;
+		form.add(Buttons.action(DEFAULT_TEXT, () -> {
+			area.setText(defaultInstructions(a));
+			area.setCaretPosition(0);
+		}), "growx 0");
+		if (!Dialogs.form(parent, shownName(a) + "'s instructions", form)) return;
 		String text = area.getText().trim();
 		if (!text.isEmpty() && !text.equals(a.systemPrompt())) save.accept(text);
 	}

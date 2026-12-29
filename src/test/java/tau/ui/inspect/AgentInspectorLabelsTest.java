@@ -137,6 +137,23 @@ class AgentInspectorLabelsTest {
 		assertEquals(List.of(), AgentInspector.changedParts(configured(changed.dissoc(covia.api.Fields.LOADS))), "not one Tau made");
 	}
 
+	@Test
+	void theInstructionsSayWhetherAnUpdateMayChangeThem() throws Exception {
+		for (boolean standard : new boolean[] { true, false }) {
+			AgentInfo.Summary first = instructed(standard, "Mine.");
+			AgentInfo.Summary tau = instructed(standard, AgentInspector.defaultInstructions(first));
+			assertTrue(AgentInspector.ownInstructions(first));
+			assertFalse(AgentInspector.ownInstructions(tau), "what the editor offers is recognised as Tau's");
+			assertTrue(rendered(AgentInspector.detailsDocument(first, s -> { }, null)).contains(AgentInspector.OWN_INSTRUCTIONS));
+			assertTrue(rendered(AgentInspector.detailsDocument(tau, s -> { }, null)).contains(AgentInspector.DEFAULT_INSTRUCTIONS));
+		}
+	}
+
+	private static AgentInfo.Summary instructed(boolean standard, String prompt) {
+		return new AgentInfo.Summary("scout", "Scout", "did:key:zScout", "did:key:zMe", "Sam", standard, "SLEEPING",
+			null, 0, 0, null, null, prompt, true, List.of(), List.of(), List.of(), List.of(), List.of(), 0, 0, "{}", List.of());
+	}
+
 	private static AgentInfo.Summary configured(convex.core.data.ACell config) {
 		String raw = convex.core.util.JSON.toString(convex.core.data.Maps.of("config", config));
 		return new AgentInfo.Summary("Tau", "Tau", "did:key:zTau", "did:key:zMe", "Sam", true, "SLEEPING",

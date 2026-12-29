@@ -54,6 +54,9 @@ public final class SetupDefaults {
 	/** Where an agent's configuration records what Tau last gave it: a hash for each part. */
 	static final AString GIVEN = Strings.intern("tauDefaults");
 
+	/** Where the record marks the instructions the app last set ({@link tau.model.Persona#mark}). */
+	static final AString PROMPT = Strings.intern("systemPrompt");
+
 	private static final AString K_OP = Strings.intern("op"), K_INPUT = Strings.intern("input"), K_PATH = Strings.intern("path");
 
 	/** Tau's default for each part. */
@@ -174,6 +177,45 @@ public final class SetupDefaults {
 	 */
 	public static AMap<AString, ACell> keeping(AMap<AString, ACell> update, ACell held) {
 		for (Part part : changed(held)) update = update.dissoc(part.key);
+		return update;
+	}
+
+	/** {@code config} with the record that the app would set {@code prompt} as the agent's instructions. */
+	static AMap<AString, ACell> prompted(AMap<AString, ACell> config, String prompt) {
+		AMap<AString, ACell> given = RT.ensureMap(config.get(GIVEN));
+		return (prompt == null) ? config : config.assoc(GIVEN, given.assoc(PROMPT, Strings.create(tau.model.Persona.mark(prompt))));
+	}
+
+	/**
+	 * The name the instructions of the agent configured as {@code held} are
+	 * under, when they are a default the app wrote and nobody has touched, or
+	 * null: the agent may have had another name then.
+	 */
+	public static String nameGiven(ACell held) {
+		AString prompt = RT.ensureString(RT.getIn(held, PROMPT)), given = RT.ensureString(RT.getIn(held, GIVEN, PROMPT));
+		return (prompt != null && given != null && given.toString().equals(tau.model.Persona.mark(prompt.toString())))
+			? tau.model.Persona.nameIn(prompt.toString()) : null;
+	}
+
+	/**
+	 * What {@code agent:update} writes to give an agent the owner's
+	 * {@code instructions} in place of {@code configured}, those the app
+	 * would set (null when it sets none): from then on these are the later choice.
+	 */
+	public static AMap<AString, ACell> instructing(String instructions, String configured) {
+		AMap<AString, ACell> update = Maps.of(PROMPT, Strings.create(instructions));
+		return (configured == null) ? update : prompted(update.assoc(GIVEN, Maps.empty()), configured);
+	}
+
+	/**
+	 * {@code update} as it leaves the agent configured as {@code held}: with
+	 * the pins and the record it has besides, which an update merges with.
+	 */
+	public static AMap<AString, ACell> merged(AMap<AString, ACell> update, ACell held) {
+		for (AString key : List.of(Fields.LOADS, GIVEN)) {
+			AMap<AString, ACell> now = RT.ensureMap(RT.getIn(held, key)), next = RT.ensureMap(update.get(key));
+			if (now != null && next != null) update = update.assoc(key, now.merge(next));
+		}
 		return update;
 	}
 

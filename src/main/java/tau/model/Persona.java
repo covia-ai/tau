@@ -100,4 +100,46 @@ public final class Persona {
 		if (stored == null || stored.isBlank() || isDefault(stored, names)) return wanted;
 		return stored;
 	}
+
+	/**
+	 * As {@link #toStore(String, String, String...)} for an agent whose record
+	 * says what the app last set, as {@code given} ({@link #mark}; null when it
+	 * doesn't). A prompt written in config.json is the owner's, and so is one
+	 * written since on the agent's page: the later of the two stands, so
+	 * config.json's is set again only once it has changed there. Where the
+	 * later one is a default of Tau's, it takes the current one.
+	 */
+	public static String toStore(String stored, String wanted, String given, String[] names) {
+		boolean unchanged = wanted != null && !isDefault(wanted, names) && mark(wanted).equals(given);
+		if (!unchanged || stored == null || stored.isBlank()) return toStore(stored, wanted, names);
+		if (!isDefault(stored, names)) return stored;
+		for (String n : names) if (n != null && !n.isBlank()) return main(n);
+		return stored;
+	}
+
+	/**
+	 * The name {@code prompt} was written under when it is one of the
+	 * defaults, current or earlier, or null when it is none under any name.
+	 */
+	public static String nameIn(String prompt) {
+		String start = "You are ", mark = "{name}";
+		if (prompt == null || !prompt.startsWith(start)) return null;
+		List<String> defaults = new ArrayList<>(EARLIER);
+		defaults.add(main(mark));
+		defaults.add(agent(mark));
+		for (String d : defaults) {
+			// Each begins with the name, so what follows it is the default's own to the next name, if any.
+			int from = start.length() + mark.length(), next = d.indexOf(mark, from);
+			int end = prompt.indexOf(d.substring(from, (next < 0) ? d.length() : next), start.length());
+			if (end <= start.length()) continue;
+			String name = prompt.substring(start.length(), end);
+			if (prompt.equals(d.replace(mark, name))) return name;
+		}
+		return null;
+	}
+
+	/** What an agent's record keeps of a prompt the app set: enough to tell it from any other. */
+	public static String mark(String prompt) {
+		return convex.core.data.Strings.create(prompt).getHash().toHexString();
+	}
 }
