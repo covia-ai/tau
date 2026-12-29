@@ -4944,6 +4944,57 @@ public final class Tau {
 			tau.chat.SetupDefaults.instructing(instructions, configured)));
 	}
 
+	/**
+	 * Merges {@code change}, made on its page, into an agent's configuration,
+	 * off the event thread, and says when something it now names isn't there.
+	 */
+	public void changeAgentSetup(String agentId, AMap<AString, ACell> change) {
+		Venue c = client;
+		EmbeddedVenue v = venue;
+		String did = userDID;
+		if (c == null || v == null || !instructionsEditable(agentId) || change == null || change.isEmpty()) return;
+		String name = displayNameFor(agentId);
+		Thread t = new Thread(() -> {
+			String note;
+			try {
+				invokeOp(c, "v/ops/agent/update", Maps.of("agentId", agentId, "config", change));
+				log.info("Agent '{}' has a changed setup: {}", agentId, change.getKeys());
+				List<String> missing = missing(v, did, change);
+				note = "Changed " + name + "'s setup, from its next turn."
+					+ (missing.isEmpty() ? "" : " Not found now, so of no use to it until there: " + String.join(", ", missing) + ".");
+			} catch (Exception e) {
+				log.warn("Could not change the setup of agent {}: {}", agentId, e.toString());
+				note = "Couldn't change " + name + "'s setup (" + rootMessage(e) + ").";
+			}
+			String text = note;
+			SwingUtilities.invokeLater(() -> {
+				window.agentChanged();
+				window.showSystemMessage(text);
+			});
+		}, "tau-agent-setup");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	/** The addresses {@code change} gives an agent that lead nowhere now, read as its owner. A bare name is one of the harness's own tools. */
+	static List<String> missing(EmbeddedVenue v, String did, AMap<AString, ACell> change) {
+		List<String> named = new ArrayList<>(), out = new ArrayList<>();
+		for (tau.chat.SetupDefaults.Part part : List.of(tau.chat.SetupDefaults.Part.TOOLS, tau.chat.SetupDefaults.Part.LIBRARIES,
+			tau.chat.SetupDefaults.Part.SKILLS)) {
+			if (change.get(part.key) instanceof convex.core.data.AVector<?> list) {
+				for (long i = 0; i < list.count(); i++) if (list.get(i) instanceof AString s) named.add(s.toString());
+			}
+		}
+		AMap<AString, ACell> loads = convex.core.lang.RT.ensureMap(change.get(covia.api.Fields.LOADS));
+		if (loads != null) for (Map.Entry<AString, ACell> e : loads.entrySet()) if (e.getValue() != null) named.add(e.getKey().toString());
+		for (String ref : named) {
+			// The owner's own library is there once they have a skill.
+			if (!ref.contains("/") || ref.equals(tau.chat.ChatSession.USER_SKILLSET)) continue;
+			if (v.resolve(did, ref) == null) out.add(ref);
+		}
+		return out;
+	}
+
 	/** Gives one part of an agent's setup back Tau's default, which it follows from then on, off the event thread. */
 	public void restoreAgentPart(String agentId, tau.chat.SetupDefaults.Part part) {
 		Venue c = client;

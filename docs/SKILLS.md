@@ -107,7 +107,14 @@ read-only workspace access, the time limit on a tool call and taking tasks
 for each (`tauDefaults`), and of the instructions the app last set, so a later default is told apart from a change. An
 agent from before that record keeps a part that is none of the defaults Tau
 ever gave. The agent's page, under *Details*, names the parts that were changed and
-offers Tau's default back for each. The operation comes from `config.json`,
+offers Tau's default back for each. The owner changes them there too
+(`SetupEditor`): the always-on tools and the read-only workspace access, the
+libraries in the order they are searched and any single skills, and what the
+agent has in every turn, which is the skills always loaded, added or taken away
+by address, and the memory and other context, kept or left out. An address that leads nowhere is saved
+and named, so a skill can be listed before it is written. None of it widens
+what the agent may do, which is its permissions
+([PERMISSIONS.md](PERMISSIONS.md)). The gods' setup is Tau's. The operation comes from `config.json`,
 and the context load, which carries facts only Tau knows, is always Tau's.
 `v/ops/tau/upgrade-agent` brings an
 existing agent that Tau made (identified by the `tau-context` load) onto
