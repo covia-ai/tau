@@ -122,10 +122,6 @@ final class NoticeCard extends Card {
 	}
 
 	/**
-	 * Who sent it, as the venue recorded it. An agent is always called one, as
-	 * it may have any name, Tau's included, and only Tau's own say they are.
-	 */
-	/**
 	 * When a notice arrived, led by its own time where that was well before:
 	 * a reminder that came due while Tau was closed says when it was for.
 	 */
@@ -149,6 +145,10 @@ final class NoticeCard extends Card {
 		return "for " + (sameDay ? new SimpleDateFormat("HH:mm").format(new Date(then)) : RequestForm.when(then));
 	}
 
+	/**
+	 * Who sent it, as the venue recorded it. An agent is always called one, as
+	 * it may have any name, Tau's included, and only Tau's own say they are.
+	 */
 	static String from(Notice notice) {
 		return switch (notice.sender()) {
 			case TAU -> "From " + tau.Tau.APP_NAME;
