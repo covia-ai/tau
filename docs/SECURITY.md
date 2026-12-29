@@ -477,13 +477,13 @@ its token allows, so pick read-only tokens. Its model's key is used for each
 turn by the agent loop, not by the assistant's tools, so it needs no grant.
 It cannot sign with a stored seed (Njord signs, from his own treasury) or set
 up a Discord or Telegram bot (the owner does); a bot's token is used as its
-owner. An Unrestricted agent could send any stored key or connected
-account's token anywhere, which no grant can carve out, so nothing is
-connected while any of the owner's agents is Unrestricted, and no agent is
-made Unrestricted while anything is connected
-([CONNECTIONS.md](CONNECTIONS.md#what-your-agent-may-do-with-a-connection)); an older
-install's Unrestricted assistant can still use tokens stored before then,
-unbound, until it is switched to the scoped set. It cannot widen its own caps,
+owner. No grant binds what an Unrestricted agent does with a stored key or
+connected account, so having one beside a connection is the owner's choice
+alone, made after a warning, and Tau then keeps each key that has one site to
+it with a Covia rule. The agent can still delete or replace the key
+([CONNECTIONS.md](CONNECTIONS.md#what-your-agent-may-do-with-a-connection)). An older
+install's Unrestricted assistant uses tokens stored before then unbound, until
+they are connected again or it is switched to the scoped set. It cannot widen its own caps,
 take its own gates off, or make an agent with more than it holds; it can still
 ask an Unrestricted agent of the owner's, or a god, to do what it may not, and
 that agent acts under its own caps. An older install's assistant keeps Unrestricted until the owner chooses

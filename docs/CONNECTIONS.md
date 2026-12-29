@@ -88,52 +88,65 @@ not by the assistant's caps.
 **An Unrestricted agent.** Grants bind nothing for an agent that may do
 everything its owner can: Covia's Unrestricted covers `secret/use` and
 `oauth/use` on everything the owner holds, at any address, so such an agent
-could send a connected platform's key or a connected account's token anywhere
-through any operation that resolves one (`http`, `mcp/tools-call`, a bridged
-`o/mcp/` operation). No grant can carve that out, so Tau never lets an
-Unrestricted agent and the owner's connections be there together
-(`UnrestrictedGuard`), whichever comes first:
+could use a connected platform's key or a connected account's token through
+any operation that resolves one (`http`, `mcp/tools-call`, a bridged
+`o/mcp/` operation). Whether to have one beside a connection is the owner's
+choice, made on Tau's own screens after they are told what it means:
 
-- While any of the owner's agents is Unrestricted, or holds caps as wide in
-  effect (use of the owner's keys or accounts bound to no address), nothing is connected: a
-  platform's *Connect* and a connected account's completion are refused,
-  naming the agent. While the assistant is the one, the Platforms tab says
-  so, keeps *Connect…* off, and offers *Use the safer permissions*. If that
-  switch is refused, the tab that offered it (Platforms or MCP servers) says
-  so in one line, and the chat gives the reason. Chat and the palette refuse too. So does storing a connection's key any other way:
-  an agent's `secret:set` through the change gate, and a god's sudo
-  `secret:set`, are refused for a catalogue platform's key or Moltbook's,
-  naming the agent.
-- While anything is connected (a catalogue platform's key stored, the
-  Moltbook key, or a connected account), no agent is made Unrestricted:
-  *Make it Unrestricted* on the assistant's page, the Unrestricted choice
-  for a new agent, and a god's `agent:create` with no caps, or `agent:create`
-  or `agent:update` with caps that would use the owner's keys or accounts at
-  any address, through its bridge are refused, naming what is connected,
-  until the owner disconnects it. Tau says so before anyone asks: while
-  something is connected, the New agent form shows the Unrestricted choice
-  greyed out with the reason beneath it in amber ("Not available while
-  GitHub and Tavily are connected, because an Unrestricted agent could send
-  their keys anywhere. To use it, disconnect them in Connections first.") and an *Open Connections* button,
-  and an agent's page shows *Unrestricted: Not available* with the same
-  words and an *Open Connections* button in place of *Make it
-  Unrestricted…*. A refusal that still happens (the
-  connection was made after the form opened) shows a pop-up as well as the
-  line in the chat: a new agent is offered with the scoped set instead, and
-  a change to an existing agent offers *Open Connections*.
+- *Make it Unrestricted* on the assistant's page, and *Unrestricted* for a
+  new agent, ask first and name what is connected. The new agent's question
+  also offers the scoped set.
+- Connecting a platform while any of the owner's agents is Unrestricted, or
+  holds caps as wide in effect (use of the owner's keys or accounts bound to
+  no address), names those agents and asks *Connect it*. The Platforms tab
+  says when the assistant is one, and offers *Use the safer permissions*.
 
-The MCP servers' tokens need neither: they are sealed apart from the owner's
-store ([MCP servers](#mcp-servers)). The switch back to the scoped set binds
-every stored token of a platform with a fixed address, and a site-based
-platform (Jira, Confluence, Zendesk, Shopify) asks to be connected again,
-since its site is taken only from the owner's Connect. Because a stored
+Before either goes ahead, Tau puts a Covia rule on each key that has one site
+(`KeyRules`, `v/ops/rule/create` with `nb.url`): the key can be used there or
+nowhere, by every agent, whatever it was granted. Only the owner acting
+directly makes, changes or deletes a rule, and Tau's own tests of a connection
+and web searches are the owner's, so they still work. If a rule can't be made,
+nothing is connected and no agent is made Unrestricted. The rule stays when
+the agent goes back to the scoped set. A rule the owner wrote on the same key
+stands, and Tau adds none beside it: two rules naming different sites would
+leave the key usable nowhere. Connecting the platform again moves Tau's rule
+to the new site, disconnecting it deletes the rule, and the platform's card
+says which site the key is kept to, with *Stop keeping it there…*.
+
+What a rule does not do, which the question says too: an Unrestricted agent
+can still use the key for anything it allows at its site without asking,
+delete it, or store another in its place. A platform whose site is the
+owner's own (Jira, Confluence, Zendesk, Shopify) is kept to the site the
+assistant's grant names, so one stored but never connected has none, and an
+account with several addresses (Google) can't be kept by a rule, which holds
+one. The question names each of those as able to go to any address. The page
+of an assistant that is Unrestricted says the same of what is connected now
+(*Your connections*), which matters for one an older install left that way
+beside tokens stored before there were rules: connecting such a platform
+again keeps its key to its site.
+
+No agent makes this choice (`UnrestrictedGuard`). While any of the owner's
+agents is Unrestricted, an agent's `secret:set` through the change gate and a
+god's sudo `secret:set` are refused for a catalogue platform's key or
+Moltbook's, naming the agent. While anything is connected (a catalogue
+platform's key stored, the Moltbook key, or a connected account), a god's
+`agent:create` with no caps, or `agent:create` or `agent:update` with caps
+that would use the owner's keys or accounts at any address, is refused through
+its bridge, naming what is connected. Each refusal says that the owner can do
+it on Tau's screens. Completing a connected account beside an Unrestricted
+agent is refused too: no screen of Tau's starts one yet.
+
+The MCP servers' tokens need none of this: they are sealed apart from the
+owner's store ([MCP servers](#mcp-servers)). The switch back to the scoped set
+binds every stored token of a platform with a fixed address, and one of a
+site-based platform when a rule names its site; without a rule its card asks
+to connect again, since a site is taken only from the owner. Because a stored
 token of such a platform is bound at the next launch whoever stored it, an
 agent storing a new key under one of those names (`TELEGRAM_BOT_TOKEN`,
 `SLACK_BOT_TOKEN` and the like) asks the owner first: the card names the
-platform it would connect (`ChangeGate`, [SKILLS.md](SKILLS.md)). What Tau can't hold
-this way: an assistant an older install left Unrestricted beside tokens
-stored before these refusals (its page offers the scoped set), and access
-tokens and logins with the owner's whole authority, which act as the owner (see [SECURITY.md](SECURITY.md#what-the-main-assistant-may-do)).
+platform it would connect (`ChangeGate`, [SKILLS.md](SKILLS.md)). Access
+tokens and logins with the owner's whole authority act as the owner, whom a
+rule does not bind (see [SECURITY.md](SECURITY.md#what-the-main-assistant-may-do)).
 
 **Read-only tokens.** A connection gives the assistant whatever the token
 allows at that platform. The scopes on each card are the narrowest that let

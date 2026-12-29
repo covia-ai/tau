@@ -227,26 +227,35 @@ class ConnectedAccountGrantsTest {
 		venue.secrets(did, true).store("GITHUB_TOKEN", "ghp_route_key_1", venue.secretKey());
 		ACell before = caps(did);
 
-		// Connected first, then the switch: refused, so the key never goes where the owner didn't bind it.
-		String refused = Tau.setAgentCaps(venue, did, venue.clientAs(did), "Tau", true, before);
+		// An agent or a god is refused, naming it; the owner goes ahead once the key is kept to its site.
+		String refused = UnrestrictedGuard.refusal(venue, did);
 		assertTrue(refused != null && refused.contains("GitHub"), String.valueOf(refused));
-		assertEquals(before, caps(did), "still scoped");
+		KeyRules.Reach reach = KeyRules.planned(venue, did, before);
+		assertEquals(List.of("GitHub"), reach.names(true));
+		KeyRules.keep(venue, did, reach.keys());
+		Tau.setAgentCaps(venue.clientAs(did), "Tau", true, before);
+		assertTrue(unrestricted(did));
 		assertThrows(Exception.class, () -> run("v/ops/http/get", Maps.of("url", other.origin() + "steal",
 			"bearerSecret", "s/GITHUB_TOKEN"), tau));
 		assertFalse(other.seen.stream().anyMatch(x -> x.contains("ghp_route_key_1")), "the key went nowhere: " + other.seen);
 
-		// A connected account blocks it the same way.
+		// A connected account is named the same way, as one no rule keeps to its sites.
+		Tau.setAgentCaps(venue.clientAs(did), "Tau", false, null);
 		venue.secrets(did, false).delete("GITHUB_TOKEN");
 		connect(owner);
-		refused = Tau.setAgentCaps(venue, did, venue.clientAs(did), "Tau", true, before);
+		refused = UnrestrictedGuard.refusal(venue, did);
 		assertTrue(refused != null && refused.contains("fake"), String.valueOf(refused));
-		assertEquals(before, caps(did));
+		reach = KeyRules.planned(venue, did, before);
+		assertTrue(reach.names(true).isEmpty() && reach.names(false).size() == 1, reach.toString());
 
-		// With nothing connected, the owner's choice goes through.
+		// With nothing connected there is nothing to say.
 		assertTrue(Tau.disconnectAccount(venue, did, "Tau", "fake"));
 		assertNull(UnrestrictedGuard.refusal(venue, did));
-		assertNull(Tau.setAgentCaps(venue, did, venue.clientAs(did), "Tau", true, caps(did)));
-		assertTrue(AgentPermissions.unrestricted(caps(did) == null ? Config.UNRESTRICTED : caps(did)));
+		assertTrue(KeyRules.planned(venue, did, before).isEmpty());
+	}
+
+	private static boolean unrestricted(String did) {
+		return AgentPermissions.unrestricted(caps(did) == null ? Config.UNRESTRICTED : caps(did));
 	}
 
 	@Test

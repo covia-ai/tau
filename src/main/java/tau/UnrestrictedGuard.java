@@ -8,40 +8,28 @@ import convex.core.lang.RT;
 import covia.venue.Config;
 
 /**
- * An Unrestricted agent and the owner's connections are never there together
+ * Only the owner puts an Unrestricted agent and their connections side by side
  * (docs/CONNECTIONS.md, "An Unrestricted agent"). Covia's Unrestricted covers
  * {@code secret/use} and {@code oauth/use} on everything the owner holds, at
  * any address, so such an agent could send a connected platform's key or a
  * connected account's token anywhere, through any operation that resolves
- * one. Grants can't carve that out, so Tau keeps the two apart from both
- * sides: no agent of the owner's is made Unrestricted while something is
- * connected ({@link #refusal}), and nothing is connected while one is
- * ({@link #unrestrictedAgents}). The MCP servers' tokens need neither: they
- * are sealed apart from the owner's store ({@link tau.connections.McpServersAdapter}).
+ * one. Grants can't carve that out. On Tau's own screens the owner is told so
+ * and may go ahead, their keys kept to their own sites by rules
+ * ({@link KeyRules}). Agents and gods may not: none makes an agent Unrestricted
+ * while something is connected ({@link #refusal}), and none stores a
+ * connection's key while one is ({@link #connectRefusal}). The MCP servers'
+ * tokens need neither: they are sealed apart from the owner's store
+ * ({@link tau.connections.McpServersAdapter}).
  */
 public final class UnrestrictedGuard {
 
 	private UnrestrictedGuard() {
 	}
 
-	/** Why an agent can't be made Unrestricted, or given caps as wide, now; followed by what is connected. */
+	/** Why no agent or god can make an agent Unrestricted, or give it caps as wide, now; followed by what is connected. */
 	public static final String REFUSAL = "An Unrestricted agent could send your connections' keys and tokens to any "
-		+ "address, so no agent can be made Unrestricted while something is connected. Disconnect it first: ";
-
-	/** The heading of every pop-up that says Unrestricted can't be had now. */
-	public static final String UNAVAILABLE = "Unrestricted isn't available";
-
-	/**
-	 * Why Unrestricted can't be had while {@code what} is connected, in a line
-	 * for Agent info, New agent and their pop-ups: what is connected, named
-	 * from the same list the guard checks, and what an Unrestricted agent
-	 * could do with it.
-	 */
-	public static String unavailable(List<String> what) {
-		return "Not available while " + listed(what) + (what.size() == 1 ? " is" : " are") + " connected, because an "
-			+ "Unrestricted agent could send their keys anywhere. To use it, disconnect "
-			+ (what.size() == 1 ? "it" : "them") + " in Connections first.";
-	}
+		+ "address, so while something is connected only the owner can make an agent Unrestricted, on Tau's own screens "
+		+ "(the main assistant's page, or New agent). Connected now: ";
 
 	/** {@code items} in a sentence: "A", "A and B", "A, B, and C". */
 	public static String listed(List<String> items) {
@@ -52,9 +40,10 @@ public final class UnrestrictedGuard {
 		return String.join(", ", items.subList(0, n - 1)) + ", and " + items.get(n - 1);
 	}
 
-	/** Why nothing is connected while an agent is Unrestricted; followed by the agents. */
-	public static final String CONNECT_REFUSAL = "An Unrestricted agent (or one free to use your keys anywhere) could send a connected token anywhere. Give it "
-		+ "scoped permissions first (the assistant's page offers them; Odin can for another agent), or delete it: ";
+	/** Why no agent or god stores a connection's key while an agent is Unrestricted; followed by the agents. */
+	public static final String CONNECT_REFUSAL = "An Unrestricted agent (or one free to use your keys anywhere) could send a connected token anywhere, so only "
+		+ "the owner can connect this now, in Settings, under Connections. It can go ahead once these have scoped permissions "
+		+ "(the assistant's page offers them; Odin can for another agent) or are deleted: ";
 
 	/**
 	 * What {@code did} has connected that an Unrestricted agent could use at
@@ -182,7 +171,7 @@ public final class UnrestrictedGuard {
 		return caps != null && (Config.UNRESTRICTED.equals(caps) || tau.model.AgentPermissions.unrestricted(caps));
 	}
 
-	private static List<String> storedNames(covia.venue.Engine engine, String did) {
+	static List<String> storedNames(covia.venue.Engine engine, String did) {
 		List<String> names = new ArrayList<>();
 		try {
 			var user = engine.getVenueState().users().user(convex.core.data.Strings.create(did));
@@ -193,6 +182,14 @@ public final class UnrestrictedGuard {
 			// no store: nothing stored
 		}
 		return names;
+	}
+
+	/** What stands for connected accounts when the venue can't say which there are. */
+	static final String UNLISTED_ACCOUNTS = "connected accounts the venue couldn't list";
+
+	/** The owner's account at {@code provider}, in words. */
+	static String account(String provider) {
+		return "your connected " + provider + " account";
 	}
 
 	/**
@@ -210,13 +207,12 @@ public final class UnrestrictedGuard {
 			if (list != null) {
 				for (ACell c : list) {
 					ACell p = RT.getIn(c, "provider");
-					String named = "your connected " + p + " account";
-					if (p != null && !out.contains(named)) out.add(named);
+					if (p != null && !out.contains(account(p.toString()))) out.add(account(p.toString()));
 				}
 			}
 		} catch (Exception e) {
 			if (e instanceof InterruptedException) Thread.currentThread().interrupt();
-			out.add("connected accounts the venue couldn't list");
+			out.add(UNLISTED_ACCOUNTS);
 		}
 		return out;
 	}

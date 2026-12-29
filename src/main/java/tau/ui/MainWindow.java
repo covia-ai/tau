@@ -290,7 +290,9 @@ public final class MainWindow extends JFrame {
 
 			@Override
 			public tau.connections.PlatformTest.Result connectPasted(tau.connections.Platform p, String value) {
-				String problem = app.connectPlatform(p, Map.of(p.fields().get(0).id(), value));
+				String warning = app.connectWarning(p);
+				String problem = (warning != null && !acceptsConnecting(p, warning)) ? "You chose not to connect it. Nothing was saved."
+					: app.connectPlatform(p, Map.of(p.fields().get(0).id(), value), warning);
 				if (problem != null) {
 					return new tau.connections.PlatformTest.Result(tau.connections.PlatformTest.Outcome.FAILED, null, problem,
 						null, null, null, null);
@@ -951,8 +953,23 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
-			public String connect(tau.connections.Platform p, Map<String, String> inputs) {
-				return app.connectPlatform(p, inputs);
+			public String connectWarning(tau.connections.Platform p) {
+				return app.connectWarning(p);
+			}
+
+			@Override
+			public String keptTo(tau.connections.Platform p) {
+				return app.keptTo(p);
+			}
+
+			@Override
+			public boolean stopKeeping(tau.connections.Platform p) {
+				return app.stopKeeping(p);
+			}
+
+			@Override
+			public String connect(tau.connections.Platform p, Map<String, String> inputs, String accepted) {
+				return app.connectPlatform(p, inputs, accepted);
 			}
 
 			@Override
@@ -2280,13 +2297,13 @@ public final class MainWindow extends JFrame {
 	 */
 	public void showAgentInfo(String agentId, int version, tau.AgentInfo.Summary info,
 			tau.chat.AgentActivity.Call call, boolean editable) {
-		showAgentInfo(agentId, version, info, call, editable, List.of());
+		showAgentInfo(agentId, version, info, call, editable, null);
 	}
 
-	/** As above; {@code blockers}: what is connected, so Unrestricted isn't offered (empty when nothing is). */
+	/** As above; {@code beside}: what it could do with what is connected, for one that is Unrestricted (null when there is nothing to say). */
 	public void showAgentInfo(String agentId, int version, tau.AgentInfo.Summary info,
-			tau.chat.AgentActivity.Call call, boolean editable, List<String> blockers) {
-		views.showAgent(agentId, version, info, call, editable, blockers);
+			tau.chat.AgentActivity.Call call, boolean editable, String beside) {
+		views.showAgent(agentId, version, info, call, editable, beside);
 	}
 
 	/** Agent {@code agentId}, asked for by the Agent tab, is made by the first message sent to it, still to come. */
@@ -2618,6 +2635,19 @@ public final class MainWindow extends JFrame {
 		return (s == null) ? null : s.toString();
 	}
 
+	/** Asks the owner, from off the event thread, to accept what connecting {@code p} gives their Unrestricted agents. */
+	private boolean acceptsConnecting(tau.connections.Platform p, String warning) {
+		boolean[] yes = { false };
+		try {
+			javax.swing.SwingUtilities.invokeAndWait(() -> yes[0] = tau.ui.settings.ConnectionsPlatformsPanel.accepts(this, p, warning));
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		} catch (java.lang.reflect.InvocationTargetException e) {
+			throw new IllegalStateException(e.getCause());
+		}
+		return yes[0];
+	}
+
 	/** The New agent dialog: from the Agents list's + Agent, File → New agent, and the palette. */
 	private void newAgent() {
 		if (start.on()) {
@@ -2626,7 +2656,7 @@ public final class MainWindow extends JFrame {
 		}
 		tau.plan.PlanState plan = app.planState();
 		NewAgentPanel.Options options = NewAgentPanel.showDialog(this, app.defaultModelOp(), servedModels, ollama,
-			app::checkOllama, app.unrestrictedBlockers(), this::openConnections,
+			app::checkOllama,
 			plan == null ? java.util.List.of() : includedModels(plan), picker -> {
 				openPicker = picker;
 				if (picker == null) return;
@@ -2634,7 +2664,7 @@ public final class MainWindow extends JFrame {
 				picker.opened();
 			});
 		if (options != null) {
-			// Should Unrestricted be refused after all, the scoped set is offered in its place.
+			// Beside connections, the scoped set is offered in place of Unrestricted.
 			app.createAgent(options.name(), options.modelOp(), options.systemPrompt(), options.template().skill(),
 				options.caps(), options.isPrivate(), tau.model.AgentPermissions.caps(options.template(), false));
 		}
