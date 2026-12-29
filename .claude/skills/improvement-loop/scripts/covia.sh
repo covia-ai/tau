@@ -1,10 +1,12 @@
 #!/bin/sh
-# Covia for the loop, from the sibling checkout's committed develop, never its
-# working tree (other sessions work there).
+# Covia for the loop, from GitHub's develop as the sibling checkout's origin has
+# it, never that checkout's own branches or working tree (other sessions work
+# there). A fetch brings in origin's commits and changes neither.
 #   covia.sh status          what develop has gained since the installed build,
 #                            and whether any of it touches store formats
-#   covia.sh install [sha]   build that commit (default: develop) outside the
-#                            checkout and install the modules Tau needs
+#   covia.sh install [ref]   build that commit, tag or branch of origin's
+#                            (default: develop) outside the checkout and
+#                            install the modules Tau needs
 # The installed commit is recorded in ~/.tau/code/.covia-installed.
 set -e
 # Default: the covia checkout beside this repository's main checkout (from a
@@ -15,10 +17,27 @@ home="${TAU_HOME:-$HOME/.tau}"
 mark="$home/code/.covia-installed"
 modules="venue,workbench,covia-discord,covia-telegram,covia-claude-code,covia-speech"
 installed=$(cat "$mark" 2>/dev/null || true)
-develop=$(git -C "$covia" rev-parse develop)
+
+# Never go on with an old copy: it could be older than the installed build.
+fetch() {
+	git -C "$covia" fetch -q --no-write-fetch-head origin || { echo "ERROR: cannot fetch Covia from origin" >&2; exit 4; }
+}
+# The commit a branch of origin's, a tag or a commit id names. A branch of the
+# checkout's own is never meant.
+commit() {
+	git -C "$covia" rev-parse -q --verify "refs/remotes/origin/$1^{commit}" \
+		|| git -C "$covia" rev-parse -q --verify "refs/tags/$1^{commit}" \
+		|| case "$1" in
+			*[!0-9a-f]*) false ;;
+			*) git -C "$covia" rev-parse -q --verify "$1^{commit}" ;;
+		esac \
+		|| { echo "ERROR: origin has no Covia branch, tag or commit $1" >&2; return 1; }
+}
 
 case "$1" in
 status)
+	fetch
+	develop=$(commit develop)
 	version=$(git -C "$covia" show "$develop:pom.xml" | sed -n 's:.*<version>\(.*-SNAPSHOT\)</version>.*:\1:p' | head -1)
 	echo "installed: ${installed:-none}"
 	echo "develop:   $develop ($version)"
@@ -46,7 +65,12 @@ status)
 	git -C "$covia" diff -G 'stateVersion|stateSteps' --stat "$installed" "$develop" -- '*/src/main/**' | tail -5
 	;;
 install)
-	sha=$(git -C "$covia" rev-parse "${2:-develop}")
+	# A commit already here, as when rolling back, needs no network.
+	case "${2:-develop}" in
+		*[!0-9a-f]*) fetch ;;
+		*) git -C "$covia" cat-file -e "$2^{commit}" 2>/dev/null || fetch ;;
+	esac
+	sha=$(commit "${2:-develop}")
 	dir="${TMPDIR:-${TEMP:-/tmp}}/covia-$sha"
 	rm -rf "$dir" && mkdir -p "$dir"
 	git -C "$covia" archive "$sha" | tar -x -C "$dir"
