@@ -150,7 +150,8 @@ key, and each search is billed to their account with that provider.
 - No agent gets any grant to the key: connecting adds no `secret/use` and no
   outbound, and the switch to the scoped set binds none. An agent searches
   only through `v/ops/tau/search`, so a chat that has used private data
-  still asks before every search ([SKILLS.md](SKILLS.md#reading-the-web)).
+  still asks before every search, unless the owner lets that agent search
+  without asking ([SKILLS.md](SKILLS.md#reading-the-web)).
 - Tau reads the key from the owner's store for the provider's address
   (`https://api.tavily.com/` or `https://api.exa.ai/`), taken from the
   catalogue, and POSTs the words with a small number of results to that host

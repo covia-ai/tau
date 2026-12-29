@@ -35,6 +35,10 @@ identity.
   page names them and offers Tau's default again. An agent made for one kind of
   work uses your own version of its skill when you have one
   ([SKILLS.md](docs/SKILLS.md#what-the-assistant-starts-with)).
+- **Let an agent search without asking.** Once a chat has used your private
+  data, every search asks you first. An agent's page now lets you turn that off
+  for that agent, scheduled runs included
+  ([SKILLS.md](docs/SKILLS.md#reading-the-web)).
 - **Skills you can find your way around.** Each directory and skill is a
   page of its own, with a path along the top that leads back, what the skill
   is for, the tools it grants by name, and the skills it leads to

@@ -491,9 +491,7 @@ public final class WebGateway extends AAdapter {
 		URI uri = WebRules.address(template.replace("{query}", URLEncoder.encode(query, StandardCharsets.UTF_8).replace("+", "%20")));
 		String host = WebRules.site(uri);
 		requireAddress(ctx, Abilities.OUTBOUND_HTTP_GET, uri, uri);
-		if (!caller.byOwner() && caller.priv()) {
-			ask(caller, "search", query, host, "every search asks once a chat has used private data", false);
-		}
+		admitSearch(caller, query, host);
 		List<URI> sent = new ArrayList<>();
 		WebPages.Page page = reading(uri, maxBytes(input), (u, redirect) -> {
 			// The search itself was decided above; a redirect away is a page like any other.
@@ -521,9 +519,7 @@ public final class WebGateway extends AAdapter {
 		}
 		URI target = providerRoute.apply(uri);
 		requireAddress(ctx, Abilities.OUTBOUND_HTTP_POST, uri, target);
-		if (!caller.byOwner() && caller.priv()) {
-			ask(caller, "search", query, host, "every search asks once a chat has used private data", false);
-		}
+		admitSearch(caller, query, host);
 		// Tau acting for the owner: their own key, named for where it goes.
 		RequestContext owner = engine.context(Strings.create(caller.owner()));
 		String key = engine.resolveSecret("s/" + provider.secret(), owner, tau.connections.Grants.origin(host));
@@ -759,6 +755,37 @@ public final class WebGateway extends AAdapter {
 		}
 	}
 
+	/**
+	 * Lets one search go ahead, or asks: every search of an agent's asks once
+	 * its chat has used private data, unless the owner chose on its page that it
+	 * needn't ({@link TauAdapter#searchesFreely}), whether or not anyone is
+	 * there. What the owner blocked in this chat stays blocked either way.
+	 */
+	private void admitSearch(Caller caller, String query, String host) {
+		if (caller.byOwner() || !caller.priv()) return;
+		TauAdapter tau = engine.findAdapter(TauAdapter.class);
+		if (tau != null && tau.searchesFreely(Strings.create(caller.owner()), caller.agent())
+			&& !state(caller).blocked().contains("search " + query)) return;
+		ask(caller, "search", query, host, "every search asks once a chat has used private data", false);
+	}
+
+	/**
+	 * What {@code owner} chose for searches {@code agent} makes in private chats:
+	 * true when it doesn't ask, false when it does, null when it can't search
+	 * at all, so there is nothing to choose. For the agent's page.
+	 */
+	static Boolean searchesFreely(Engine engine, String owner, String agent) {
+		AString user = Strings.create(owner), id = Strings.create(agent);
+		RequestContext ctx = engine.context(user, Principals.agentDID(user, id)).withAgentId(id);
+		try {
+			TauAdapter.refusePrivate(engine, ctx);
+			if (!engine.authorityCovers(ctx, Strings.create(SEARCH_OP), INVOKE)) return null;
+		} catch (AuthException e) {
+			return null;
+		}
+		return engine.findAdapter(TauAdapter.class).searchesFreely(user, agent);
+	}
+
 	/** The characters an address sends to its site beyond the site itself: its path and its query. */
 	static int addressLength(URI uri) {
 		String path = (uri.getRawPath() == null) ? "" : uri.getRawPath();
@@ -949,7 +976,8 @@ public final class WebGateway extends AAdapter {
 		String title = search ? "Search the web from this chat?" : "Open a page on " + site + "?";
 		String description = search
 			? caller.agent() + " wants to search " + site + " for the words below. This chat has used your private "
-				+ "data, so Tau is checking first: a search sends its words to the search site."
+				+ "data, so Tau is checking first: a search sends its words to the search site. You can let "
+				+ caller.agent() + " search without asking on its page."
 			: caller.agent() + " wants to open the address below" + (redirect ? ", where another page redirected it" : "")
 				+ ". This chat has used your private data, so Tau is checking first, because " + reason + ".";
 		Hitl.AskBuilder ask = Hitl.choice(ASK, WebRules.visible(exact)).required().option(ONCE, "Allow once");
@@ -970,10 +998,12 @@ public final class WebGateway extends AAdapter {
 		String description = caller.agent() + " tried to " + (search ? "search " + site + " for the words below"
 			: "open the address below") + " during a run with nobody here to ask. That chat had used your private "
 			+ "data, so Tau did not " + (search ? "run it" : "open it") + ", and nothing was sent. If it should "
-			+ "go ahead, ask in a chat where you can answer, or add the site to your trusted sites on Settings → Connections → Web reading.";
+			+ "go ahead, ask in a chat where you can answer, or " + (search ? "let " + caller.agent() + " search without asking, on its page."
+				: "add the site to your trusted sites on Settings → Connections → Web reading.");
 		Notifications.raise(engine, caller.owner(), new Notifications.Raise(Notifications.Kind.QUIET,
 			"web:" + kind + ":" + caller.agent() + ":" + site, title, description + "\n\n" + WebRules.visible(exact))
-			.with(Notifications.PLACE, "settings/connections/web-reading").with(Notifications.ACTION, "Open Web reading"));
+			.with(Notifications.PLACE, search ? "agents" : "settings/connections/web-reading")
+			.with(Notifications.ACTION, search ? "Open Agents" : "Open Web reading"));
 		log.info("{} was not let {} {} with nobody to ask: noted in the Inbox", caller.agent(),
 			search ? "search" : "open", site);
 	}

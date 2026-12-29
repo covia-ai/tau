@@ -490,6 +490,11 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public void searchFreely(String agentId, boolean free) {
+				app.searchFreely(agentId, free);
+			}
+
+			@Override
 			public void askAgain(tau.AllowedChange change) {
 				app.askAgain(change);
 			}

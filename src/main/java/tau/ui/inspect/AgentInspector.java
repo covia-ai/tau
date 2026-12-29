@@ -127,6 +127,8 @@ public final class AgentInspector {
 
 	/** The link under a place the owner always allows, which makes the agent ask there again. */
 	static final String ASK_AGAIN = "Ask me first again";
+	/** The searches an agent asks about until its owner chooses otherwise, and the link that does. */
+	static final String SEARCHES = "Search the web from a chat that has used your private data", SEARCH_FREELY = "Let it search without asking…";
 
 	/**
 	 * What the owner can change about a linked agent from its page
@@ -227,21 +229,22 @@ public final class AgentInspector {
 	/** As above, with the permission choice in full; {@code choice} null when not offered. */
 	public static JComponent view(AgentInfo.Summary a, AgentActivity.Call call, Consumer<String> saveInstructions,
 			Runnable stop, Choice choice) {
-		return view(a, call, saveInstructions, stop, choice, null, null, null, null);
+		return view(a, call, saveInstructions, stop, choice, null, null, null, null, null);
 	}
 
 	/**
 	 * As above; {@code askAgain} takes back one of the changes the agent is always allowed, and
 	 * {@code saveLimit} takes a new limit on its tool steps, null for the default, and {@code changeModel}
 	 * asks for another model for it, where the owner may change that, and {@code restore} gives a part of
-	 * its setup back Tau's default (each null: not offered).
+	 * its setup back Tau's default, and {@code searchFreely} lets it search from private chats without
+	 * asking, or has it ask again (each null: not offered).
 	 */
 	public static JComponent view(AgentInfo.Summary a, AgentActivity.Call call, Consumer<String> saveInstructions,
 			Runnable stop, Choice choice, Consumer<AllowedChange> askAgain, Consumer<Long> saveLimit, Runnable changeModel,
-			Consumer<SetupDefaults.Part> restore) {
+			Consumer<SetupDefaults.Part> restore, Consumer<Boolean> searchFreely) {
 		JPanel view = new JPanel(new BorderLayout());
 		view.setOpaque(false);
-		Readout doc = document(a, choice, askAgain);
+		Readout doc = document(a, choice, askAgain, searchFreely);
 		view.add(header(a, call, stop, choice, () -> doc.scrollTo(PERMISSIONS), changeModel), BorderLayout.NORTH);
 		view.putClientProperty(DOCUMENT, doc);
 		Column body = new Column();
@@ -436,10 +439,10 @@ public final class AgentInspector {
 	}
 
 	static Readout document(AgentInfo.Summary a, Consumer<String> saveInstructions, Choice choice) {
-		return document(a, choice, null);
+		return document(a, choice, null, null);
 	}
 
-	static Readout document(AgentInfo.Summary a, Choice choice, Consumer<AllowedChange> askAgain) {
+	static Readout document(AgentInfo.Summary a, Choice choice, Consumer<AllowedChange> askAgain, Consumer<Boolean> searchFreely) {
 		Readout d = new Readout();
 		if (a.error() != null) {
 			d.pair("Last error", a.error(), Styles.ERROR).tip("What stopped the agent, as the venue reports it.");
@@ -465,12 +468,24 @@ public final class AgentInspector {
 		}
 		// The choice between the sets belongs with what it may do, so it comes before the next heading.
 		permissionChoice(d, a, choice);
-		if (!asking.isEmpty()) {
+		boolean searchAsks = Boolean.FALSE.equals(a.searchesFreely()), searchesFreely = Boolean.TRUE.equals(a.searchesFreely());
+		if (!asking.isEmpty() || searchAsks) {
 			d.section("Asks you first").tip("What it does only once you have said yes in the Inbox.");
 			for (tau.model.AgentPermissions.Grant p : asking) permission(d, p);
+			if (searchAsks) {
+				permission(d, new tau.model.AgentPermissions.Grant(SEARCHES, "every search asks"));
+				if (searchFreely != null) d.link(SEARCH_FREELY, () -> {
+					if (Dialogs.confirm(d, "Web searches", Dialogs.message("Let " + a.name() + " search without asking?",
+						searchWarning(a.name())), "Let it search")) searchFreely.accept(true);
+				});
+			}
 		}
-		if (!a.always().isEmpty()) {
-			d.section("Always allowed").tip("Where you answered Always allow, so it doesn't wait for you there.");
+		if (!a.always().isEmpty() || searchesFreely) {
+			d.section("Always allowed").tip("What you chose to let it do without waiting for you.");
+			if (searchesFreely) {
+				d.prose(SEARCHES);
+				if (searchFreely != null) d.link(ASK_AGAIN, () -> searchFreely.accept(false));
+			}
 			for (AllowedChange allowed : a.always()) {
 				String what = allowed.words();
 				d.prose(Character.toUpperCase(what.charAt(0)) + what.substring(1));
@@ -698,6 +713,13 @@ public final class AgentInspector {
 		}
 	}
 
+
+	/** What letting an agent search from private chats without asking means, for the confirmation. */
+	static String searchWarning(String name) {
+		return "In a chat that has used your private data, " + name + " will send its search words to your search "
+			+ "provider without showing you first. What it has read could end up in them. That goes for scheduled runs and for "
+			+ "work other agents hand it too.\n\nOpening a new site still asks. You can change this back here.";
+	}
 
 	/** What making the assistant Unrestricted gives up, for the confirmation. */
 	public static String unrestrictedWarning(String name) {

@@ -89,9 +89,12 @@ server, a platform or Claude Code, gets what your assistant sends it without
 a card, private chat or not.
 
 - In a chat you are in, you answer a card once per new site, or once per
-  search.
+  search. If you would rather an agent searched without asking, press *Let it
+  search without asking* on its page. It then sends its words to your search
+  provider unseen, in scheduled runs and in work other agents hand it too.
 - A scheduled task has nobody to ask, so it can read only the sites you
-  trusted on *Settings → Connections → Web reading*, and it cannot search.
+  trusted on *Settings → Connections → Web reading*, and it cannot search
+  unless you let that agent search without asking.
   What it was refused is noted in the Inbox.
 - With nothing remembered, an ordinary chat asks nothing until it uses your
   data.

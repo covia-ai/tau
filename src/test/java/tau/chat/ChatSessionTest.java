@@ -655,6 +655,11 @@ class ChatSessionTest {
 		new ChatSession(venue, promptChat(other, oldGeneral)).named("Scout").ensureAgent();
 		new ChatSession(venue, promptChat(other, tau.model.Persona.agent("Scout")), null, false).named("Scout").ensureAgent();
 		assertEquals(tau.model.Persona.agent("Scout"), storedPrompt(other));
+		// Each new name after that too, since what Tau wrote is still what nobody edited.
+		for (String name : List.of("Ann", "Leo")) {
+			new ChatSession(venue, promptChat(other, tau.model.Persona.agent(name)), null, false).named(name).ensureAgent();
+			assertEquals(tau.model.Persona.agent(name), storedPrompt(other));
+		}
 	}
 
 	@Test

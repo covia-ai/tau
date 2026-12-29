@@ -552,11 +552,35 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 		return ALLOWED_CHANGES + "/" + change.agent() + "/" + change.key();
 	}
 
+	/** Where the agents a person lets search from private chats sit in this adapter's state, below their DID, by agent. */
+	static final String FREE_SEARCHES = "free-searches";
+
+	/**
+	 * Whether {@code agent} may search the web without asking once a chat has
+	 * used the person's private data. Off until the person chooses it on the
+	 * agent's page. Kept here, where no agent can change it, and gone with the
+	 * agent, so a later one of its name asks.
+	 */
+	public boolean searchesFreely(AString userDID, String agent) {
+		AdapterState state = adapterState(userDID);
+		return CVMBool.TRUE.equals(state.read(state.userPath(userDID, FREE_SEARCHES + "/" + agent)));
+	}
+
+	/** Lets {@code agent} search from private chats without asking from now on, or has it ask again. */
+	public void searchFreely(AString userDID, String agent, boolean free) {
+		AdapterState state = adapterState(userDID);
+		String path = state.userPath(userDID, FREE_SEARCHES + "/" + agent);
+		if (free) state.write(path, CVMBool.TRUE);
+		else state.delete(path);
+	}
+
 	/** What a person always allowed an agent goes with the agent. */
 	@Override
 	public void deleteAgentState(AString agentDID, AdapterState state) {
 		if (Principals.isAgentDID(agentDID)) {
-			state.delete(state.userPath(Principals.userOf(agentDID), ALLOWED_CHANGES + "/" + Principals.agentIdOf(agentDID)));
+			for (String choice : List.of(ALLOWED_CHANGES, FREE_SEARCHES)) {
+				state.delete(state.userPath(Principals.userOf(agentDID), choice + "/" + Principals.agentIdOf(agentDID)));
+			}
 		}
 	}
 
@@ -767,7 +791,7 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 	@Override
 	public List<covia.venue.migration.MigrationStep> stateSteps() {
 		return List.of(new ClaudeCodeAutoStep(), new PrivilegesStep(), new ModelSilenceStep(), new PeerDirectoryStep(),
-			new PeerSettingsStep());
+			new PeerSettingsStep(), new FreeSearchesStep());
 	}
 
 	@Override

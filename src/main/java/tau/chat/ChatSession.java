@@ -425,7 +425,7 @@ public final class ChatSession {
 	/** Replaces only the agent's stored prompt; a failure leaves the old one, tried again next session. */
 	private void updatePrompt(String prompt) {
 		try {
-			run(OP_UPDATE, Maps.of(Fields.AGENT_ID, config.agentId(), Fields.CONFIG, Maps.of("systemPrompt", prompt)),
+			run(OP_UPDATE, Maps.of(Fields.AGENT_ID, config.agentId(), Fields.CONFIG, SetupDefaults.instructing(prompt, prompt)),
 				ADMIN_TIMEOUT_SECONDS);
 			log.info("Brought agent '{}' to the current default prompt", config.agentId());
 		} catch (Exception e) {
