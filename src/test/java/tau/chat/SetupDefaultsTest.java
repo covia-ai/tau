@@ -104,6 +104,11 @@ class SetupDefaultsTest {
 					Strings.create("v/ops/brightside/report-skill-feedback"), Strings.create("compact")))) {
 			assertEquals(List.of(), SetupDefaults.changed(unrecorded().assoc(Part.TOOLS.key, earlier)), "" + earlier);
 		}
+		for (List<String> earlier : List.of(List.of("w/skills"), List.of("w/skills", "v/skills/root"),
+				List.of("w/skills", "v/skills/brightside", "v/skills/root"), List.of("w/skills", "v/skills/tau", "v/skills/root"))) {
+			AVector<ACell> libraries = Vectors.of(earlier.stream().map(Strings::create).toArray(ACell[]::new));
+			assertEquals(List.of(), SetupDefaults.changed(unrecorded().assoc(Part.LIBRARIES.key, libraries)), "" + earlier);
+		}
 		// The labels have changed over time; what is read has not.
 		AVector<ACell> context = Vectors.of(Maps.of("op", "v/ops/memory-recall", "input", Maps.of("path", "w/memory"), "label", "Old"),
 			Maps.of("op", "v/ops/memory-recall", "input", Maps.of("path", "n/memory")));

@@ -5,6 +5,7 @@ import java.util.function.Predicate;
 import convex.core.data.ACell;
 import convex.core.data.AMap;
 import convex.core.data.AString;
+import convex.core.data.Maps;
 import convex.core.data.Strings;
 
 /**
@@ -50,12 +51,12 @@ public final class OlderInstall {
 	}
 
 	/**
-	 * {@code loads} with the old context load masked. An agent's update merges,
-	 * so leaving the entry out would keep it, and the agent would be told its
-	 * model and its owner's name twice, the first time out of date; Covia reads
-	 * a null entry as no load.
+	 * What an update writes to {@code loads} to mask the old context load,
+	 * empty when there is none. An update merges, so leaving the entry out
+	 * would keep it, and the agent would be told its model and its owner's name
+	 * twice, the first time out of date; Covia reads a null entry as no load.
 	 */
 	public static AMap<AString, ACell> withoutOldContext(AMap<AString, ACell> loads) {
-		return loads.containsKey(CONTEXT_LOAD_KEY) ? loads.assoc(CONTEXT_LOAD_KEY, null) : loads;
+		return loads.containsKey(CONTEXT_LOAD_KEY) ? Maps.of(CONTEXT_LOAD_KEY, null) : Maps.empty();
 	}
 }

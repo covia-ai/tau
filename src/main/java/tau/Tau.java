@@ -1325,7 +1325,6 @@ public final class Tau {
 		renewToolToken(); // with nobody unlocked, that is none
 		SwingUtilities.invokeLater(() -> {
 			if (oldInbox != null) oldInbox.close();
-			unbindOwnSkills();
 			if (tray != null) tray.setPending(false);
 			window.clearJobs();
 			window.userLoggedOut();
@@ -4797,7 +4796,6 @@ public final class Tau {
 			Maps.of("agentId", agentId, "config", Maps.of("systemPrompt", instructions)));
 	}
 
-	/** Sets an agent's own limit on tool steps in a turn; null leaves it none, so the default applies. */
 	/** Gives one part of an agent's setup back Tau's default, which it follows from then on, off the event thread. */
 	public void restoreAgentPart(String agentId, tau.chat.SetupDefaults.Part part) {
 		Venue c = client;
@@ -4827,6 +4825,7 @@ public final class Tau {
 		invokeOp(client, "v/ops/agent/update", Maps.of("agentId", agentId, "config", tau.chat.SetupDefaults.restoring(part)));
 	}
 
+	/** Sets an agent's own limit on tool steps in a turn; null leaves it none, so the default applies. */
 	static void setAgentTurnLimit(Venue client, String agentId, Long limit) throws Exception {
 		// agent:update only merges, so a limit is taken away by a null, which Covia reads as none.
 		invokeOp(client, "v/ops/agent/update", Maps.of("agentId", agentId, "config", Maps.of(
@@ -4917,7 +4916,7 @@ public final class Tau {
 		t.start();
 	}
 
-	/** Has agents made from a template use {@code did}'s own version of its skill, now and whenever it is written or deleted. Event thread. */
+	/** Has agents made from a template use {@code did}'s own version of its skill, now and whenever it is written or deleted, while Tau is locked too. Event thread. */
 	private void bindOwnSkills(EmbeddedVenue v, String did) {
 		unbindOwnSkills();
 		ownSkills = tau.ui.binding.Watcher.observe(() -> SkillPins.own(v, did),
@@ -6047,6 +6046,7 @@ public final class Tau {
 				if (window != null) window.closeSessions();
 				InboxBinding i = inboxBinding;
 				if (i != null) i.close();
+				unbindOwnSkills();
 				if (window != null) window.clearJobs();
 				offScreen();
 				if (askingAboutBackup) for (java.awt.Window w : java.awt.Window.getWindows()) {

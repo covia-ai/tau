@@ -597,7 +597,8 @@ final class ChangeGate {
 	 * overwrite, or a write over something already there, is an overwrite; an
 	 * operation on an agent that neither deletes nor grants (a rename, a
 	 * compaction) and one that only adds go ahead; any other, whose effect
-	 * can't be told, asks.
+	 * can't be told, asks. The first write of a skill that takes the place of
+	 * one Tau's templates pin is an overwrite too.
 	 */
 	Change change(String op, ACell input, String owner) {
 		return change(op, input, owner, false);
@@ -629,6 +630,8 @@ final class ChangeGate {
 		if (onAgent(op)) return Change.NEW;
 		// Its own notes and the shared memory never ask, whatever the verb (memory's remember and forget among them).
 		if (!god && ownNotesOrMemory(op, input)) return Change.NEW;
+		// The owner's own version of a template's skill takes the place of Tau's in every agent made with it (SkillPins).
+		if (op.startsWith("v/ops/covia/") && SkillPins.replacesTemplates(String.valueOf(place(op, input)))) return Change.OVERWRITE;
 		if (ADDITIVE.contains(op)) return Change.NEW;
 		if (REPLACING.contains(op)) return exists(op, input, owner) ? Change.OVERWRITE : Change.NEW;
 		return Change.UNKNOWN;
@@ -825,6 +828,7 @@ final class ChangeGate {
 		String o = (op == null) ? "" : op;
 		if (o.contains("secret")) return "your stored key " + name;
 		if (o.contains("/agent/")) return "your agent " + name;
+		if (t.startsWith("w/skills/")) return "the skill " + name;
 		if (t.startsWith("w/notes/") || t.startsWith("notes/")) return "your note " + name;
 		if ("vault".equals(drive)) return "your file " + name + " in the vault";
 		if (drive != null) return "your file " + name + " in " + drive;

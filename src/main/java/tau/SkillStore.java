@@ -31,7 +31,7 @@ public final class SkillStore {
 	}
 
 	/** As {@link #read}, but a read that fails is thrown, not taken for nothing being there. */
-	private static ACell kept(EmbeddedVenue venue, String owner, String path) {
+	static ACell kept(EmbeddedVenue venue, String owner, String path) {
 		return venue.engine().resolvePath(Strings.create(path), RequestContext.of(Strings.create(owner)));
 	}
 

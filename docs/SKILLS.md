@@ -63,8 +63,11 @@ until then, scheduled runs and other channels use the one last applied:
   `covia-grid`, `convex`, `system` and `security`. No skill is pinned, except in an agent made from a template for one
   kind of work: Research, Software development and Writing & editing pin
   `research`, `coding` and `writing`, and the pin stays as the owner's. While
-  the owner has a skill of that name in `w/skills` that loads, the pin is theirs
-  instead of Tau's, from the moment it is written until it is deleted (`SkillPins`).
+  the owner has a skill of that name in `w/skills` that loads, that pin is theirs
+  instead of Tau's, on every agent of theirs that has it (`SkillPins`). It moves within
+  moments of the skill being written or deleted, and at Tau's next start if Tau was
+  closed. What is in `w/skills` is the owner's, so such an agent's chats count as
+  [private](#reading-the-web) from their first turn.
 - **Tools:** read-only lattice inspection, memory editing, the scoped feedback
   reporter and compaction. Optional tools arrive through skills.
 - **Context:** shared `w/memory`, private `n/memory`, the list of the
@@ -481,7 +484,8 @@ holds its write and delete grants under a gate, `v/ops/tau/confirm-change`
 so no prompt or skill can talk past it. It covers the workspace and the file
 roots, and any other surface (dlfs, the vault, the lattice) whose operations
 check `crud/write` or `crud/delete` under those grants. A write that makes
-something new goes straight through. An overwrite or a delete raises an
+something new goes straight through, except the first version of a skill that would
+take the place of one a template pins, which asks as an overwrite does. An overwrite or a delete raises an
 approval in the owner's Inbox, which shows beside the chat when the owner is
 there, and waits a short while: approved, the call goes ahead; declined, it is
 refused. Unanswered, the call is refused with "waiting for your approval", and

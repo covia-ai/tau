@@ -76,7 +76,7 @@ public final class AgentSetup {
 	 * @param userName     the owner's display name, told to the agent, or null
 	 * @param agentName    the name it goes by ({@code config.name}), or null to leave the record's
 	 * @param pinnedSkill  a skill pinned from the start, or null
-	 * @param existing     the loads it already has, whose owner pins are kept, or null
+	 * @param existing     the loads it already has, which an update leaves as they are, or null
 	 */
 	public static AMap<AString, ACell> config(String operation, String llmOperation, String systemPrompt,
 			String userName, String agentName, String pinnedSkill, AMap<AString, ACell> existing) {
@@ -101,11 +101,16 @@ public final class AgentSetup {
 		return tau.plan.IncludedModels.apply(config, llmOperation);
 	}
 
-	/** Owner pins plus the Tau context load, which tells the agent its model and the owner's name. */
+	/**
+	 * The Tau context load, which tells the agent its model and the owner's name,
+	 * and {@code pinnedSkill} where it isn't there. An update merges, so the
+	 * {@code existing} pins stay without being named, and one that is being
+	 * changed meanwhile is not written over.
+	 */
 	static AMap<AString, ACell> loads(AMap<AString, ACell> existing, String pinnedSkill, String modelOperation,
 			String userName) {
 		AMap<AString, ACell> loads = (existing != null) ? OlderInstall.withoutOldContext(existing) : Maps.empty();
-		if (pinnedSkill != null && !loads.containsKey(Strings.create(pinnedSkill))) {
+		if (pinnedSkill != null && (existing == null || !existing.containsKey(Strings.create(pinnedSkill)))) {
 			loads = loads.assoc(Strings.create(pinnedSkill), Maps.of(
 				"skill", CVMBool.TRUE,
 				"budget", 8000L,

@@ -40,13 +40,13 @@ final class SkillPins {
 	private SkillPins() {
 	}
 
-	/** What the owner has made of the templates' skills: it changes when a pin may have to move. */
+	/** What the owner has made of the templates' skills: it changes when a pin may have to move. Throws when it can't be read. */
 	static ACell own(EmbeddedVenue venue, String owner) {
 		AMap<AString, ACell> own = Maps.empty();
 		for (AgentTemplate template : AgentTemplate.values()) {
 			if (template.skill() == null) continue;
 			String path = ownPath(template.skill());
-			own = own.assoc(Strings.create(path), SkillStore.read(venue, owner, path));
+			own = own.assoc(Strings.create(path), SkillStore.kept(venue, owner, path));
 		}
 		return own;
 	}
@@ -101,8 +101,24 @@ final class SkillPins {
 		return ChatSession.USER_SKILLSET + path.substring(path.lastIndexOf('/'));
 	}
 
+	/**
+	 * Whether something written at {@code path} in the workspace would be, or be
+	 * part of, the owner's own version of a template's skill, which every agent
+	 * made with it would then go by. A path in any other form that names one counts.
+	 */
+	static boolean replacesTemplates(String path) {
+		if (path == null) return false;
+		List<String> steps = List.of(path.split("[^A-Za-z0-9_-]+"));
+		if (!steps.contains("skills")) return false;
+		for (AgentTemplate template : AgentTemplate.values()) {
+			if (template.skill() != null && steps.contains(template.skill().substring(template.skill().lastIndexOf('/') + 1))) return true;
+		}
+		return false;
+	}
+
+	/** Whether the owner's skill at {@code path} loads. A failed read is thrown, never taken for the skill having gone. */
 	private static boolean loads(EmbeddedVenue venue, String owner, String path) {
-		if (SkillStore.read(venue, owner, path) == null) return false;
+		if (SkillStore.kept(venue, owner, path) == null) return false;
 		try {
 			return Skills.resolveRef(venue.engine(), RequestContext.of(Strings.create(owner)), Strings.create(path)) != null;
 		} catch (RuntimeException e) {

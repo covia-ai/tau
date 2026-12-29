@@ -74,6 +74,31 @@ class SkillPinsTest {
 		assertTrue(pinned(TauSkillsAdapter.RESEARCH), "back to Tau's");
 		assertFalse(pinned(OWN));
 		assertFalse(context().contains(WORDS));
+		assertFalse(PrivateChats.loadPrivate(OWN, RT.getIn(venue.agentRecord(owner, "finder"), Fields.CONFIG, Fields.LOADS, OWN),
+			path -> false), "and nothing of the owner's is pinned any more, so its chats start clean");
+	}
+
+	/** An agent set up again while a pin moves names only Tau's own load, so it can't put the pin back. */
+	@Test
+	void settingAnAgentUpAgainLeavesItsPinsAlone() {
+		AMap<AString, ACell> loads = Maps.of(TauSkillsAdapter.RESEARCH, Maps.of("skill", CVMBool.TRUE));
+		assertEquals(java.util.Set.of(Strings.create(ChatSession.CONTEXT_LOAD_KEY)), RT.ensureMap(tau.chat.AgentSetup.config("op",
+			AppConfig.ECHO_LLM_OPERATION, "", null, null, null, loads).get(Fields.LOADS)).keySet());
+	}
+
+	@Test
+	void anAgentsFirstVersionOfATemplatesSkillAsksAsReplacingItDoes() {
+		ChangeGate gate = new ChangeGate(venue.engine());
+		for (String path : java.util.List.of(OWN, OWN + "/content", "/w/skills/coding", owner + "/w/skills/writing")) {
+			for (String op : java.util.List.of("v/ops/covia/write", "v/ops/covia/append")) {
+				assertEquals(ChangeGate.Change.OVERWRITE, gate.change(op, Maps.of("path", path, "value", "x"), owner), op + " " + path);
+			}
+		}
+		assertEquals(ChangeGate.Change.OVERWRITE, gate.change("v/ops/covia/copy", Maps.of("from", "w/x", "to", OWN), owner));
+		assertEquals(ChangeGate.Change.OVERWRITE, gate.change("v/ops/covia/write",
+			Maps.of("path", convex.core.data.Vectors.of("w", "skills", "coding"), "value", "x"), owner));
+		assertEquals(ChangeGate.Change.NEW, gate.change("v/ops/covia/write", Maps.of("path", "w/skills/tea-making", "value", "x"), owner));
+		assertEquals(ChangeGate.Change.NEW, gate.change("v/ops/covia/write", Maps.of("path", "w/research/plan", "value", "x"), owner));
 	}
 
 	@Test
