@@ -671,6 +671,16 @@ public final class WebGateway extends AAdapter {
 		} catch (InvalidInputException e) {
 			throw new InvalidInputException(nothingSent(e.getMessage()));
 		}
+		requireRules(engine, ctx, ability, uri);
+	}
+
+	/**
+	 * Refuses a request Tau would make for {@code ctx} that breaks a rule on
+	 * the owner's {@code outbound}, before it is sent. {@code ability} is the
+	 * one {@code http:*} asks for the request's method. The refusal says that
+	 * nothing was sent, and doesn't repeat the address.
+	 */
+	static void requireRules(Engine engine, RequestContext ctx, AString ability, URI uri) {
 		String address = normal(uri);
 		try {
 			engine.requireRules(ctx, OUTBOUND, ability, Strings.create(address));

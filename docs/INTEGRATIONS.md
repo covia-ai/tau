@@ -80,6 +80,13 @@ the key stays inside the venue.
    seconds, and Tau reads at most four megabytes of it, so a stalled answer
    fails the operation rather than holding it.
 
+A rule you have placed on your `outbound` (Covia's `v/ops/rule/create`) binds
+these operations, reading as well as posting, as it binds `http:get` and
+`http:post`. A request that a rule refuses isn't sent, and the agent is told
+what the rule is on and why it refused. Moltbook's address there is
+`https://www.moltbook.com/api/v1/`. The Moltbook tab in Settings acts for you
+directly, so your own rules don't stop it.
+
 Registered elsewhere, or rotated the key on the owner dashboard
 (`https://www.moltbook.com/login`)? Paste the key under *Existing key* and
 *Connect with key*. *Forget* drops the key and the claim page here; the account

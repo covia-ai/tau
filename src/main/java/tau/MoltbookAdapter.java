@@ -1,9 +1,11 @@
 package tau;
 
+import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -43,7 +45,8 @@ import org.slf4j.LoggerFactory;
  * as structured data — cut down where Moltbook sends far more than a reader
  * needs ({@code readPost}, {@code notifications}, which keeps the whole page);
  * the model never handles the credential and cannot send it anywhere else.
- * Input is validated before any request is made.
+ * Input is validated before any request is made, and each request answers to
+ * the rules on the owner's {@code outbound} like one made with {@code http:*}.
  *
  * <p>Registered on the embedded engine at launch ({@link EmbeddedVenue}); the
  * account itself is set up in Settings → Connections ({@link Moltbook}), and
@@ -169,12 +172,9 @@ public class MoltbookAdapter extends AAdapter {
 	public CompletableFuture<ACell> invokeFuture(RequestContext ctx, AMap<AString, ACell> meta, ACell input) {
 		String op = getSubOperation(meta);
 		long started = System.nanoTime();
-		CompletableFuture<ACell> result;
-		try {
-			result = dispatch(ctx, op, input);
-		} catch (Exception e) {
-			result = CompletableFuture.failedFuture(e);
-		}
+		// On a thread of its own: a rule of the owner's may take a while to answer
+		CompletableFuture<ACell> result = CompletableFuture.supplyAsync(() -> dispatch(ctx, op, input), VIRTUAL_EXECUTOR)
+			.thenCompose(answer -> answer);
 		// Outcome and timing only — never the input or what Moltbook said. This
 		// is what makes an agent's Moltbook turn readable in the Tau log.
 		return result.whenComplete((value, failure) -> {
@@ -193,28 +193,28 @@ public class MoltbookAdapter extends AAdapter {
 			if ("register".equals(op)) return register(ctx, input);
 			String key = apiKey(ctx);
 			return switch (op) {
-				case "home" -> get(key, "/home");
-				case "feed" -> feed(key, input);
-				case "read-post" -> readPost(key, input);
-				case "create-post" -> createPost(key, input);
-				case "comment" -> comment(key, input);
-				case "vote" -> vote(key, input);
-				case "search" -> search(key, input);
-				case "profile" -> profile(key, input);
-				case "update-profile" -> call("PATCH", "/agents/me", key,
+				case "home" -> get(ctx, key, "/home");
+				case "feed" -> feed(ctx, key, input);
+				case "read-post" -> readPost(ctx, key, input);
+				case "create-post" -> createPost(ctx, key, input);
+				case "comment" -> comment(ctx, key, input);
+				case "vote" -> vote(ctx, key, input);
+				case "search" -> search(ctx, key, input);
+				case "profile" -> profile(ctx, key, input);
+				case "update-profile" -> call(ctx, "PATCH", "/agents/me", key,
 					Maps.of(K_DESCRIPTION, requiredText(input, K_DESCRIPTION, 2000)));
-				case "submolts" -> submolts(key, input);
-				case "subscribe" -> toggle(key, "/submolts/" + segment(requiredText(input, K_SUBMOLT, MAX_ID)) + "/subscribe",
+				case "submolts" -> submolts(ctx, key, input);
+				case "subscribe" -> toggle(ctx, key, "/submolts/" + segment(requiredText(input, K_SUBMOLT, MAX_ID)) + "/subscribe",
 					flag(input, K_UNSUBSCRIBE));
-				case "follow" -> toggle(key, "/agents/" + segment(requiredText(input, K_NAME, MAX_ID)) + "/follow",
+				case "follow" -> toggle(ctx, key, "/agents/" + segment(requiredText(input, K_NAME, MAX_ID)) + "/follow",
 					flag(input, K_UNFOLLOW));
-				case "create-submolt" -> createSubmolt(key, input);
-				case "verify" -> call("POST", "/verify", key, Maps.of(
+				case "create-submolt" -> createSubmolt(ctx, key, input);
+				case "verify" -> call(ctx, "POST", "/verify", key, Maps.of(
 					K_VERIFICATION_CODE, requiredText(input, K_VERIFICATION_CODE, MAX_ID),
 					K_ANSWER, requiredText(input, K_ANSWER, 64)));
 				case "notifications" -> notifications(ctx, key, input);
-				case "notifications-read" -> notificationsRead(key, input);
-				case "delete-post" -> call("DELETE", "/posts/" + segment(requiredText(input, K_ID, MAX_ID)), key, null);
+				case "notifications-read" -> notificationsRead(ctx, key, input);
+				case "delete-post" -> call(ctx, "DELETE", "/posts/" + segment(requiredText(input, K_ID, MAX_ID)), key, null);
 				default -> CompletableFuture.failedFuture(new InvalidInputException("Unknown moltbook operation: " + op));
 			};
 		} catch (Exception e) {
@@ -264,8 +264,9 @@ public class MoltbookAdapter extends AAdapter {
 					+ "an account in Settings → Connections → Moltbook"));
 		}
 		ACell record = record(ctx);
-		return get(key, "/agents/me").thenCompose(me ->
-			get(key, "/agents/status")
+		requireRules(ctx, "GET", "/agents/me", "/agents/status");
+		return send("GET", "/agents/me", key, null).thenCompose(me ->
+			send("GET", "/agents/status", key, null)
 				.handle((status, failure) -> Moltbook.parseAccount(me, (failure == null) ? status : null, record))
 				.thenApply(a -> {
 					AMap<AString, ACell> out = Maps.of(
@@ -300,7 +301,7 @@ public class MoltbookAdapter extends AAdapter {
 		engine.requireAuthority(ctx, Strings.create(SECRET_REF), Abilities.SECRET_WRITE);
 		AMap<AString, ACell> body = Maps.of(K_NAME, Strings.create(name),
 			K_DESCRIPTION, Strings.create(description != null ? description : ""));
-		return call("POST", "/agents/register", null, body).thenApply(response -> {
+		return call(ctx, "POST", "/agents/register", null, body).thenApply(response -> {
 			Moltbook.Registration r;
 			try {
 				r = Moltbook.parseRegistration(response);
@@ -376,7 +377,7 @@ public class MoltbookAdapter extends AAdapter {
 	// The operations
 	// ------------------------------------------------------------------
 
-	private CompletableFuture<ACell> feed(String key, ACell input) {
+	private CompletableFuture<ACell> feed(RequestContext ctx, String key, ACell input) {
 		String scope = optionalText(input, K_SCOPE, 32);
 		if (scope == null) scope = "feed";
 		Map<String, String> query = new LinkedHashMap<>();
@@ -397,7 +398,7 @@ public class MoltbookAdapter extends AAdapter {
 		putOptional(query, "sort", optionalText(input, K_SORT, 16));
 		putOptional(query, "limit", optionalCount(input, K_LIMIT, 100));
 		putOptional(query, "cursor", optionalText(input, K_CURSOR, 500));
-		return get(key, path + query(query));
+		return get(ctx, key, path + query(query));
 	}
 
 	/**
@@ -407,16 +408,18 @@ public class MoltbookAdapter extends AAdapter {
 	 * of 35: a busy thread's page is reread on every later turn, and the
 	 * cursor gives the rest to a caller who wants it.
 	 */
-	private CompletableFuture<ACell> readPost(String key, ACell input) {
+	private CompletableFuture<ACell> readPost(RequestContext ctx, String key, ACell input) {
 		String id = segment(requiredText(input, K_ID, MAX_ID));
 		Map<String, String> query = new LinkedHashMap<>();
 		putOptional(query, "sort", optionalText(input, K_SORT, 16));
 		String limit = optionalCount(input, K_LIMIT, 100);
 		query.put("limit", (limit != null) ? limit : Integer.toString(DEFAULT_COMMENTS));
 		putOptional(query, "cursor", optionalText(input, K_CURSOR, 500));
-		return get(key, "/posts/" + id).thenCompose(post ->
-			get(key, "/posts/" + id + "/comments" + query(query)).thenApply(comments ->
-				Maps.of(K_POST, asRead(post), K_COMMENTS, asRead(comments))));
+		String post = "/posts/" + id, comments = post + "/comments" + query(query);
+		requireRules(ctx, "GET", post, comments);
+		return send("GET", post, key, null).thenCompose(p ->
+			send("GET", comments, key, null).thenApply(c ->
+				Maps.of(K_POST, asRead(p), K_COMMENTS, asRead(c))));
 	}
 
 	/**
@@ -460,7 +463,7 @@ public class MoltbookAdapter extends AAdapter {
 		return out;
 	}
 
-	private CompletableFuture<ACell> createPost(String key, ACell input) {
+	private CompletableFuture<ACell> createPost(RequestContext ctx, String key, ACell input) {
 		AMap<AString, ACell> body = Maps.of(
 			Strings.create("submolt_name"), Strings.create(requiredText(input, K_SUBMOLT, MAX_ID)),
 			K_TITLE, Strings.create(requiredText(input, K_TITLE, MAX_TITLE)));
@@ -469,18 +472,18 @@ public class MoltbookAdapter extends AAdapter {
 		if (content == null && url == null) throw new InvalidInputException("A post needs content or a url");
 		if (content != null) body = body.assoc(K_CONTENT, Strings.create(content));
 		if (url != null) body = body.assoc(K_URL, Strings.create(url)).assoc(K_TYPE, Strings.create("link"));
-		return call("POST", "/posts", key, body);
+		return call(ctx, "POST", "/posts", key, body);
 	}
 
-	private CompletableFuture<ACell> comment(String key, ACell input) {
+	private CompletableFuture<ACell> comment(RequestContext ctx, String key, ACell input) {
 		String postId = segment(requiredText(input, K_POST_ID, MAX_ID));
 		AMap<AString, ACell> body = Maps.of(K_CONTENT, Strings.create(requiredText(input, K_CONTENT, MAX_CONTENT)));
 		String parent = optionalText(input, K_PARENT_ID, MAX_ID);
 		if (parent != null) body = body.assoc(K_PARENT_ID, Strings.create(parent));
-		return call("POST", "/posts/" + postId + "/comments", key, body);
+		return call(ctx, "POST", "/posts/" + postId + "/comments", key, body);
 	}
 
-	private CompletableFuture<ACell> vote(String key, ACell input) {
+	private CompletableFuture<ACell> vote(RequestContext ctx, String key, ACell input) {
 		String target = requiredText(input, K_TARGET, 16);
 		String id = segment(requiredText(input, K_ID, MAX_ID));
 		String direction = optionalText(input, K_DIRECTION, 8);
@@ -496,10 +499,10 @@ public class MoltbookAdapter extends AAdapter {
 			}
 			default -> throw new InvalidInputException("target must be post or comment");
 		};
-		return call("POST", path, key, null);
+		return call(ctx, "POST", path, key, null);
 	}
 
-	private CompletableFuture<ACell> search(String key, ACell input) {
+	private CompletableFuture<ACell> search(RequestContext ctx, String key, ACell input) {
 		Map<String, String> query = new LinkedHashMap<>();
 		query.put("q", requiredText(input, K_Q, MAX_QUERY));
 		String type = optionalText(input, K_TYPE, 16);
@@ -509,28 +512,28 @@ public class MoltbookAdapter extends AAdapter {
 		putOptional(query, "type", type);
 		putOptional(query, "limit", optionalCount(input, K_LIMIT, 50));
 		putOptional(query, "cursor", optionalText(input, K_CURSOR, 500));
-		return get(key, "/search" + query(query));
+		return get(ctx, key, "/search" + query(query));
 	}
 
-	private CompletableFuture<ACell> profile(String key, ACell input) {
+	private CompletableFuture<ACell> profile(RequestContext ctx, String key, ACell input) {
 		String name = optionalText(input, K_NAME, MAX_ID);
-		if (name == null) return get(key, "/agents/me");
-		return get(key, "/agents/profile" + query(Map.of("name", name)));
+		if (name == null) return get(ctx, key, "/agents/me");
+		return get(ctx, key, "/agents/profile" + query(Map.of("name", name)));
 	}
 
-	private CompletableFuture<ACell> submolts(String key, ACell input) {
+	private CompletableFuture<ACell> submolts(RequestContext ctx, String key, ACell input) {
 		String name = optionalText(input, K_NAME, MAX_ID);
-		return get(key, (name == null) ? "/submolts" : "/submolts/" + segment(name));
+		return get(ctx, key, (name == null) ? "/submolts" : "/submolts/" + segment(name));
 	}
 
-	private CompletableFuture<ACell> createSubmolt(String key, ACell input) {
+	private CompletableFuture<ACell> createSubmolt(RequestContext ctx, String key, ACell input) {
 		AMap<AString, ACell> body = Maps.of(
 			K_NAME, Strings.create(requiredText(input, K_NAME, 30)),
 			K_DISPLAY_NAME, Strings.create(requiredText(input, K_DISPLAY_NAME, 100)));
 		String description = optionalText(input, K_DESCRIPTION, 2000);
 		if (description != null) body = body.assoc(K_DESCRIPTION, Strings.create(description));
 		if (flag(input, K_ALLOW_CRYPTO)) body = body.assoc(K_ALLOW_CRYPTO, CVMBool.TRUE);
-		return call("POST", "/submolts", key, body);
+		return call(ctx, "POST", "/submolts", key, body);
 	}
 
 	/**
@@ -551,7 +554,7 @@ public class MoltbookAdapter extends AAdapter {
 		putOptional(query, "cursor", optionalText(input, K_CURSOR, 500));
 		String outputPath = optionalText(input, Fields.OUTPUT_PATH, MAX_PATH);
 		String path = (outputPath != null) ? outputPath : scratchPath("notifications");
-		return get(key, "/notifications" + query(query)).thenCompose(page ->
+		return get(ctx, key, "/notifications" + query(query)).thenCompose(page ->
 			keep(ctx, path, page, notificationSummary(page, limit != null)));
 	}
 
@@ -612,23 +615,41 @@ public class MoltbookAdapter extends AAdapter {
 		return (value == null) ? map : map.assoc(key, value);
 	}
 
-	private CompletableFuture<ACell> notificationsRead(String key, ACell input) {
+	private CompletableFuture<ACell> notificationsRead(RequestContext ctx, String key, ACell input) {
 		String postId = optionalText(input, K_POST_ID, MAX_ID);
 		String path = (postId == null) ? "/notifications/read-all" : "/notifications/read-by-post/" + segment(postId);
-		return call("POST", path, key, null);
+		return call(ctx, "POST", path, key, null);
 	}
 
 	/** Subscribe/follow with POST, or the reverse with DELETE, on the same path. */
-	private CompletableFuture<ACell> toggle(String key, String path, boolean reverse) {
-		return call(reverse ? "DELETE" : "POST", path, key, null);
+	private CompletableFuture<ACell> toggle(RequestContext ctx, String key, String path, boolean reverse) {
+		return call(ctx, reverse ? "DELETE" : "POST", path, key, null);
 	}
 
-	private CompletableFuture<ACell> get(String key, String path) {
-		return call("GET", path, key, null);
+	private CompletableFuture<ACell> get(RequestContext ctx, String key, String path) {
+		return call(ctx, "GET", path, key, null);
 	}
 
-	private CompletableFuture<ACell> call(String method, String path, String key, ACell body) {
+	/** One request to Moltbook, once the owner's rules let it go. */
+	private CompletableFuture<ACell> call(RequestContext ctx, String method, String path, String key, ACell body) {
+		requireRules(ctx, method, path);
+		return send(method, path, key, body);
+	}
+
+	/** One request, sent as it is: {@link #requireRules} comes first. */
+	private CompletableFuture<ACell> send(String method, String path, String key, ACell body) {
 		return Moltbook.call(api, method, path, key, body);
+	}
+
+	/**
+	 * Refuses a request to any of {@code paths} that a rule on the owner's
+	 * {@code outbound} does, as it refuses the same request made with
+	 * {@code http:*}. An operation that makes several asks about them all before
+	 * it sends the first, so a refusal means that nothing was sent.
+	 */
+	private void requireRules(RequestContext ctx, String method, String... paths) {
+		AString ability = Strings.create(Abilities.OUTBOUND_HTTP + "/" + method.toLowerCase(Locale.ROOT));
+		for (String path : paths) WebGateway.requireRules(engine, ctx, ability, URI.create(api + path));
 	}
 
 	// ------------------------------------------------------------------
