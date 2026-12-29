@@ -1970,7 +1970,7 @@ public final class Tau {
 	// ------------------------------------------------------------------
 	/** A notification from a room, plain text, through the tray when there is one. Event thread. */
 	public void notifyRoom(String text) {
-		if (tray != null) tray.notify(APP_NAME, text);
+		if (tray != null && alertsOn(Alerts.About.ROOMS)) tray.notify(APP_NAME, text);
 	}
 
 	// Connections (Discord)
@@ -5288,6 +5288,11 @@ public final class Tau {
 		}
 
 		@Override
+		public boolean wants(Alerts.About about) {
+			return alertsOn(about);
+		}
+
+		@Override
 		public void show(Alerts.Alert alert, Alerts.Where where) {
 			boolean urgent = alert.kind() == Notifications.Kind.SECURITY;
 			if (where == Alerts.Where.IN_APP) {
@@ -5852,6 +5857,15 @@ public final class Tau {
 	/** Whether closing the window keeps Tau running in the tray (default false). */
 	public boolean keepInTray() {
 		return prefs.getBool("tray.keepOpen", false);
+	}
+
+	/** Whether the owner is alerted about this, on the desktop or in the window (default true). */
+	public boolean alertsOn(Alerts.About about) {
+		return prefs.getBool(about.pref, true);
+	}
+
+	public void setAlertsOn(Alerts.About about, boolean value) {
+		prefs.setBool(about.pref, value);
 	}
 
 	public void setKeepInTray(boolean value) {

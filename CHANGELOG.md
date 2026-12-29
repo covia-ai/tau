@@ -40,6 +40,11 @@ identity.
   permissions: allowed, ask me first, or off. You can have it ask before it
   posts in a room or runs Claude Code, or stop asking before it replaces a file
   ([IDENTITY.md](docs/IDENTITY.md#what-an-agent-may-do)).
+- **Choose what alerts you.** Settings → General → Alerts turns each kind on or
+  off: requests, things to fix, news, security notices, room posts and the
+  summary when you unlock. What you turn off still waits in the Inbox or its
+  room
+  ([NOTIFICATIONS.md](docs/NOTIFICATIONS.md#telling-the-owner)).
 - **Switch off a skill you don't want.** On the
   Skills screen you can switch off a skill Tau came with, and on again, delete
   your own, and see when the original of one you copied has changed since

@@ -30,7 +30,13 @@ class AlertsTest {
 	private long now = 100 * DAY;
 	private Where where = Where.AWAY;
 	private final List<Alert> shown = new ArrayList<>();
+	private final Set<Alerts.About> off = java.util.EnumSet.noneOf(Alerts.About.class);
 	private final Alerts.Delivery delivery = new Alerts.Delivery() {
+		@Override
+		public boolean wants(Alerts.About about) {
+			return !off.contains(about);
+		}
+
 		@Override
 		public Where where() {
 			return where;
@@ -187,6 +193,57 @@ class AlertsTest {
 		alerts.tick(open);
 		alerts.tick(open);
 		assertEquals(List.of(OWNER + "/day", OWNER + "/week"), shown.stream().map(Alert::item).toList(), "a day before");
+	}
+
+	@Test
+	void whatTheOwnerTurnedOffIsNotToldAndTheRestIs() {
+		java.util.Map<Alerts.About, String> items = java.util.Map.of(Alerts.About.REQUESTS, "r", Alerts.About.NEWS, "n", Alerts.About.FIXES, "f", Alerts.About.SECURITY, "s");
+		for (Alerts.About about : items.keySet()) {
+			shown.clear();
+			off.clear();
+			off.add(about);
+			Alerts some = new Alerts(delivery, () -> now, false);
+			some.request(request("r", "scout", DAY));
+			some.notice(notice("n", "one", Kind.NEWS));
+			some.notice(notice("f", "two", Kind.FIX));
+			some.notice(notice("s", null, Kind.SECURITY));
+			assertEquals(items.entrySet().stream().filter(e -> e.getKey() != about).map(e -> OWNER + "/" + e.getValue()).collect(java.util.stream.Collectors.toSet()),
+				new java.util.HashSet<>(shown.stream().map(Alert::item).toList()), about.name());
+		}
+	}
+
+	@Test
+	void whatIsHeldIsNotToldOnceItsKindIsTurnedOff() {
+		alerts.request(request("a", "scout", DAY));
+		alerts.request(request("b", "scout", DAY));
+		off.add(Alerts.About.REQUESTS);
+		now += MINUTE;
+		alerts.tick(List.of());
+		assertEquals(1, shown.size());
+	}
+
+	@Test
+	void theSummaryLeavesOutWhatIsOffAndWithoutItAReminderStillComes() {
+		Inbox.Request soon = request("soon", null, 3 * DAY);
+		now += 2 * DAY + HOUR;
+		Snapshot told = new Snapshot(List.of(notice("n", null, Kind.NEWS)), Set.of(), List.of());
+		off.add(Alerts.About.REQUESTS);
+		Alerts greeting = new Alerts(delivery, () -> now, true);
+		greeting.begin(List.of(soon), told);
+		assertEquals(List.of("1 notice"), shown.stream().map(Alert::text).toList());
+		shown.clear();
+		off.clear();
+		off.add(Alerts.About.SUMMARY);
+		greeting = new Alerts(delivery, () -> now, true);
+		greeting.begin(List.of(soon), told);
+		assertEquals(0, shown.size());
+		off.add(Alerts.About.REQUESTS);
+		greeting.tick(List.of(soon));
+		assertEquals(0, shown.size());
+		off.remove(Alerts.About.REQUESTS);
+		greeting.tick(List.of(soon));
+		greeting.tick(List.of(soon));
+		assertEquals(List.of(OWNER + "/soon"), shown.stream().map(Alert::item).toList(), "once, and once it is wanted");
 	}
 
 	@Test

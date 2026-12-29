@@ -24,7 +24,8 @@ import tau.ui.components.SelectableText;
 /**
  * Setting what an agent may do, permission by permission, from its page: a
  * line for each of {@link AgentRights#all}, with a button for each choice there
- * is. One that a wider permission decides says so and can't be pressed.
+ * is. One that a wider permission decides says so and can't be pressed, unless
+ * its own could still allow what the wider one only asks about.
  */
 final class RightsEditor {
 
@@ -90,12 +91,14 @@ final class RightsEditor {
 		ACell now = AgentRights.choose(caps, chosen);
 		buttons.forEach((right, row) -> {
 			AgentRights.Decided decided = AgentRights.decided(now, right);
-			Choice shown = (decided == null) ? chosen.get(right) : decided.choice();
+			// Allowed outright is enough beside a wider one that asks, so that stays open to choose, and the note says what holds without it.
+			boolean own = decided == null || decided.choice() == Choice.ASKS && row.containsKey(Choice.ALLOWED);
+			Choice shown = own ? chosen.get(right) : decided.choice();
 			row.forEach((choice, button) -> {
 				button.setSelected(choice == shown);
-				button.setEnabled(decided == null);
+				button.setEnabled(own);
 			});
-			notes.get(right).setText((decided == null) ? "" : "Comes with: " + decided.by());
+			notes.get(right).setText((decided == null) ? "" : own && chosen.get(right) == Choice.OFF ? "Asks you first instead, as part of: " + decided.by() : "Comes with: " + decided.by());
 			notes.get(right).setVisible(decided != null);
 		});
 	}

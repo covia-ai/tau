@@ -10,6 +10,8 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+import convex.core.data.Maps;
+
 import tau.model.AgentPermissions;
 import tau.model.AgentRights;
 import tau.model.AgentRights.Choice;
@@ -41,6 +43,16 @@ class RightsEditorTest {
 		assertEquals(Choice.OFF, editor.chosen().get(WRITE));
 		assertTrue(editor.button(MEMORY, Choice.OFF).isEnabled());
 		assertTrue(editor.button(MEMORY, Choice.ALLOWED).isSelected(), "its own choice is back");
+	}
+
+	@Test
+	void aNarrowGrantSwitchedOffCanBePutBackThoughAWiderOneAsks() {
+		RightsEditor editor = new RightsEditor(AgentPermissions.ASSISTANT.conj(Maps.of("with", "w/projects", "can", "crud/write")), false, true);
+		Right projects = editor.chosen().keySet().stream().filter(r -> r.with().equals("w/projects")).findFirst().orElseThrow();
+		editor.button(projects, Choice.OFF).doClick();
+		assertTrue(editor.button(projects, Choice.OFF).isSelected());
+		editor.button(projects, Choice.ALLOWED).doClick();
+		assertEquals(Choice.ALLOWED, editor.chosen().get(projects));
 	}
 
 	@Test

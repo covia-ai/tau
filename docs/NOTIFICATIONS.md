@@ -180,6 +180,14 @@ How the alert appears depends on where the owner is:
 - **Tau was closed, or the owner was away:** one summary on unlocking, such as
   "2 waiting for you, 1 expired, 3 notices".
 
+The owner turns each kind of alert on or off in *Settings → General → Alerts*:
+requests, things to fix, news, security notices, new posts in rooms, and the
+summary on unlocking. All are on to begin with. Off means no alert on the
+desktop or in the window: for requests, neither on arrival nor before one
+lapses, and the summary leaves out the kinds that are off. The item itself still waits in
+the Inbox, or in its room, and still counts there. None of Tau's operations
+changes these.
+
 Quiet hours are the computer's own do-not-disturb setting; Tau adds none. An
 alert carries the title alone, since the operating system may keep it, and a
 private agent's alert carries only the agent's name. Grouped alerts come at

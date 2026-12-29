@@ -723,6 +723,11 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public void setAlertsOn(tau.ui.inbox.Alerts.About about, boolean value) {
+				app.setAlertsOn(about, value);
+			}
+
+			@Override
 			public void setTellOfUpdates(boolean value) {
 				app.updates().setOn(value);
 			}
@@ -2005,6 +2010,7 @@ public final class MainWindow extends JFrame {
 		refreshStartup();
 		settingsScreen.get().general().refreshVoice(app.readRepliesAloud(), app.sendAfterPauseSeconds());
 		settingsScreen.get().general().refreshModelSilence(app.modelSilenceSeconds());
+		settingsScreen.get().general().refreshAlerts(app::alertsOn);
 		settingsScreen.get().general().refreshUpdates(app.updates().on(), app.updates().applies());
 		settingsScreen.get().general().refreshStore(app.storeReport());
 		settingsScreen.get().theme().refresh(app.mode(), app.theme(), app.accent(), app.higherContrast());
