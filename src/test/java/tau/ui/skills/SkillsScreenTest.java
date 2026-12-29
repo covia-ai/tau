@@ -343,7 +343,7 @@ class SkillsScreenTest {
 		Kept kept = new Kept();
 		kept.at.put(MINE, convex.core.data.Maps.of("name", "coding", "description", "Mine.",
 			"skill", convex.core.data.Maps.of("tools", convex.core.data.Vectors.empty()),
-			"java-style", convex.core.data.Maps.of("description", "Java.")));
+			"styles", convex.core.data.Maps.of("java-style", convex.core.data.Maps.of("description", "Java."))));
 		SkillsScreen screen = editable(kept);
 		List<String> asked = new java.util.ArrayList<>();
 		screen.delete = (name, then) -> {
@@ -354,7 +354,7 @@ class SkillsScreenTest {
 		screen.reveal(MINE);
 		button(screen, "delete-skill").doClick();
 		assertEquals(true, asked.get(0).contains("java-style"));
-		assertEquals(false, asked.get(0).contains("skill,"), "its own parts are not skills");
+		assertEquals(List.of("java-style"), tau.SkillCopies.inside(kept.at.get(MINE)), "its own parts are not skills");
 
 		kept.at.put(MINE, convex.core.lang.RT.ensureMap(tau.SkillCopies.off("coding", SHIPPED))
 			.assoc(convex.core.data.Strings.create("description"), convex.core.data.Strings.create("Written since.")));

@@ -49,19 +49,22 @@ public final class SkillCopies {
 			FROM, Maps.of(PATH, Strings.create(path), OFF, CVMBool.TRUE));
 	}
 
-	/** The names of the skills kept inside {@code value}, which are deleted with it: an agent may keep a skill's children there. */
+	/** The names of the skills kept anywhere inside {@code value}, which are deleted with it: an agent may keep a skill's children there. */
 	public static java.util.List<String> inside(ACell value) {
 		java.util.List<String> out = new java.util.ArrayList<>();
 		if (value instanceof AMap<?, ?> m) {
 			for (long i = 0; i < m.count(); i++) {
-				ACell child = (ACell) m.entryAt(i).getValue();
-				if (child instanceof AMap<?, ?> && (RT.getIn(child, "content") != null || RT.getIn(child, "description") != null)) {
-					out.add(String.valueOf(m.entryAt(i).getKey()));
-				}
+				String name = String.valueOf(m.entryAt(i).getKey());
+				if (!(m.entryAt(i).getValue() instanceof AMap<?, ?> child) || PARTS.contains(name)) continue;
+				if (RT.getIn(child, "content") != null || RT.getIn(child, "description") != null) out.add(name);
+				out.addAll(inside(child));
 			}
 		}
 		return out;
 	}
+
+	/** What a skill's own value holds as maps, which are no skills of their own. */
+	private static final java.util.Set<String> PARTS = java.util.Set.of("content", "skill", FROM.toString());
 
 	/** What the skill {@code value} stands in place of, by its own record, or null; {@code read} gives what is at a path now. */
 	static Origin origin(ACell value, Function<String, ACell> read) {
