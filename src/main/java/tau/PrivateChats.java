@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
+import java.util.regex.Pattern;
 
 import convex.core.data.ACell;
 import convex.core.data.ACountable;
@@ -359,10 +360,11 @@ final class PrivateChats {
 
 	/**
 	 * Whether a context delivery the venue recorded in the conversation (its
-	 * pinned context, or the loads it carries) brought the owner's data: an
-	 * item with content, judged by where it came from as {@link #declaresPrivate}
-	 * judges a pin. So memory seen once keeps the chat private across a
-	 * restart, even after it is forgotten.
+	 * pinned context, the loads it carries, or the jobs the agent waits for)
+	 * brought the owner's data: an item with content, judged by where it came
+	 * from as {@link #declaresPrivate} judges a pin. So memory seen once keeps
+	 * the chat private across a restart, even after it is forgotten. The jobs
+	 * bring none while each is only {@link #STILL_WAITING}.
 	 */
 	static boolean deliveredPrivate(ACell turn) {
 		String name = str(RT.getIn(turn, "name"));
@@ -387,8 +389,22 @@ final class PrivateChats {
 				}
 			}
 		}
+		if (ContextAssembler.GET_JOB_RESULTS_TOOL.equals(name)) {
+			String jobs = str(RT.getIn(turn, "content"));
+			return jobs == null || !STILL_WAITING.matcher(jobs).matches();
+		}
 		return false;
 	}
+
+	/**
+	 * A listing of jobs with no result yet and nothing else, as the venue words
+	 * it: ids and states. The venue gives each chat of an agent what the agent
+	 * waits for in all of them (covia#1036), so without this a card left open in
+	 * one chat would make every other private. A job that has ended brings its
+	 * output or error, and any other wording counts too.
+	 */
+	private static final Pattern STILL_WAITING = Pattern.compile(
+		"(?:(?:^|\\n\\n)job (?:0x)?[0-9a-f]+ [A-Z_]+ \u2014 still waiting, no result yet)+");
 
 	/** Whether one delivered item carries the owner's data; {@code key} stands for its source when it names none. */
 	private static boolean itemPrivate(ACell item, String key) {
@@ -435,7 +451,7 @@ final class PrivateChats {
 	}
 
 	/** Steps the venue or the harness takes itself, which read nothing of the owner's for the model. */
-	static final Set<String> VENUE_STEPS = Set.of("pinned_context", "skill_load", "context_unload", "more_tools",
+	static final Set<String> VENUE_STEPS = Set.of("pinned_context", ContextAssembler.GET_JOB_RESULTS_TOOL, "skill_load", "context_unload", "more_tools",
 		"compact", "complete_task", "fail_task", "park_task", "subgoal", "complete", "fail", "tool_load");
 
 	/** Adapters whose every operation reads the owner's data or brings back an outside party's. */

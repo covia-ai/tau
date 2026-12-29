@@ -361,6 +361,10 @@ lists:
   data, and a pin in a form Tau cannot place all count, and so does a memory
   list that can't be read.
 
+The jobs an agent waits for reach every one of its chats too, such as an
+approval left open in another. A job with no result yet brings only its id and
+state, so it doesn't count; one that has ended brings its result, and does.
+
 Because `w/memory` is shared, once any assistant remembers something about
 the owner, every chat of every assistant that pins it starts private, and its
 scheduled runs, with nobody there to ask, are refused new sites, and searches unless the owner
