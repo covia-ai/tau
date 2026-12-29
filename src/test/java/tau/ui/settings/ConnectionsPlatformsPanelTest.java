@@ -57,6 +57,8 @@ class ConnectionsPlatformsPanelTest {
 	private volatile java.util.concurrent.CountDownLatch saferGate;
 	private final java.util.concurrent.CountDownLatch saferStarted = new java.util.concurrent.CountDownLatch(1);
 	/** When set, reading the secret names takes its snapshot, counts {@link #readTaken} down, then waits on it. */
+	/** Where tokens are kept to. */
+	private final Map<String, ConnectionsPlatformsPanel.Kept> kept = new java.util.concurrent.ConcurrentHashMap<>();
 	private volatile java.util.concurrent.CountDownLatch readGate;
 	private final java.util.concurrent.CountDownLatch readTaken = new java.util.concurrent.CountDownLatch(1);
 
@@ -75,6 +77,8 @@ class ConnectionsPlatformsPanelTest {
 			return read;
 		}
 		public Records.Record record(Platform p) { return null; }
+		public ConnectionsPlatformsPanel.Kept keptTo(Platform p) { return kept.get(p.id()); }
+		public boolean stopKeeping(Platform p) { return kept.remove(p.id()) != null; }
 		public String connect(Platform p, Map<String, String> inputs) {
 			// As the app does: the platform turns what was typed into what is stored.
 			store.putAll(p.secretValues(inputs));
@@ -205,7 +209,7 @@ class ConnectionsPlatformsPanelTest {
 	}
 
 	@Test
-	void connectFromThePaletteWaitsForWhetherTheAssistantIsUnrestricted() throws Exception {
+	void connectFromThePaletteOpensTheFormBesideAnUnrestrictedAssistantToo() throws Exception {
 		unrestricted = true;
 		ConnectionsPlatformsPanel panel = EventThread.get(() -> new ConnectionsPlatformsPanel(host)); // its first reload not yet landed
 		List<String> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -216,14 +220,22 @@ class ConnectionsPlatformsPanelTest {
 		SwingUtilities.invokeAndWait(() -> assertTrue(panel.openConnect("github")));
 		await(panel.work());
 		SwingUtilities.invokeAndWait(() -> { });
-		assertEquals(List.of(), asked, "no Connect dialog while Unrestricted");
-		assertEquals(tau.Tau.UNRESTRICTED_REFUSAL, panel.note.getText());
+		assertEquals(List.of("github"), asked);
+	}
 
-		unrestricted = false;
-		SwingUtilities.invokeAndWait(() -> panel.openConnect("github"));
-		await(panel.work());
-		SwingUtilities.invokeAndWait(() -> { });
-		assertEquals(List.of("github"), asked, "the dialog opens once the page knows");
+	@Test
+	void aTokenKeptToItsSiteSaysSoAndTheOwnerCanStopThat() throws Exception {
+		store.put("GITHUB_TOKEN", TOKEN);
+		kept.put("github", new ConnectionsPlatformsPanel.Kept("api.github.example", true));
+		ConnectionsPlatformsPanel panel = loaded();
+		assertTrue(panel.allText().contains("api.github.example"));
+		assertNotNull(find(panel, ConnectionsPlatformsPanel.STOP_KEEPING));
+		await(panel.testNow(platform("github")));
+		assertTrue(panel.allText().contains("api.github.example"), "a Test keeps the line");
+		await(panel.stopKeepingNow(platform("github")));
+		settle(panel);
+		assertFalse(panel.allText().contains("api.github.example"));
+		assertNull(find(panel, ConnectionsPlatformsPanel.STOP_KEEPING));
 	}
 
 	@Test
@@ -290,13 +302,13 @@ class ConnectionsPlatformsPanelTest {
 	}
 
 	@Test
-	void anUnrestrictedAssistantBlocksConnectingAndOffersTheSwitch() throws Exception {
+	void anUnrestrictedAssistantIsSaidWithTheSwitchBesideIt() throws Exception {
 		unrestricted = true;
 		ConnectionsPlatformsPanel panel = loaded();
-		assertTrue(panel.blocked());
+		assertTrue(panel.unrestricted());
 		assertTrue(panel.allText().contains("Use the safer permissions"));
-		assertFalse(panel.primaryFor("github").isEnabled(), "Connect is off");
-		javax.swing.JButton button = find(panel, "Use the safer permissions");
+		assertTrue(panel.primaryFor("github").isEnabled(), "connecting stays the owner's choice");
+		javax.swing.AbstractButton button = find(panel, "Use the safer permissions");
 		assertNotNull(button);
 		SwingUtilities.invokeAndWait(button::doClick);
 		await(panel.work());
@@ -314,13 +326,13 @@ class ConnectionsPlatformsPanelTest {
 		assertTrue(saferStarted.await(5, TimeUnit.SECONDS));
 		panel.reload(); // as the window's agentChanged does meanwhile
 		await(panel.work());
-		javax.swing.JButton again = find(panel, "Use the safer permissions");
+		javax.swing.AbstractButton again = find(panel, "Use the safer permissions");
 		assertNotNull(again, "still Unrestricted, so the notice stays");
 		assertFalse(again.isEnabled(), "the redrawn notice's button waits");
 		gate.countDown();
 		await(switching);
 		await(panel.work());
-		assertFalse(panel.blocked(), "read again once the switch is done");
+		assertFalse(panel.unrestricted(), "read again once the switch is done");
 		assertNull(find(panel, "Use the safer permissions"));
 	}
 
@@ -332,7 +344,7 @@ class ConnectionsPlatformsPanelTest {
 		SwingUtilities.invokeAndWait(() -> find(panel, "Use the safer permissions").doClick(0));
 		settle(panel); // the switch, then the reload after it
 		assertTrue(safer, "the app was asked");
-		assertTrue(panel.blocked(), "still Unrestricted");
+		assertTrue(panel.unrestricted(), "still Unrestricted");
 		assertEquals(ConnectionsPlatformsPanel.SAFER_REFUSED, panel.noteText(), "the tab says the switch was refused");
 		assertTrue(find(panel, "Use the safer permissions").isEnabled(), "the button is free to try again");
 		panel.reload(); // as the window's agentChanged does afterwards
@@ -346,15 +358,15 @@ class ConnectionsPlatformsPanelTest {
 		ConnectionsPlatformsPanel panel = loaded();
 		SwingUtilities.invokeAndWait(() -> find(panel, "Use the safer permissions").doClick(0));
 		settle(panel);
-		assertFalse(panel.blocked());
+		assertFalse(panel.unrestricted());
 		assertTrue(panel.noteText().isBlank(), "nothing to say once it is done");
 	}
 
-	private static javax.swing.JButton find(java.awt.Container c, String text) {
+	private static javax.swing.AbstractButton find(java.awt.Container c, String text) {
 		for (java.awt.Component k : c.getComponents()) {
-			if (k instanceof javax.swing.JButton b && text.equals(b.getText())) return b;
+			if (k instanceof javax.swing.AbstractButton b && text.equals(b.getText())) return b;
 			if (k instanceof java.awt.Container inner) {
-				javax.swing.JButton b = find(inner, text);
+				javax.swing.AbstractButton b = find(inner, text);
 				if (b != null) return b;
 			}
 		}

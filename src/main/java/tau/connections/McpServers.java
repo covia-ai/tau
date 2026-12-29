@@ -16,11 +16,7 @@ import convex.core.data.AString;
  * included.
  *
  * <p>Nothing half-added stays: a server is recorded, and its token stored,
- * only after its Test passes. Adding one with a token is refused while the
- * owner's assistant is Unrestricted, as connecting a platform is: an
- * Unrestricted agent and the owner's connections are never there together
- * (docs/CONNECTIONS.md, "An Unrestricted agent"). Removing deletes the record
- * and the token.</p>
+ * only after its Test passes. Removing deletes the record and the token.</p>
  */
 public final class McpServers {
 
@@ -41,16 +37,11 @@ public final class McpServers {
 		/** Token {@code name}, opened in memory, or null. */
 		String readSecret(String name);
 
-		/** Whether the owner's assistant is Unrestricted. */
-		boolean assistantUnrestricted();
-
 		/**
 		 * Access through the venue {@code venue} gives, as the person {@code did}
-		 * names (null before either is there), with {@code unrestricted} saying
-		 * whether their assistant is Unrestricted.
+		 * names (null before either is there).
 		 */
-		static Access of(java.util.function.Supplier<tau.EmbeddedVenue> venue, java.util.function.Supplier<String> did,
-				java.util.function.BooleanSupplier unrestricted) {
+		static Access of(java.util.function.Supplier<tau.EmbeddedVenue> venue, java.util.function.Supplier<String> did) {
 			return new Access() {
 				@Override
 				public AString owner() {
@@ -89,11 +80,6 @@ public final class McpServers {
 					McpServersAdapter a = adapter();
 					return (o == null || a == null) ? null : a.token(o, name);
 				}
-
-				@Override
-				public boolean assistantUnrestricted() {
-					return unrestricted.getAsBoolean();
-				}
 			};
 		}
 	}
@@ -105,9 +91,6 @@ public final class McpServers {
 		}
 	}
 
-	/** Why nothing can be added while the assistant may do everything. */
-	public static final String UNRESTRICTED = "Your assistant is Unrestricted, so it could use any stored token. "
-		+ "Switch it to the safer permissions before adding a server with a token.";
 	static final String NOT_READY = "Your Home isn't running yet. Nothing was saved; try again in a moment.";
 
 	/** Why a signed-in server's token isn't replaced or removed by hand. */
@@ -185,7 +168,6 @@ public final class McpServers {
 		String problem = problem(label, url);
 		if (problem != null) return new Outcome(null, null, problem);
 		boolean withToken = token != null && !token.isBlank();
-		if (withToken && access.assistantUnrestricted()) return new Outcome(null, null, UNRESTRICTED);
 		String name = McpServer.slug(label);
 		String checked = McpServer.checkUrl(url);
 		McpProbe.Result r = probe.run(checked, withToken ? token.strip() : null);
@@ -275,7 +257,6 @@ public final class McpServers {
 		if (owner == null || a == null || s == null) return new Outcome(null, null, "That server isn't added.");
 		if (signedIn(s)) return new Outcome(s, null, SIGNED_IN);
 		if (token == null || token.isBlank()) return new Outcome(s, null, "Paste the new token.");
-		if (access.assistantUnrestricted()) return new Outcome(s, null, UNRESTRICTED);
 		McpProbe.Result r = probe.run(s.url(), token.strip());
 		if (!r.ok()) return new Outcome(s, r, null);
 		String secret = McpServer.secretName(s.name());
@@ -310,10 +291,9 @@ public final class McpServers {
 		}
 	}
 
-	/** Why no browser sign-in may start now, or null: as for adding a server with a token. */
+	/** Why no browser sign-in may start now, or null. */
 	public String signInRefusal() {
-		if (access.owner() == null || access.adapter() == null) return NOT_READY;
-		return access.assistantUnrestricted() ? UNRESTRICTED : null;
+		return (access.owner() == null || access.adapter() == null) ? NOT_READY : null;
 	}
 
 	/**
@@ -339,7 +319,6 @@ public final class McpServers {
 		if (before != null && !bearerSecret.equals(before.secret())) {
 			return new Outcome(null, null, "You already have a server called " + name + ". Remove it first to sign in instead.");
 		}
-		if (access.assistantUnrestricted()) return new Outcome(null, null, UNRESTRICTED);
 		String token = access.readSecret(bearerSecret);
 		if (token == null) return new Outcome(null, null, "The sign-in left no token for it. Sign in again.");
 		McpProbe.Result r = probe.run(checked, token);

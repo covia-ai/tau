@@ -88,17 +88,18 @@ class AgentInspectorLabelsTest {
 			0, 0, "{}", List.of());
 	}
 
+	private static AgentInfo.Summary wide() {
+		return new AgentInfo.Summary("Tau", "Tau", "did:key:zTau", "did:key:zMe", "Sam", true, "SLEEPING",
+			null, 0, 0, null, null, null, true, List.of("Read your workspace"), List.of(), List.of(), List.of(), List.of(),
+			0, 0, "{}", null);
+	}
+
 	@Test
-	void unrestrictedIsOfferedOnlyWhenNothingConnectedStopsIt() throws Exception {
+	void unrestrictedIsAlwaysOfferedAndSaysWhatItReachesOnceOn() throws Exception {
 		javax.swing.JPanel parent = new javax.swing.JPanel();
-		AgentInspector.Choice free = new AgentInspector.Choice(b -> { }, List.of(), () -> { });
+		AgentInspector.Choice free = new AgentInspector.Choice(b -> { }, null), beside = new AgentInspector.Choice(b -> { }, "what it reaches");
 		assertEquals(List.of(AgentInspector.MAKE_UNRESTRICTED), labels(AgentInspector.choiceActions(parent, scoped(), free)));
-		List<String> connected = List.of("GitHub", "Tavily");
-		AgentInspector.Choice held = new AgentInspector.Choice(b -> { }, connected, () -> { });
-		assertEquals(List.of(AgentInspector.OPEN_CONNECTIONS), labels(AgentInspector.choiceActions(parent, scoped(), held)),
-			"no option that is bound to be refused, and the way to what stops it");
-		String locked = rendered(AgentInspector.document(scoped(), null, held));
-		assertTrue(locked.contains(tau.UnrestrictedGuard.unavailable(connected)), "says why, from the guard's own list");
+		assertTrue(rendered(AgentInspector.document(wide(), null, beside)).contains("what it reaches"));
 	}
 
 	@Test

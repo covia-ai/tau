@@ -30,7 +30,6 @@ import tau.ui.components.Labels;
 import tau.ui.components.ModelSelector;
 import tau.ui.components.Scrolls;
 import tau.ui.components.SelectableText;
-import tau.ui.components.Styles;
 import tau.ui.components.TextArea;
 import net.miginfocom.swing.MigLayout;
 
@@ -74,18 +73,6 @@ public final class NewAgentPanel extends JPanel {
 	/** What Unrestricted means, wrapping under the option so it is never cut off. */
 	private final SelectableText unrestrictedHint = SelectableText.description(
 		"Lets it do anything you can, without checking with you first.").small().unfocusable();
-	/** Why Unrestricted isn't on offer now: what is connected, in amber. Hidden when nothing is. */
-	private final SelectableText unrestrictedBlocked = SelectableText.description(" ").small().tone(Styles.WARNING).unfocusable();
-	/** Closes the form and goes to Connections, under the reason Unrestricted is off; shown only with somewhere to go. */
-	private final tau.ui.components.PressButton openConnections = Buttons.action("Open Connections", this::goToConnections);
-	/** Where Open Connections goes; null: the button stays hidden. */
-	private Runnable toConnections;
-	/** Set when the form was closed to go to Connections. */
-	private boolean wentToConnections;
-	/** Closes the open form; set while it shows. */
-	private Runnable close;
-	/** What is connected that keeps Unrestricted off; empty when nothing is. */
-	private List<String> blockers = List.of();
 	private final SelectableText permissions = descriptionArea();
 	private final SelectableText note = descriptionArea();
 	/** The private template's model: one of those Ollama has on this computer. */
@@ -178,10 +165,6 @@ public final class NewAgentPanel extends JPanel {
 		unrestricted.addActionListener(e -> updatePermissions());
 		add(unrestricted, "skip, hidemode 3");
 		add(unrestrictedHint, "skip, growx, wmin 0, gapleft 24, hidemode 3");
-		unrestrictedBlocked.setVisible(false);
-		add(unrestrictedBlocked, "skip, growx, wmin 0, gapleft 24, gaptop 4, hidemode 3");
-		openConnections.setVisible(false);
-		add(openConnections, "skip, gapleft 24, gaptop 4, growx 0, hidemode 3");
 		JPanel gap = new JPanel(); // the room the option had under it
 		gap.setOpaque(false);
 		add(gap, "skip, h 8!, hidemode 3");
@@ -208,48 +191,6 @@ public final class NewAgentPanel extends JPanel {
 		return new Dimension(com.formdev.flatlaf.util.UIScale.scale(500), super.getPreferredSize().height);
 	}
 
-	/**
-	 * Keeps Unrestricted off while {@code connected} is (empty: offered
-	 * again), saying why under the option, from the same list the guard
-	 * checks when the agent is made.
-	 */
-	public void blockUnrestricted(List<String> connected) {
-		blockers = (connected == null) ? List.of() : List.copyOf(connected);
-		boolean blocked = !blockers.isEmpty();
-		if (blocked) unrestricted.setSelected(false);
-		unrestricted.setEnabled(!blocked);
-		unrestrictedBlocked.setText(blocked ? tau.UnrestrictedGuard.unavailable(blockers) : " ");
-		unrestrictedBlocked.setVisible(blocked && unrestricted.isVisible());
-		openConnections.setVisible(unrestrictedBlocked.isVisible() && toConnections != null);
-		updatePermissions();
-		revalidate();
-		// Only an open form: the answer can land after the dialog closed, and
-		// packing a disposed dialog would make its native window again.
-		java.awt.Window w = SwingUtilities.getWindowAncestor(this);
-		if (w != null && w.isShowing()) w.pack();
-	}
-
-	/** What keeps Unrestricted off now; empty when nothing does. For tests. */
-	List<String> unrestrictedBlockers() {
-		return blockers;
-	}
-
-	/** The form closes and {@code go} runs: Open Connections, under the reason Unrestricted is off. */
-	public void offerConnections(Runnable go) {
-		toConnections = go;
-		openConnections.setVisible(unrestrictedBlocked.isVisible() && go != null);
-	}
-
-	private void goToConnections() {
-		wentToConnections = true;
-		if (close != null) close.run();
-	}
-
-	/** Whether the form was closed to go to Connections; for tests. */
-	boolean wentToConnections() {
-		return wentToConnections;
-	}
-
 	/** Shows the shared form in a modal dialog, returning null when cancelled. */
 	public static Options showDialog(Component parent, String currentModelOp, Map<String, List<String>> served) {
 		return showDialog(parent, currentModelOp, served, PrivateAgent.Ollama.UNKNOWN, null);
@@ -261,21 +202,7 @@ public final class NewAgentPanel extends JPanel {
 	 */
 	public static Options showDialog(Component parent, String currentModelOp, Map<String, List<String>> served,
 			PrivateAgent.Ollama ollama, Supplier<CompletableFuture<PrivateAgent.Ollama>> recheck) {
-		return showDialog(parent, currentModelOp, served, ollama, recheck, null);
-	}
-
-	/** As above; {@code blockers}: what is connected, read off the event thread, keeping Unrestricted off (null: none). */
-	public static Options showDialog(Component parent, String currentModelOp, Map<String, List<String>> served,
-			PrivateAgent.Ollama ollama, Supplier<CompletableFuture<PrivateAgent.Ollama>> recheck,
-			CompletableFuture<List<String>> blockers) {
-		return showDialog(parent, currentModelOp, served, ollama, recheck, blockers, null);
-	}
-
-	/** As above; {@code openConnections} goes to Connections from the form, closing it (null: not offered). */
-	public static Options showDialog(Component parent, String currentModelOp, Map<String, List<String>> served,
-			PrivateAgent.Ollama ollama, Supplier<CompletableFuture<PrivateAgent.Ollama>> recheck,
-			CompletableFuture<List<String>> blockers, Runnable openConnections) {
-		return showDialog(parent, currentModelOp, served, ollama, recheck, blockers, openConnections, List.of(), null);
+		return showDialog(parent, currentModelOp, served, ollama, recheck, List.of(), null);
 	}
 
 	/**
@@ -286,31 +213,22 @@ public final class NewAgentPanel extends JPanel {
 	 */
 	public static Options showDialog(Component parent, String currentModelOp, Map<String, List<String>> served,
 			PrivateAgent.Ollama ollama, Supplier<CompletableFuture<PrivateAgent.Ollama>> recheck,
-			CompletableFuture<List<String>> blockers, Runnable openConnections,
 			List<tau.model.Providers.Model> included, java.util.function.Consumer<ModelSelector> shown) {
 		NewAgentPanel panel = new NewAgentPanel(currentModelOp, served, ollama, recheck);
 		panel.offerIncluded(included);
-		panel.offerConnections(openConnections);
-		if (shown == null) return create(panel, parent, blockers, openConnections);
+		if (shown == null) return create(panel, parent);
 		shown.accept(panel.model);
 		try {
-			return create(panel, parent, blockers, openConnections);
+			return create(panel, parent);
 		} finally {
 			shown.accept(null);
 		}
 	}
 
-	private static Options create(NewAgentPanel panel, Component parent, CompletableFuture<List<String>> blockers,
-			Runnable openConnections) {
-		if (blockers != null) {
-			blockers.thenAccept(list -> SwingUtilities.invokeLater(() -> panel.blockUnrestricted(list)));
-		}
+	private static Options create(NewAgentPanel panel, Component parent) {
 		while (true) {
 			SwingUtilities.invokeLater(panel.name::requestFocusInWindow);
-			if (!panel.ask(parent)) {
-				if (panel.wentToConnections && openConnections != null) SwingUtilities.invokeLater(openConnections);
-				return null;
-			}
+			if (!panel.ask(parent)) return null;
 			Options options = panel.options();
 			if (options != null) return options;
 			Dialogs.warn(parent, "New agent", "Give the agent a name and a model.");
@@ -326,7 +244,6 @@ public final class NewAgentPanel extends JPanel {
 		create.addActionListener(e -> pane.setValue(create));
 		cancel.addActionListener(e -> pane.setValue(cancel));
 		create.setEnabled(canCreate());
-		close = () -> pane.setValue(cancel);
 		Consumer<Boolean> follow = create::setEnabled;
 		canCreate.add(follow);
 		try {
@@ -434,8 +351,6 @@ public final class NewAgentPanel extends JPanel {
 		model.setVisible(!priv);
 		unrestricted.setVisible(!priv);
 		unrestrictedHint.setVisible(!priv);
-		unrestrictedBlocked.setVisible(!priv && !blockers.isEmpty());
-		openConnections.setVisible(unrestrictedBlocked.isVisible() && toConnections != null);
 		if (priv) unrestricted.setSelected(false);
 		Object was = localModel.getSelectedItem();
 		localModel.removeAllItems();

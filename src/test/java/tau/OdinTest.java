@@ -271,7 +271,7 @@ class OdinTest {
 
 	@Test
 	void odinStoresNoPlatformKeyBesideAnUnrestrictedAgent() throws Exception {
-		// Connections and an Unrestricted agent never coexist: the owner's screens refuse it, and so does sudo.
+		// Only the owner puts a connection beside an Unrestricted agent, on their own screens: never sudo.
 		AString user = Strings.create(venue.did() + ":u:odin-wide-keys");
 		venue.engine().getVenueState().users().ensure(user.toString());
 		venue.engine().jobs().invokeInternal("v/ops/agent/create",

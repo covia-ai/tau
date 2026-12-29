@@ -140,7 +140,8 @@ only by them. A god gives an agent its config inline, where the bridge can read
 what it gives (`GivenCaps`), and never changes whose authority an agent acts
 with. While anything of the
 user's is connected, the bridge refuses to create an agent with no caps or
-to give one caps that make it Unrestricted, naming what is connected
+to give one caps that make it Unrestricted, naming what is connected: only
+the user can accept that, on Tau's screens
 ([CONNECTIONS.md](CONNECTIONS.md)). Covia records the
 god-to-user handover in the route. A seed
 goes by reference only; the bridge refuses a literal one. A god may also have

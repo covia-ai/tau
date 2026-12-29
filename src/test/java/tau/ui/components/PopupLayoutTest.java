@@ -17,7 +17,6 @@ import org.junit.jupiter.api.Test;
 
 import com.formdev.flatlaf.util.UIScale;
 
-import tau.UnrestrictedGuard;
 import tau.ui.ChangesLook;
 import tau.ui.LAF;
 import tau.ui.chat.NewAgentPanel;
@@ -34,15 +33,13 @@ class PopupLayoutTest {
 
 	@Test
 	void nothingIsCutShortAndNoPopupRunsWide() {
-		List<String> connected = List.of("GitHub", "Tavily", "your connected Google account");
-		String why = UnrestrictedGuard.unavailable(connected);
+		String why = tau.ui.inspect.AgentInspector.unrestrictedWarning("Research partner") + "\n\n"
+			+ "GitHub, Tavily and your connected Google account can be used for anything they allow. ".repeat(4);
 		for (String theme : List.of(LAF.TAU_DARK, LAF.TAU_LIGHT)) {
 			LAF.init(theme, null, null, false, null);
 			List<String> problems = new ArrayList<>();
-			pane(theme + " kept scoped", Dialogs.message("Tau kept Research partner scoped", why),
-				new Object[] { "Open Connections", "OK" }, problems);
-			pane(theme + " create scoped", Dialogs.message("Create Research partner with the scoped set?", why),
-				new Object[] { "Create it scoped", "Cancel" }, problems);
+			pane(theme + " unrestricted", Dialogs.message("Make Research partner Unrestricted?", why),
+				new Object[] { "Create Unrestricted", "Create scoped", "Cancel" }, problems);
 			pane(theme + " created with warnings", Dialogs.message("Research partner is ready, but check its setup",
 				"skill name shared, first one used: work (w/skills/work, v/skills/tau-root/work)"),
 				new Object[] { "OK" }, problems);
@@ -51,7 +48,6 @@ class PopupLayoutTest {
 				new Object[] { "Remove", "Cancel" }, problems);
 			pane(theme + " plain words", Dialogs.body("word ".repeat(120)), new Object[] { "OK" }, problems);
 			NewAgentPanel form = new NewAgentPanel("v/models/anthropic/claude-opus-5-5", Map.of());
-			form.blockUnrestricted(connected);
 			laidOut(form, form.getPreferredSize().width);
 			check(theme + " new agent", form, problems);
 			ClampedText tool = new ClampedText(SelectableText.description("Search across the workspace and its connected sources. "

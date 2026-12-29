@@ -500,11 +500,6 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
-			public void openConnections() {
-				MainWindow.this.openConnections();
-			}
-
-			@Override
 			public void stopAgent(String agentId) {
 				app.stopAgent(agentId);
 			}
@@ -951,6 +946,16 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public tau.ui.settings.ConnectionsPlatformsPanel.Kept keptTo(tau.connections.Platform p) {
+				return app.keptTo(p);
+			}
+
+			@Override
+			public boolean stopKeeping(tau.connections.Platform p) {
+				return app.stopKeeping(p);
+			}
+
+			@Override
 			public String connect(tau.connections.Platform p, Map<String, String> inputs) {
 				return app.connectPlatform(p, inputs);
 			}
@@ -984,8 +989,7 @@ public final class MainWindow extends JFrame {
 			public void useSaferPermissions() {
 				app.useSaferPermissions();
 			}
-		}, tau.ui.settings.ConnectionsMcpPanel.Host.of(app::mcpServers, app::connectionSignIn, app::assistantUnrestricted,
-			app::useSaferPermissions),
+		}, tau.ui.settings.ConnectionsMcpPanel.Host.of(app::mcpServers, app::connectionSignIn),
 		new tau.ui.settings.ConnectionsWebPanel.Host() {
 			@Override
 			public List<String> trustedSites() {
@@ -1121,17 +1125,19 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
-			public boolean storeSecret(String name, String value) {
-				boolean stored = app.storeSecret(name, value);
-				updateModelChip(); // it may be the model's key
-				if (stored) app.keyStored(name);
-				return stored;
+			public String storeSecret(String name, String value) {
+				String problem = app.storeSecret(name, value);
+				javax.swing.SwingUtilities.invokeLater(() -> { // it may be the model's key
+					updateModelChip();
+					if (problem == null) app.keyStored(name);
+				});
+				return problem;
 			}
 
 			@Override
 			public boolean deleteSecret(String name) {
 				boolean deleted = app.deleteSecret(name);
-				updateModelChip();
+				javax.swing.SwingUtilities.invokeLater(MainWindow.this::updateModelChip);
 				return deleted;
 			}
 
@@ -2280,23 +2286,18 @@ public final class MainWindow extends JFrame {
 	 */
 	public void showAgentInfo(String agentId, int version, tau.AgentInfo.Summary info,
 			tau.chat.AgentActivity.Call call, boolean editable) {
-		showAgentInfo(agentId, version, info, call, editable, List.of());
+		showAgentInfo(agentId, version, info, call, editable, null);
 	}
 
-	/** As above; {@code blockers}: what is connected, so Unrestricted isn't offered (empty when nothing is). */
+	/** As above; {@code beside}: what it could do with what is connected, for one that is Unrestricted (null when there is nothing to say). */
 	public void showAgentInfo(String agentId, int version, tau.AgentInfo.Summary info,
-			tau.chat.AgentActivity.Call call, boolean editable, List<String> blockers) {
-		views.showAgent(agentId, version, info, call, editable, blockers);
+			tau.chat.AgentActivity.Call call, boolean editable, String beside) {
+		views.showAgent(agentId, version, info, call, editable, beside);
 	}
 
 	/** Agent {@code agentId}, asked for by the Agent tab, is made by the first message sent to it, still to come. */
 	public void showAgentNotMade(String agentId, int version) {
 		views.showNotMade(agentId, version);
-	}
-
-	/** Settings → Connections, on its Platforms tab: where what stops Unrestricted is disconnected. */
-	public void openConnections() {
-		showConnections(tau.ui.settings.IntegrationsPanel.PLATFORMS);
 	}
 
 	/** The agent on screen changed: its Agent tab, and the Connections tabs that show its permissions, are read again. */
@@ -2626,7 +2627,7 @@ public final class MainWindow extends JFrame {
 		}
 		tau.plan.PlanState plan = app.planState();
 		NewAgentPanel.Options options = NewAgentPanel.showDialog(this, app.defaultModelOp(), servedModels, ollama,
-			app::checkOllama, app.unrestrictedBlockers(), this::openConnections,
+			app::checkOllama,
 			plan == null ? java.util.List.of() : includedModels(plan), picker -> {
 				openPicker = picker;
 				if (picker == null) return;
@@ -2634,7 +2635,7 @@ public final class MainWindow extends JFrame {
 				picker.opened();
 			});
 		if (options != null) {
-			// Should Unrestricted be refused after all, the scoped set is offered in its place.
+			// Beside connections, the scoped set is offered in place of Unrestricted.
 			app.createAgent(options.name(), options.modelOp(), options.systemPrompt(), options.template().skill(),
 				options.caps(), options.isPrivate(), tau.model.AgentPermissions.caps(options.template(), false));
 		}

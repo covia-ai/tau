@@ -126,10 +126,6 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		/** Open the record of what was done (Jobs, until the Record view lands). */
 		default void openRecord() {
 		}
-
-		/** Open Settings → Connections, where what stops Unrestricted is disconnected. */
-		default void openConnections() {
-		}
 	}
 
 	/**
@@ -792,12 +788,12 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 	 */
 	public void showAgent(String agentId, int version, AgentInfo.Summary info, tau.chat.AgentActivity.Call call,
 			boolean editable) {
-		showAgent(agentId, version, info, call, editable, List.of());
+		showAgent(agentId, version, info, call, editable, null);
 	}
 
-	/** As above; {@code blockers}: what is connected, so Unrestricted isn't offered (empty when nothing is). */
+	/** As above; {@code beside}: what it could do with what is connected, for one that is Unrestricted (null when there is nothing to say). */
 	public void showAgent(String agentId, int version, AgentInfo.Summary info, tau.chat.AgentActivity.Call call,
-			boolean editable, List<String> blockers) {
+			boolean editable, String beside) {
 		if (!Objects.equals(agentId, this.agentId) || version != agentVersion) return;
 		agentShown = version;
 		if (info == null) noteAgent(() -> unreadable("Couldn't read this agent"));
@@ -811,7 +807,7 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 				editable ? text -> host.saveInstructions(agentId, text) : null,
 				() -> host.stopAgent(agentId),
 				info.standard() ? new AgentInspector.Choice(unrestricted -> host.setUnrestricted(agentId, unrestricted),
-					blockers, host::openConnections) : null,
+					beside) : null,
 				host::askAgain, limit -> host.saveTurnLimit(agentId, limit), () -> host.changeModel(agentId),
 				part -> host.restorePart(agentId, part), free -> host.searchFreely(agentId, free));
 			fill(slot, now);

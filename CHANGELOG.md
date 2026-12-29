@@ -35,6 +35,10 @@ identity.
   page names them and offers Tau's default again. An agent made for one kind of
   work uses your own version of its skill when you have one
   ([SKILLS.md](docs/SKILLS.md#what-the-assistant-starts-with)).
+- **An Unrestricted agent beside your connections is your choice.** Tau no
+  longer refuses it: it tells you what the agent could do, and keeps each
+  connected key that has one site to that site
+  ([CONNECTIONS.md](docs/CONNECTIONS.md#what-your-agent-may-do-with-a-connection)).
 - **Let an agent search without asking.** Once a chat has used your private
   data, every search asks you first. An agent's page now lets you turn that off
   for that agent, scheduled runs included

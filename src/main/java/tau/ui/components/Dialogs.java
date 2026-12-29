@@ -266,17 +266,6 @@ public final class Dialogs {
 			JOptionPane.QUESTION_MESSAGE, null, actions, actions[actions.length - 1]);
 	}
 
-	/**
-	 * News that something didn't happen, with a way to go and see to it:
-	 * {@code go} ("Open Connections") and OK, OK the default. True when
-	 * {@code go} is chosen.
-	 */
-	public static boolean warnWithAction(Component parent, String title, Object message, String go) {
-		Object[] options = { go, ok() };
-		return JOptionPane.showOptionDialog(parent, body(message), title, JOptionPane.OK_CANCEL_OPTION,
-			JOptionPane.WARNING_MESSAGE, null, options, options[1]) == 0;
-	}
-
 	/** A form in a dialog with OK and Cancel; true when accepted. */
 	public static boolean form(Component parent, String title, JComponent form) {
 		return confirm(parent, title, form);

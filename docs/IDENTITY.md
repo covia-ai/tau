@@ -283,9 +283,9 @@ own edits inside its project.
 
 *Unrestricted* is an explicit, labelled choice: in the New agent dialog, and
 for the main assistant on its page (*Make it Unrestricted…*), which says that
-its deletes and overwrites will not ask, scheduled runs included. Neither is
-taken while the owner has anything connected, since an Unrestricted agent
-could send its keys anywhere ([CONNECTIONS.md](CONNECTIONS.md#what-your-agent-may-do-with-a-connection)). An
+its deletes and overwrites will not ask, scheduled runs included, and what it
+could do with anything the owner has connected. Tau then keeps each connected
+key that has one site to it ([CONNECTIONS.md](CONNECTIONS.md#what-your-agent-may-do-with-a-connection)). An
 assistant from an older install keeps the caps it has, less any the scoped set
 has since given up (its rights over access tokens, unless granted since), and
 one still on the standard set is given the right to make envoys once; its

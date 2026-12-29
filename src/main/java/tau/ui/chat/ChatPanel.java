@@ -1584,7 +1584,7 @@ public final class ChatPanel extends JPanel {
 				}
 				if (bindingVersion != version) return name;
 				if (name == null) {
-					appendError("Couldn't store that as a secret. Nothing was sent; the message is still in the box.");
+					appendError("That wasn't stored as a secret. Nothing was sent; the message is still in the box.");
 				} else {
 					appendSystem("Kept " + found.kind() + " in your secrets as " + name
 						+ ". Your message wasn't sent; it now names the secret instead of the key."

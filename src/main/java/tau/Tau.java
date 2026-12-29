@@ -2246,6 +2246,7 @@ public final class Tau {
 		Thread t = new Thread(() -> {
 			String note;
 			try {
+				if (token != null && !token.isBlank() && !consent.store(v, id.userDID(v.did()), Discord.TOKEN_SECRET)) throw new NotStored();
 				Discord.configure(ownerClient(v, id), config.chat().agentId(), token, allow);
 				note = "Saved. The bot connects in a moment; message it on Discord to try it.";
 			} catch (Exception e) {
@@ -2330,6 +2331,7 @@ public final class Tau {
 		Thread t = new Thread(() -> {
 			String note;
 			try {
+				if (!consent.store(v, id.userDID(v.did()), Moltbook.KEY_SECRET)) throw new NotStored();
 				Moltbook.Registration r = Moltbook.register(name, description);
 				keepMoltbookKey(v, id, r.apiKey(), name, r.claimUrl(), r.verificationCode());
 				note = "Registered. Open the claim page and finish as the owner: an email, then a tweet.";
@@ -2351,6 +2353,7 @@ public final class Tau {
 		Thread t = new Thread(() -> {
 			String note;
 			try {
+				if (!consent.store(v, id.userDID(v.did()), Moltbook.KEY_SECRET)) throw new NotStored();
 				Moltbook.Account account = Moltbook.lookup(apiKey, null);
 				keepMoltbookKey(v, id, apiKey, account.name(), null, null);
 				note = "Connected as " + account.name() + ".";
@@ -2522,6 +2525,7 @@ public final class Tau {
 			try {
 				Venue user = ownerClient(v, id);
 				Moltbook.forgetKey(user);
+				releaseRule(v, id.userDID(v.did()), Moltbook.KEY_SECRET);
 				MoltbookAdapter moltbook = v.moltbook();
 				if (moltbook != null) moltbook.clearRecord(Strings.create(id.userDID(v.did())));
 				note = "Forgotten here. The account is still yours on Moltbook; connect it again with its key any time.";
@@ -2539,11 +2543,15 @@ public final class Tau {
 			String claimUrl, String verificationCode) throws Exception {
 		Venue user = ownerClient(v, id);
 		Moltbook.storeKey(user, apiKey.trim());
+		String did = id.userDID(v.did());
 		MoltbookAdapter moltbook = v.moltbook();
-		if (moltbook != null) {
-			moltbook.saveRecord(Strings.create(id.userDID(v.did())), Moltbook.record(name, claimUrl, verificationCode));
-		}
+		if (moltbook != null) moltbook.saveRecord(Strings.create(did), Moltbook.record(name, claimUrl, verificationCode));
 		v.durable();
+		// Moltbook was asked in between, long enough for an agent to have been made Unrestricted.
+		if (!UnrestrictedGuard.unrestrictedAgents(v, did).isEmpty()) {
+			keepWhatCameMeanwhile(v, did, () -> new KeyRules.Reach(List.of(
+				new KeyRules.Key("Moltbook", tau.connections.Grants.MOLTBOOK_SECRET, tau.connections.Grants.MOLTBOOK_SITE))));
+		}
 	}
 
 	/**
@@ -2696,15 +2704,39 @@ public final class Tau {
 	/**
 	 * Stores (or replaces) a secret in the acting user's encrypted store — the
 	 * same store and encryption {@code secret:set} uses, so {@code s/<name>}
-	 * references resolve it immediately.
+	 * references resolve it immediately. Asks first, and so waits for the owner,
+	 * when it connects something an Unrestricted agent of theirs could use. Blocks.
+	 *
+	 * @return null when it is stored, else why not, in words to show
 	 */
-	public boolean storeSecret(String name, String value) {
+	public String storeSecret(String name, String value) {
 		EmbeddedVenue v = venue;
-		if (v == null || !validSecretName(name) || value == null || value.isBlank()) return false;
+		if (!validSecretName(name)) return "Couldn't store it: names use letters, digits, dots, dashes, and underscores.";
 		// Covia makes this one: another in its place would leave the drives it opens out of reach for good.
-		if (DRIVES_KEY.equals(name)) return false;
-		String did = secretsDID(v);
-		if (did == null) return false;
+		if (DRIVES_KEY.equals(name)) return name + " is kept for the key that opens your personal files. Choose another name.";
+		String did = (v == null) ? null : secretsDID(v);
+		if (did == null || value == null || value.isBlank()) return "Couldn't store it.";
+		try {
+			if (!consent.store(v, did, name)) return NotStored.WORDS;
+		} catch (Exception e) {
+			log.warn("Could not keep {} to its site: {}", name, e.toString());
+			return APP_NAME + " couldn't check or set the rule that keeps this key to its site, so it wasn't stored.";
+		}
+		return putSecret(v, did, name, value) ? null : "Couldn't store it.";
+	}
+
+	/** The owner chose not to store a key beside an Unrestricted agent ({@link KeyConsent}). */
+	private static final class NotStored extends Exception {
+		private static final long serialVersionUID = 1L;
+		static final String WORDS = "You chose not to connect it. Nothing was saved.";
+
+		NotStored() {
+			super(WORDS);
+		}
+	}
+
+	/** Stores a secret, whatever it opens: the caller has seen to {@link #consent}. */
+	private boolean putSecret(EmbeddedVenue v, String did, String name, String value) {
 		try {
 			v.secrets(did, true).store(name, value.trim(), v.secretKey());
 			v.durable();
@@ -2716,6 +2748,43 @@ public final class Tau {
 		} catch (Exception e) {
 			log.warn("Could not store secret {}: {}", name, e.toString());
 			return false;
+		}
+	}
+
+	/** What asks the owner about an Unrestricted agent beside their connections. */
+	private final KeyConsent consent = new KeyConsent(this::askAboutKeys, this::displayNameFor);
+
+	/** Puts a question to the owner in a dialog and waits, from any thread; -1 when they chose nothing. */
+	private int askAboutKeys(String heading, String words, String... actions) {
+		int[] answer = { -1 };
+		Runnable show = () -> {
+			javax.swing.JComponent body = tau.ui.components.Dialogs.message(heading, words);
+			if (actions.length == 1) {
+				if (tau.ui.components.Dialogs.confirmDanger(window, "Permissions", body, actions[0])) answer[0] = 0;
+				return;
+			}
+			String[] all = java.util.Arrays.copyOf(actions, actions.length + 1);
+			all[actions.length] = "Cancel";
+			answer[0] = tau.ui.components.Dialogs.choose(window, "Permissions", body, all);
+		};
+		try {
+			if (SwingUtilities.isEventDispatchThread()) show.run();
+			else SwingUtilities.invokeAndWait(show);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		} catch (java.lang.reflect.InvocationTargetException e) {
+			log.warn("Could not ask about the connections: {}", String.valueOf(e.getCause()));
+		}
+		return answer[0];
+	}
+
+	/** Takes Tau's rule off secret {@code name}, which is gone, or it would bind whatever is next stored there. */
+	private static void releaseRule(EmbeddedVenue v, String did, String name) {
+		if (!UnrestrictedGuard.connectionKey(name)) return;
+		try {
+			KeyRules.release(v, did, "s/" + name);
+		} catch (Exception e) {
+			log.warn("Could not take the rule off {}: {}", name, e.toString());
 		}
 	}
 
@@ -2734,6 +2803,8 @@ public final class Tau {
 		String did = secretsDID(v);
 		if (did == null) return null;
 		try {
+			// A name already taken is kept: the key goes beside it, under a name that connects nothing.
+			if (!listSecretNames().contains(name) && !consent.store(v, did, name)) return null;
 			String stored = keepSecret(v.secrets(did, true), v.secretKey(), name, value.trim());
 			if (stored != null) v.durable();
 			return stored;
@@ -2783,7 +2854,9 @@ public final class Tau {
 		if (did == null) return false;
 		try {
 			covia.venue.SecretStore store = v.secrets(did, false);
-			if (store == null || !store.deleteIfPresent(Strings.create(name))) return false;
+			boolean gone = store != null && store.deleteIfPresent(Strings.create(name));
+			releaseRule(v, did, name); // whoever deleted it
+			if (!gone) return false;
 			v.durable();
 			return true;
 		} catch (Exception e) {
@@ -2803,10 +2876,6 @@ public final class Tau {
 		return (did == null) ? null : v.clientAs(did);
 	}
 
-	/** Why connecting is refused while the assistant may do everything: one sentence for the screen. */
-	public static final String UNRESTRICTED_REFUSAL = "Your assistant is Unrestricted, so it could send a connected "
-		+ "token anywhere. Switch it to the safer permissions first.";
-
 	/**
 	 * The owner's main assistant's caps as its record holds them: null when it
 	 * has no record yet (it will be made with the scoped set) or while acting
@@ -2823,7 +2892,7 @@ public final class Tau {
 		return (caps == null) ? covia.venue.Config.UNRESTRICTED : caps;
 	}
 
-	/** Whether the owner's main assistant is Unrestricted, so no connection may be made for it. */
+	/** Whether the owner's main assistant is Unrestricted. */
 	public boolean assistantUnrestricted() {
 		ACell caps = assistantCaps();
 		return caps != null && tau.model.AgentPermissions.unrestricted(caps);
@@ -2901,7 +2970,7 @@ public final class Tau {
 		boolean give = app != null && !app.envoysGiven(owner);
 		ACell running = (did == null) ? null : convex.core.lang.RT.getIn(v.agentRecord(did, mainAgentId()), "config");
 		boolean changed = changeAssistantCaps(current -> {
-			ACell next = tau.model.ModelUse.bind(boundCaps(current, names, accounts), running);
+			ACell next = tau.model.ModelUse.bind(boundCaps(current, names, accounts, secret -> KeyRules.site(v, did, "s/" + secret)), running);
 			return give ? tau.model.AgentPermissions.withEnvoys(next) : next;
 		});
 		if (give && changed) app.saveEnvoysGiven(owner);
@@ -2915,15 +2984,32 @@ public final class Tau {
 	 * Package-visible for tests.
 	 */
 	static ACell boundCaps(ACell current, List<String> names, List<String> accounts) {
+		return boundCaps(current, names, accounts, secret -> null);
+	}
+
+	/**
+	 * As above; {@code ruled} gives the site one of the owner's rules keeps a
+	 * secret to, null when none does. Only the owner makes a rule, so it is as
+	 * good a source as their Connect for a platform whose site is theirs, once
+	 * an assistant that was Unrestricted holds no binding to say.
+	 */
+	static ACell boundCaps(ACell current, List<String> names, List<String> accounts,
+			java.util.function.UnaryOperator<String> ruled) {
 		ACell next = tau.connections.Grants.narrow(current);
 		if (accounts != null) next = tau.connections.Grants.syncAccounts(next, accounts);
 		for (tau.connections.Platform p : tau.connections.Catalogue.get().platforms()) {
 			// A web search key is Tau's to send for the owner, never an agent's to use.
-			// A site-based platform's address comes only from the owner's Connect, never from
-			// the workspace record an agent could write: left unbound, its card asks to connect again.
-			if (!p.bindsAtLaunch()) continue;
 			List<String> held = p.secretNames().stream().filter(names::contains).toList();
 			if (held.isEmpty() || tau.connections.Grants.boundOrigin(next, held.get(0)) != null) continue;
+			// A site-based platform's address comes only from the owner's Connect, or a rule of theirs, never
+			// from the workspace record an agent could write: left unbound, its card asks to connect again.
+			if (p.siteBased() && !p.webSearch()) {
+				String site = ruled.apply(held.get(0));
+				// A rule naming some other address holds the key back; it is no reason to grant it there.
+				if (site != null && p.allowsHost(KeyRules.host(site))) next = tau.connections.Grants.connect(next, held, site);
+				continue;
+			}
+			if (!p.bindsAtLaunch()) continue;
 			next = tau.connections.Grants.connect(next, held, tau.connections.Grants.origin(p.host()));
 		}
 		return next;
@@ -3012,6 +3098,7 @@ public final class Tau {
 		boolean done;
 		try {
 			runOp(v.clientAs(did), "v/ops/oauth/disconnect", Maps.of("provider", provider));
+			KeyRules.release(v, did, tau.connections.Grants.OAUTH + provider);
 			done = true;
 		} catch (Exception e) {
 			log.warn("Could not disconnect the {} account: {}", provider, e.toString());
@@ -3024,7 +3111,7 @@ public final class Tau {
 
 	/**
 	 * Whether the assistant can use platform {@code p}: each of its stored
-	 * secrets bound to an address. False while it is Unrestricted.
+	 * secrets bound to an address, or any stored one while it is Unrestricted.
 	 */
 	public boolean platformBound(tau.connections.Platform p) {
 		if (p.webSearch()) {
@@ -3034,9 +3121,9 @@ public final class Tau {
 		}
 		ACell caps = assistantCaps();
 		if (caps == null) return true; // made with the scoped set, and bound when first ready
-		if (tau.model.AgentPermissions.unrestricted(caps)) return false;
 		List<String> names = listSecretNames();
 		List<String> held = p.secretNames().stream().filter(names::contains).toList();
+		if (tau.model.AgentPermissions.unrestricted(caps)) return !held.isEmpty();
 		return !held.isEmpty() && held.stream().allMatch(n -> tau.connections.Grants.boundOrigin(caps, n) != null);
 	}
 
@@ -3061,20 +3148,26 @@ public final class Tau {
 		}
 		covia.grid.Venue owner = ownerClient();
 		if (owner == null) return "Your Home isn't running yet. Nothing was saved; try again in a moment.";
-		if (assistantUnrestricted()) return UNRESTRICTED_REFUSAL;
 		EmbeddedVenue cv = venue;
-		String wide = (cv == null) ? null : UnrestrictedGuard.connectRefusal(cv, secretsDID(cv));
-		if (wide != null) return wide;
-		for (String other : p.secretNames()) {
-			if (!values.containsKey(other)) deleteSecret(other); // the other kind of token, if one was stored
+		String did = secretsDID(cv);
+		String origin = tau.connections.Grants.origin(host);
+		try {
+			if (!consent.store(cv, did, p.name(), List.copyOf(values.keySet()), origin)) return NotStored.WORDS;
+		} catch (Exception e) {
+			log.warn("Could not keep the {} key to its site: {}", p.id(), e.toString());
+			return APP_NAME + " couldn't check or set the rule that keeps this token to its site, so nothing was saved.";
 		}
 		for (Map.Entry<String, String> s : values.entrySet()) {
-			if (!storeSecret(s.getKey(), s.getValue())) return "Couldn't save the token. Nothing else was changed.";
+			if (!putSecret(cv, did, s.getKey(), s.getValue())) {
+				return "Couldn't save the token. If " + p.name() + " was connected before, connect it again.";
+			}
+		}
+		for (String other : p.secretNames()) {
+			if (!values.containsKey(other)) deleteSecret(other); // the other kind of token, if one was stored
 		}
 		// These secret names, usable only at this address, bound before anything uses them. A web search
 		// key gets no grant at all: Tau's web gateway sends it to its provider for the owner, after its own checks.
 		List<String> names = List.copyOf(values.keySet());
-		String origin = tau.connections.Grants.origin(host);
 		boolean bound = changeAssistantCaps(caps -> p.webSearch() ? tau.connections.Grants.disconnect(caps, p.secretNames())
 			: tau.connections.Grants.connect(tau.connections.Grants.disconnect(caps, p.secretNames()), names, origin));
 		try {
@@ -3083,8 +3176,48 @@ public final class Tau {
 			log.warn("Could not write the {} connection record: {}", p.id(), e.toString());
 			if (p.siteBased()) return "The token is saved, but Tau couldn't record your site. Try connecting again.";
 		}
-		if (!bound && !p.webSearch()) return "The token is saved, but your assistant can't use it yet. Try connecting again.";
+		if (!bound && !p.webSearch() && !assistantUnrestricted()) return "The token is saved, but your assistant can't use it yet. Try connecting again.";
 		return null;
+	}
+
+	/** Where rules keep every key stored for {@code p}, for every agent, as its card says it; null when any is kept nowhere. Blocks. */
+	public tau.ui.settings.ConnectionsPlatformsPanel.Kept keptTo(tau.connections.Platform p) {
+		EmbeddedVenue v = venue;
+		String did = (v == null) ? null : secretsDID(v);
+		if (did == null) return null;
+		List<String> stored = listSecretNames();
+		try {
+			KeyRules.Kept k = KeyRules.kept(v, did, p.secretNames().stream().filter(stored::contains).map(n -> "s/" + n).toList());
+			if (k == null) return null;
+			return new tau.ui.settings.ConnectionsPlatformsPanel.Kept(k.site().replaceFirst("^https://", "").replaceFirst("/$", ""), k.ours());
+		} catch (Exception e) {
+			log.warn("Could not read the rules on the {} key: {}", p.id(), e.toString());
+			return null;
+		}
+	}
+
+	/** Takes Tau's rule off {@code p}'s key, on the owner's word: only each agent's own permissions bind it then. Blocks. */
+	public boolean stopKeeping(tau.connections.Platform p) {
+		EmbeddedVenue v = venue;
+		String did = (v == null) ? null : secretsDID(v);
+		if (did == null) return false;
+		try {
+			for (String n : p.secretNames()) KeyRules.release(v, did, "s/" + n);
+			v.durable();
+			return true;
+		} catch (Exception e) {
+			log.warn("Could not take the rule off the {} key: {}", p.id(), e.toString());
+			return false;
+		}
+	}
+
+	/** The site {@code p}'s key is used at, for a platform whose site is the owner's: as bound in the assistant's caps, else as a rule keeps it. */
+	private String ownSite(tau.connections.Platform p) {
+		if (!p.siteBased()) return null;
+		String bound = tau.connections.Records.testSite(p, assistantCaps());
+		if (bound != null) return bound;
+		tau.ui.settings.ConnectionsPlatformsPanel.Kept kept = keptTo(p);
+		return (kept != null && p.allowsHost(kept.site())) ? kept.site() : null;
 	}
 
 	/**
@@ -3110,7 +3243,7 @@ public final class Tau {
 				log.warn("Could not read the {} connection: {}", p.id(), e.toString());
 			}
 		}
-		String site = tau.connections.Records.testSite(p, p.siteBased() ? assistantCaps() : null);
+		String site = ownSite(p);
 		tau.connections.PlatformTest.Result result = tau.connections.PlatformTest.STRICT.run(p, stored, site);
 		String host = p.siteBased() ? site : p.host();
 		if (did != null && host != null && !stored.isEmpty()) {
@@ -3130,8 +3263,7 @@ public final class Tau {
 	 */
 	public tau.connections.McpServers mcpServers() {
 		return new tau.connections.McpServers(tau.connections.McpServers.Access.of(() -> venue,
-			() -> { EmbeddedVenue v = venue; return (v == null || actingAsOperator) ? null : secretsDID(v); },
-			this::assistantUnrestricted), secret -> {
+			() -> { EmbeddedVenue v = venue; return (v == null || actingAsOperator) ? null : secretsDID(v); }), secret -> {
 				tau.connections.signin.SignInKeeper k = connectionSignIns;
 				return k != null && k.signedIn(secret);
 			});
@@ -4231,9 +4363,8 @@ public final class Tau {
 	}
 
 	/**
-	 * As above; {@code scoped}: the caps to offer instead when Unrestricted is
-	 * refused because something is connected ("Create it scoped"), null to
-	 * offer nothing.
+	 * As above; {@code scoped}: the caps to offer instead of Unrestricted while
+	 * something is connected ("Create scoped"), null to offer nothing.
 	 */
 	public void createAgent(String rawName, String modelOp, String systemPrompt, String skill, ACell caps,
 			boolean privateAgent, ACell scoped) {
@@ -4260,29 +4391,20 @@ public final class Tau {
 			? tau.model.AgentTemplate.GENERAL.systemPrompt(name) : systemPrompt;
 		AppConfig.Chat chosen = new AppConfig.Chat(aid, base.operation(), chosenModel, chosenPrompt);
 		Thread t = new Thread(() -> {
-			// An Unrestricted agent could send the owner's connections' keys anywhere: not while any is connected.
-			java.util.List<String> connected = UnrestrictedGuard.unrestricted(caps)
-				? UnrestrictedGuard.exposed(v, did) : java.util.List.of();
-			if (!connected.isEmpty()) {
-				String why = UnrestrictedGuard.unavailable(connected);
-				SwingUtilities.invokeLater(() -> {
-					// Said where the owner clicked, with the way on; the chat keeps one line of it.
-					noteRefusal("I didn't create " + name + " Unrestricted. " + why);
-					if (scoped == null) {
-						tau.ui.components.Dialogs.warn(window, UnrestrictedGuard.UNAVAILABLE,
-							tau.ui.components.Dialogs.message("Tau didn't create " + name, why));
-					} else if (tau.ui.components.Dialogs.confirm(window, "New agent",
-						tau.ui.components.Dialogs.message("Create " + name + " with the scoped set?", why),
-						"Create it scoped")) {
-						createAgent(rawName, modelOp, systemPrompt, skill, scoped, privateAgent, null);
-					}
-				});
-				return;
+			// An Unrestricted agent could use the owner's connections as they can: said first, and theirs to accept.
+			if (UnrestrictedGuard.unrestricted(caps)) {
+				Boolean go = mayBeUnrestricted(v, did, name, "Create Unrestricted", false, scoped != null);
+				if (go == null) return;
+				if (!go) {
+					createAgent(rawName, modelOp, systemPrompt, skill, scoped, privateAgent, null);
+					return;
+				}
 			}
 			ChatSession making = new ChatSession(v.clientAs(did), chosen, id.name(), true).named(name).pinning(skill)
 				.withCaps(caps).waitingForModel(chosenModelSilence()).asPrivate(privateAgent);
 			try {
 				making.ensureAgent();
+				if (UnrestrictedGuard.unrestricted(caps)) keepWhatCameMeanwhile(v, did, () -> KeyRules.planned(v, did, assistantCaps()));
 				// Hold the model advisory for this agent's chat, which opens in another session.
 				toolWarnings.note(did + "/g/" + aid, making.setupWarnings());
 				// Its first message already goes by the owner's own version of the template's skill.
@@ -4310,27 +4432,45 @@ public final class Tau {
 		t.start();
 	}
 
-	/** The last refusal put in the chat, so trying again doesn't stack identical lines. */
-	private String lastRefusal;
-
-	/** Puts {@code line} in the chat as the record of a refusal, once: a repeat of the last one adds nothing. */
-	private void noteRefusal(String line) {
-		if (line.equals(lastRefusal)) return;
-		lastRefusal = line;
-		window.showSystemMessage(line);
+	/**
+	 * Asks the owner whether {@code name} is to be Unrestricted
+	 * ({@link KeyConsent#unrestricted}), and says so when it can't be. Off the
+	 * event thread.
+	 */
+	private Boolean mayBeUnrestricted(EmbeddedVenue v, String did, String name, String verb, boolean always, boolean scoped) {
+		try {
+			return consent.unrestricted(v, did, name, verb, always, scoped, this::assistantCaps);
+		} catch (Exception e) {
+			log.warn("Could not keep the connections' keys to their sites: {}", e.toString());
+			SwingUtilities.invokeLater(() -> tau.ui.components.Dialogs.warn(window, "Permissions",
+				tau.ui.components.Dialogs.message(name + " isn't Unrestricted", APP_NAME
+					+ " couldn't check or set the rules that keep your connections' keys to their own sites, so it stopped there ("
+					+ rootMessage(e) + ").")));
+			return null;
+		}
 	}
 
-	/**
-	 * What would stop a new agent being made Unrestricted now (empty when
-	 * nothing would), read off the event thread for the New agent form.
-	 */
-	public java.util.concurrent.CompletableFuture<java.util.List<String>> unrestrictedBlockers() {
-		EmbeddedVenue v = venue;
-		Identity id = identity;
-		if (v == null || id == null) return java.util.concurrent.CompletableFuture.completedFuture(java.util.List.of());
-		String did = actingDID(id, v);
-		return java.util.concurrent.CompletableFuture.supplyAsync(() -> UnrestrictedGuard.exposed(v, did),
-			covia.adapter.AAdapter.VIRTUAL_EXECUTOR);
+	/** Keeps what was connected while an agent was being made Unrestricted too: neither saw the other. Says so when it can't. */
+	private void keepWhatCameMeanwhile(EmbeddedVenue v, String did, java.util.concurrent.Callable<KeyRules.Reach> what) {
+		try {
+			KeyRules.keep(v, did, what.call().keys());
+			v.durable();
+		} catch (Exception e) {
+			log.warn("Could not keep the connections' keys to their sites: {}", e.toString());
+			SwingUtilities.invokeLater(() -> tau.ui.components.Dialogs.warn(window, "Permissions",
+				tau.ui.components.Dialogs.message("Check your connections", APP_NAME + " couldn't check that every connected key is kept to its "
+					+ "own site. The assistant's page and the cards in Connections say which are.")));
+		}
+	}
+
+	/** What the Unrestricted assistant can do with what is connected, for its page; null when nothing is. */
+	private String besideConnections(EmbeddedVenue v) {
+		try {
+			return KeyRules.held(v, secretsDID(v)).words("It");
+		} catch (Exception e) {
+			log.warn("Could not read the rules on the connections' keys: {}", e.toString());
+			return APP_NAME + " couldn't check which sites your connections' keys are kept to.";
+		}
 	}
 
 	/** Show the agent info screen for {@code agentId}. */
@@ -4359,9 +4499,9 @@ public final class Tau {
 			}
 			AgentInfo.Summary read = info;
 			tau.chat.AgentActivity.Call call = v.toolCall(did, agentId);
-			// What would stop Unrestricted, read now so Agent info says it before the owner tries.
-			java.util.List<String> blockers = standard ? UnrestrictedGuard.exposed(v, secretsDID(v)) : java.util.List.of();
-			SwingUtilities.invokeLater(() -> window.showAgentInfo(agentId, version, read, call, editable, blockers));
+			// What it could do with the owner's connections, for the page of one that is Unrestricted.
+			String beside = (standard && assistantUnrestricted()) ? besideConnections(v) : null;
+			SwingUtilities.invokeLater(() -> window.showAgentInfo(agentId, version, read, call, editable, beside));
 		}, "tau-agent-info");
 		t.setDaemon(true);
 		t.start();
@@ -4759,21 +4899,11 @@ public final class Tau {
 		String note;
 		try {
 			EmbeddedVenue v = venue;
-			String refused = setAgentCaps(v, (v == null) ? null : secretsDID(v), c, agentId, unrestricted, assistantCaps());
-			if (refused != null) {
-				java.util.List<String> connected = UnrestrictedGuard.exposed(v, secretsDID(v));
-				String why = connected.isEmpty() ? refused : UnrestrictedGuard.unavailable(connected);
-				SwingUtilities.invokeLater(() -> {
-					window.agentChanged();
-					noteRefusal(refused);
-					if (tau.ui.components.Dialogs.warnWithAction(window, UnrestrictedGuard.UNAVAILABLE,
-						tau.ui.components.Dialogs.message("Tau kept " + name + " scoped", why), "Open Connections")) {
-						window.openConnections();
-					}
-				});
-				return;
-			}
-			if (!unrestricted) bindConnections(); // stored tokens of fixed-address platforms, bound at once
+			if (unrestricted && !Boolean.TRUE.equals(mayBeUnrestricted(v, secretsDID(v), name, "Make it Unrestricted", true, false))) return;
+			ACell before = assistantCaps();
+			setAgentCaps(c, agentId, unrestricted, before);
+			if (unrestricted) keepWhatCameMeanwhile(v, secretsDID(v), () -> KeyRules.planned(v, secretsDID(v), before));
+			if (!unrestricted) bindConnections(); // the stored tokens of its connections, bound at once
 			log.info("Agent '{}' now has {}", agentId, unrestricted ? "Unrestricted caps" : "the scoped assistant set");
 			note = unrestricted
 				? name + " is Unrestricted: its deletes and overwrites won't ask you first."
@@ -4787,22 +4917,6 @@ public final class Tau {
 			window.agentChanged();
 			window.showSystemMessage(text);
 		});
-	}
-
-	/**
-	 * As {@link #setAgentCaps(Venue, String, boolean, ACell)}, refusing
-	 * Unrestricted while {@code did} has anything connected
-	 * ({@link UnrestrictedGuard#refusal}): the refusal in words, or null when
-	 * the caps were set. Package-visible for tests.
-	 */
-	static String setAgentCaps(EmbeddedVenue v, String did, Venue client, String agentId, boolean unrestricted,
-			ACell current) throws Exception {
-		if (unrestricted) {
-			String refused = UnrestrictedGuard.refusal(v, did);
-			if (refused != null) return refused;
-		}
-		setAgentCaps(client, agentId, unrestricted, current);
-		return null;
 	}
 
 	/** Sets an agent's caps to the scoped assistant set or Unrestricted ({@code agent:update}). */
@@ -5256,7 +5370,7 @@ public final class Tau {
 	}
 
 	/** Invokes a venue operation, waits for it to finish and returns its output (worker thread only). */
-	private static ACell runOp(Venue client, String operation, AMap<AString, ACell> input) throws Exception {
+	static ACell runOp(Venue client, String operation, AMap<AString, ACell> input) throws Exception {
 		Job job = client.invoke(operation, input).get(30, TimeUnit.SECONDS);
 		return job.future().get(30, TimeUnit.SECONDS);
 	}
@@ -5318,7 +5432,7 @@ public final class Tau {
 				}
 
 				public boolean store(String token) {
-					return storeSecret(tau.plan.PlanState.TOKEN_SECRET, token);
+					return storeSecret(tau.plan.PlanState.TOKEN_SECRET, token) == null;
 				}
 
 				public void delete() {

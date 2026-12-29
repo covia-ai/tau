@@ -18,7 +18,7 @@ class SecretsPanelTest {
 
 	private final SecretsPanel panel = new SecretsPanel(new SecretsPanel.Host() {
 		public List<String> listSecrets() { return names; }
-		public boolean storeSecret(String name, String value) { return true; }
+		public String storeSecret(String name, String value) { return null; }
 		public boolean deleteSecret(String name) { return true; }
 		public String revealSecret(String name, char[] passphrase) { return "value"; }
 		public char[] rememberedPassphrase() { return null; }

@@ -76,34 +76,30 @@ public final class AgentInspector {
 
 	/**
 	 * As {@link #view(AgentInfo.Summary, AgentActivity.Call, Consumer, Runnable)}; {@code setUnrestricted},
-	 * for the main assistant, switches it between the scoped set (false) and
-	 * Unrestricted (true) once the owner confirms; null when not offered.
+	 * for the main assistant, switches it to the scoped set (false) once the
+	 * owner confirms, or asks them about Unrestricted (true); null when not offered.
 	 */
 	public static JComponent view(AgentInfo.Summary a, AgentActivity.Call call, Consumer<String> saveInstructions,
 			Runnable stop, Consumer<Boolean> setUnrestricted) {
 		return view(a, call, saveInstructions, stop,
-			(setUnrestricted == null) ? null : new Choice(setUnrestricted, List.of(), null));
+			(setUnrestricted == null) ? null : new Choice(setUnrestricted, null));
 	}
 
 	/**
-	 * The main assistant's permission choice: {@code set} switches it
-	 * (true: Unrestricted); {@code blockers} names what is connected, which
-	 * keeps Unrestricted from being offered (empty when nothing is);
-	 * {@code openConnections} goes to where they are disconnected (null: no link).
+	 * The main assistant's permission choice: {@code set} switches it (true:
+	 * Unrestricted, once the owner has read what that means and said yes);
+	 * {@code beside} says what it could do with what is connected while it is
+	 * Unrestricted (null when there is nothing to say).
 	 */
-	public record Choice(Consumer<Boolean> set, List<String> blockers, Runnable openConnections) {
+	public record Choice(Consumer<Boolean> set, String beside) {
 	}
 
-	/** The button that offers Unrestricted, shown only when nothing connected stops it. */
+	/** The button that offers Unrestricted. */
 	static final String MAKE_UNRESTRICTED = "Make it Unrestricted…";
 	/** The button beside the permissions chip that goes to what it may do. */
 	static final String CHANGE_PERMISSIONS = "Change permissions";
 	/** The button that goes back to the scoped set from Unrestricted. */
 	static final String USE_SCOPED = "Use the scoped set…";
-	/** The button that goes to where connected things are disconnected. */
-	static final String OPEN_CONNECTIONS = "Open Connections";
-	/** What the Unrestricted row says while something connected keeps it off. */
-	static final String NOT_AVAILABLE = "Not available";
 	/** The button beside the model that asks for another, for this agent alone. */
 	static final String CHANGE_MODEL = "Change model";
 	/** The link that asks for a new limit on the agent's tool steps. */
@@ -435,7 +431,7 @@ public final class AgentInspector {
 	}
 
 	static Readout document(AgentInfo.Summary a, Consumer<String> saveInstructions, Consumer<Boolean> setUnrestricted) {
-		return document(a, saveInstructions, (setUnrestricted == null) ? null : new Choice(setUnrestricted, List.of(), null));
+		return document(a, saveInstructions, (setUnrestricted == null) ? null : new Choice(setUnrestricted, null));
 	}
 
 	static Readout document(AgentInfo.Summary a, Consumer<String> saveInstructions, Choice choice) {
@@ -618,9 +614,9 @@ public final class AgentInspector {
 	 */
 	private static void permissionChoice(Readout d, AgentInfo.Summary a, Choice choice) {
 		if (choice == null) return;
-		Consumer<Boolean> set = choice.set();
 		if (unrestricted(a)) {
 			d.note("Its deletes and overwrites don't ask you first, scheduled runs included.");
+			if (choice.beside() != null) d.section("Your connections").prose(choice.beside());
 			return;
 		}
 		boolean assistantSet = tau.model.AgentPermissions.assistantWords(
@@ -631,18 +627,11 @@ public final class AgentInspector {
 			d.section("Needs an extra grant").tip("What the scoped set doesn't cover: you add the grant, or a god does it.");
 			for (String s : tau.model.AgentPermissions.NEEDS_MORE) d.prose(s);
 		}
-		List<String> blockers = (choice.blockers() == null) ? List.of() : choice.blockers();
-		if (!blockers.isEmpty()) {
-			// Said before the owner tries, naming what the guard checks: no option that is bound to be refused.
-			d.pair("Unrestricted", NOT_AVAILABLE, Styles.WARNING).tip(tau.UnrestrictedGuard.unavailable(blockers));
-			d.prose(tau.UnrestrictedGuard.unavailable(blockers));
-		}
 	}
 
 	/**
 	 * The buttons under what it may do, for the main assistant's choice: Use
-	 * the scoped set… while it is Unrestricted; Open Connections while
-	 * something connected keeps Unrestricted off; else Make it Unrestricted….
+	 * the scoped set… while it is Unrestricted, else Make it Unrestricted….
 	 * Empty when no choice is offered.
 	 */
 	static List<PressButton> choiceActions(JComponent parent, AgentInfo.Summary a, Choice choice) {
@@ -656,17 +645,8 @@ public final class AgentInspector {
 				}
 			}));
 		}
-		List<String> blockers = (choice.blockers() == null) ? List.of() : choice.blockers();
-		if (!blockers.isEmpty()) {
-			return (choice.openConnections() == null) ? List.of()
-				: List.of(Buttons.action(OPEN_CONNECTIONS, choice.openConnections()));
-		}
-		return List.of(Buttons.danger(MAKE_UNRESTRICTED, () -> {
-			if (Dialogs.confirmDanger(parent, "Permissions",
-				Dialogs.message("Make " + a.name() + " Unrestricted?", unrestrictedWarning(a.name())), "Make it Unrestricted")) {
-				set.accept(true);
-			}
-		}));
+		// Asked about by the app, which knows what is connected at that moment.
+		return List.of(Buttons.danger(MAKE_UNRESTRICTED, () -> set.accept(true)));
 	}
 
 	/** What the permissions chip and row say on hover. */
