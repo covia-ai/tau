@@ -148,8 +148,9 @@ public final class AgentRights {
 
 	/**
 	 * What decides {@code right} whatever is chosen for it, or null when
-	 * nothing does. The shared memory is in the workspace, and writing to that
-	 * never asks about it (docs/SKILLS.md).
+	 * nothing does. A wider grant that asks first decides nothing for one
+	 * allowed outright, which is enough for Covia. The shared memory is in the
+	 * workspace, and writing to that never asks about it (docs/SKILLS.md).
 	 */
 	public static Decided decided(ACell caps, Right right) {
 		Decided found = null;
@@ -160,7 +161,7 @@ public final class AgentRights {
 				found = new Decided(AgentPermissions.describe(text(cap, "can"), text(cap, "with")), asks ? Choice.ASKS : Choice.ALLOWED);
 			}
 		}
-		return found;
+		return (found != null && found.choice() == Choice.ASKS && of(caps).get(right) == Choice.ALLOWED) ? null : found;
 	}
 
 	/**

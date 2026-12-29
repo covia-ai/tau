@@ -2,6 +2,7 @@ package tau;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -101,6 +102,24 @@ class AgentRightsTest {
 	}
 
 	@Test
+	void aWiderGrantThatAsksHidesNoNarrowerOneThatDoesNot() {
+		ACell narrow = Maps.of("with", "w/projects", "can", "crud/write");
+		AVector<ACell> caps = AgentRights.choose(AgentPermissions.caps(AgentTemplate.BLANK), Map.of(WRITE, Choice.ASKS)).conj(narrow);
+		Right projects = AgentRights.all(caps).stream().filter(r -> r.with().equals("w/projects")).findFirst().orElseThrow();
+		assertNull(AgentRights.decided(caps, projects), "it never asks, so its line says so and can be switched off");
+		assertEquals(Choice.ALLOWED, AgentRights.of(caps).get(projects));
+		AVector<ACell> without = AgentRights.choose(caps, Map.of(projects, Choice.OFF));
+		assertFalse(without.contains(narrow));
+		assertEquals(Choice.ASKS, AgentRights.of(without).get(WRITE));
+	}
+
+	@Test
+	void anAgentAnotherMadeIsNeverUnrestrictedEvenOnceItsMakerIsGone() {
+		assertNull(Tau.keptToLess(Maps.of("config", Maps.empty())));
+		assertNotNull(Tau.keptToLess(Maps.of("config", Maps.empty(), "controller", "did:key:z6MkRights:g:gone")));
+	}
+
+	@Test
 	void aGrantWithNoLineOfItsOwnCanBeTakenAway() {
 		AVector<ACell> caps = AgentPermissions.caps(AgentTemplate.BLANK).conj(Maps.of("with", "x/token", "can", "admin/token"))
 			.conj(Maps.of("with", "w/projects", "can", "crud/write")).conj(Maps.of("with", "outbound", "can", "outbound/http", "nb", Maps.of("url", "https://a.example/")));
@@ -162,7 +181,7 @@ class AgentRightsTest {
 		assertTrue(open(owner).stream().anyMatch(c -> c.description().contains("Push it all") && c.description().contains("Bash")));
 		// With no project named, the venue looks for one and says there is none; the card is there all the same.
 		int before = open(owner).size();
-		assertThrows(Exception.class, () -> run("v/ops/claudecode/run", Maps.of("prompt", "Any project"), agent));
+		assertThrows(Exception.class, () -> run("v/ops/claudecode/run", Maps.of("project", "", "prompt", "Any project"), agent));
 		assertEquals(before + 1, open(owner).size());
 		waits("v/ops/room/create", Maps.of("room", room + "-open", "public", Vectors.of("read", "post")), agent);
 		for (Inbox.Request card : open(owner)) Inbox.answer(venue.clientAs(owner.toString()), card.id(), new Inbox.Answer(Map.of("ok", false), Map.of(), List.of(), null));

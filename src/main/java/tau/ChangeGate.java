@@ -831,6 +831,8 @@ final class ChangeGate {
 		return switch (op) {
 			case "v/ops/room/post" -> "post in the room " + target;
 			case "v/ops/room/create" -> "make the room " + target;
+			case "v/ops/room/delete" -> "delete the room " + target;
+			case "v/ops/room/prune" -> "delete old posts from the room " + target;
 			case "v/ops/claudecode/run" -> "run Claude Code" + (NOTHING_NAMED.equals(target) ? "" : " in the project " + target);
 			case "v/ops/claudecode/session" -> "start a Claude Code session" + (NOTHING_NAMED.equals(target) ? "" : " in the project " + target);
 			case "v/ops/asset/store" -> "store an asset";
@@ -1012,7 +1014,7 @@ final class ChangeGate {
 		String own = (op == null) ? null : op.contains("/agent/") ? "agentId" : op.contains("/secret/") ? "name"
 			: named(op);
 		String named = (own == null) ? null : str(RT.getIn(input, own));
-		if (named != null) return named;
+		if (named != null && !named.isBlank()) return named;
 		StringBuilder sb = new StringBuilder();
 		for (String k : new String[] { "root", "drive" }) {
 			String v = str(RT.getIn(input, k));

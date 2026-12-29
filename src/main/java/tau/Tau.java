@@ -2975,14 +2975,19 @@ public final class Tau {
 		List<String> accounts = (did == null) ? null : connectedAccounts(v, did);
 		TauAdapter app = (did == null) ? null : v.engine().findAdapter(TauAdapter.class);
 		AString owner = (did == null) ? null : Strings.create(did);
-		// An assistant from before envoys were a permission of their own is given it once.
-		boolean give = app != null && !app.envoysGiven(owner);
 		ACell running = (did == null) ? null : convex.core.lang.RT.getIn(v.agentRecord(did, mainAgentId()), "config");
-		boolean changed = changeAssistantCaps(current -> {
-			ACell next = tau.model.ModelUse.bind(boundCaps(current, names, accounts, secret -> KeyRules.site(v, did, "s/" + secret)), running);
-			return give ? tau.model.AgentPermissions.withEnvoys(next) : next;
-		});
-		if (give && changed) app.saveEnvoysGiven(owner);
+		CAPS.lock();
+		try {
+			// An assistant from before envoys were a permission of their own is given it once, unless its owner has chosen since.
+			boolean give = app != null && !app.envoysGiven(owner);
+			boolean changed = changeAssistantCaps(current -> {
+				ACell next = tau.model.ModelUse.bind(boundCaps(current, names, accounts, secret -> KeyRules.site(v, did, "s/" + secret)), running);
+				return give ? tau.model.AgentPermissions.withEnvoys(next) : next;
+			});
+			if (give && changed) app.saveEnvoysGiven(owner);
+		} finally {
+			CAPS.unlock();
+		}
 	}
 
 	/**
@@ -4919,11 +4924,8 @@ public final class Tau {
 			String note;
 			try {
 				changeRights(v, did, agentId, standard, wasUnrestricted, chosen);
-				if (standard) {
-					// Envoys are theirs to choose from now on, and one that was Unrestricted holds none of its connections' grants yet.
-					v.engine().findAdapter(TauAdapter.class).saveEnvoysGiven(Strings.create(did));
-					bindConnections();
-				}
+				// One that was Unrestricted holds none of its connections' grants yet.
+				if (standard) bindConnections();
 				v.durable();
 				log.info("Agent '{}' has changed permissions: {}", agentId, chosen);
 				note = "Changed what " + name + " may do.";
@@ -4950,6 +4952,8 @@ public final class Tau {
 		CAPS.lock();
 		try {
 			writeRights(v, did, agentId, standard, wasUnrestricted, chosen);
+			// Envoys are the owner's to choose from now on.
+			if (standard) v.engine().findAdapter(TauAdapter.class).saveEnvoysGiven(Strings.create(did));
 		} finally {
 			CAPS.unlock();
 		}
@@ -4982,9 +4986,8 @@ public final class Tau {
 		String note;
 		try {
 			EmbeddedVenue v = venue;
-			if (unrestricted && keptToLess(v, v.agentRecord(secretsDID(v), agentId))) {
-				throw new IllegalStateException("another agent made it, or it was made to be kept to less");
-			}
+			String less = unrestricted ? keptToLess(v.agentRecord(secretsDID(v), agentId)) : null;
+			if (less != null) throw new IllegalStateException(less);
 			if (unrestricted && !Boolean.TRUE.equals(mayBeUnrestricted(v, secretsDID(v), name, "Make it Unrestricted", true, false))) return;
 			ACell before;
 			CAPS.lock();
@@ -5011,11 +5014,18 @@ public final class Tau {
 		});
 	}
 
-	/** Whether an agent can't be Unrestricted: its maker's permissions limit it, it is an envoy, or it was made to stay on this computer. */
-	static boolean keptToLess(EmbeddedVenue v, ACell record) {
+	/**
+	 * Why an agent can't be Unrestricted, or null when it can: the permissions
+	 * of the agent that made it limit it, even once that agent is deleted, it is
+	 * an envoy, or it was made to stay on this computer.
+	 */
+	static String keptToLess(ACell record) {
 		ACell config = convex.core.lang.RT.getIn(record, covia.api.Fields.CONFIG);
-		return tau.model.AgentModel.maker(v.engine(), record) != null || AgentInfo.envoy(config)
-			|| tau.model.PrivateAgent.state(config) != tau.model.PrivateAgent.State.NOT_PRIVATE;
+		if (convex.core.lang.RT.getIn(record, covia.venue.Agent.KEY_CONTROLLER) != null) {
+			return "another agent made it, and it can never do more than that agent may, or anything once that agent is deleted";
+		}
+		if (AgentInfo.envoy(config)) return "it speaks for an agent outside this Home";
+		return (tau.model.PrivateAgent.state(config) == tau.model.PrivateAgent.State.NOT_PRIVATE) ? null : "it was made to stay on this computer";
 	}
 
 	/** Sets an agent's caps to the scoped assistant set or Unrestricted ({@code agent:update}). */
