@@ -113,9 +113,11 @@ the agent goes back to the scoped set. A rule the owner wrote on the same key
 stands, and Tau adds none beside it: two rules naming different sites would
 leave the key usable nowhere. The question then names the address that rule
 gives. Connecting the platform again moves Tau's rule
-to the new site, disconnecting it deletes the rule, and the platform's card
-says which site its keys are kept to when every one of them is, with *Stop
-keeping it there…* for a rule of Tau's.
+to the new site, and deleting the key in Tau (*Remove…* on the platform's
+card, *Forget* in Settings → Secrets or for Moltbook) deletes the rule. The
+platform's card says which site its keys are kept to when every one of them
+is, and the card of one connected with a pasted token has *Stop keeping it
+there…* for a rule of Tau's.
 
 What a rule does not do, which the question says too: an Unrestricted agent
 can still use the key for anything it allows at its site without asking,
@@ -129,7 +131,8 @@ of an assistant that is Unrestricted says the same of what is connected now
 beside tokens stored before there were rules: connecting such a platform
 again keeps its key to its site.
 
-No agent makes this choice (`UnrestrictedGuard`). While any of the owner's
+No agent makes this choice (`UnrestrictedGuard`), but for one key: an agent
+that registers an account of its own on Moltbook stores that account's key. While any of the owner's
 agents is Unrestricted, an agent's `secret:set` through the change gate and a
 god's sudo `secret:set` are refused for a catalogue platform's key or
 Moltbook's, naming the agent. While anything is connected (a catalogue
@@ -150,7 +153,8 @@ agent storing a new key under one of those names (`TELEGRAM_BOT_TOKEN`,
 `SLACK_BOT_TOKEN` and the like) asks the owner first: the card names the
 platform it would connect (`ChangeGate`, [SKILLS.md](SKILLS.md)). Access
 tokens with the owner's whole authority are bound by a rule as an agent is,
-and by nothing where there is none (see
+and by nothing where there is none; take a login as the owner to be as free
+as the owner is (see
 [SECURITY.md](SECURITY.md#what-the-main-assistant-may-do)).
 
 **Read-only tokens.** A connection gives the assistant whatever the token

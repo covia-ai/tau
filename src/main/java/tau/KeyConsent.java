@@ -86,15 +86,18 @@ final class KeyConsent {
 			KeyRules.follow(v, did, keys);
 			return true;
 		}
-		KeyRules.Kept kept = KeyRules.kept(v, did, keys.stream().map(KeyRules.Key::resource).toList());
 		String it = (wide.size() == 1) ? "it" : "they";
-		String where = (kept != null && (!kept.ours() || site == null))
-			? "A rule keeps the key to " + kept.site() + "."
-			: (site != null) ? Tau.APP_NAME + " will keep the key to " + KeyRules.host(site) + "."
-			: Tau.APP_NAME + " can't tell which site this key is for, so " + it + " could send it to any address. Connect " + what
-				+ " in Connections instead to keep it to your site.";
+		java.util.LinkedHashSet<String> where = new java.util.LinkedHashSet<>();
+		for (KeyRules.Key k : keys) {
+			KeyRules.Kept kept = KeyRules.kept(v, did, List.of(k.resource()));
+			where.add((kept != null && !kept.ours()) ? "A rule of yours keeps " + ((keys.size() == 1) ? "the key" : k.resource()) + " to " + kept.site() + "."
+				: (site != null) ? Tau.APP_NAME + " will keep the key to " + KeyRules.host(site) + "."
+				: (kept != null) ? "A rule keeps the key to " + kept.site() + "."
+				: Tau.APP_NAME + " can't tell which site this key is for, so " + it + " could send it to any address. Connect " + what
+					+ " in Connections instead to keep it to your site.");
+		}
 		if (ask.choose("Connect " + what + "?", UnrestrictedGuard.listed(wide) + " may use any key of yours, so " + it
-				+ " could use this one for anything it allows. " + where + "\n\n" + ((wide.size() == 1) ? "It" : "They")
+				+ " could use this one for anything it allows. " + String.join(" ", where) + "\n\n" + ((wide.size() == 1) ? "It" : "They")
 				+ " could also delete the key, or put another in its place.", "Connect it") != 0) return false;
 		KeyRules.keep(v, did, keys);
 		v.durable();

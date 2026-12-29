@@ -2543,6 +2543,11 @@ public final class Tau {
 			String claimUrl, String verificationCode) throws Exception {
 		Venue user = ownerClient(v, id);
 		Moltbook.storeKey(user, apiKey.trim());
+		// Moltbook was asked in between, long enough for an agent to have been made Unrestricted.
+		String did = id.userDID(v.did());
+		if (!UnrestrictedGuard.unrestrictedAgents(v, did).isEmpty()) {
+			KeyRules.keep(v, did, List.of(new KeyRules.Key("Moltbook", "s/" + Moltbook.KEY_SECRET, tau.connections.Grants.MOLTBOOK_SITE)));
+		}
 		MoltbookAdapter moltbook = v.moltbook();
 		if (moltbook != null) {
 			moltbook.saveRecord(Strings.create(id.userDID(v.did())), Moltbook.record(name, claimUrl, verificationCode));
@@ -4454,6 +4459,9 @@ public final class Tau {
 			v.durable();
 		} catch (Exception e) {
 			log.warn("Could not keep the connections' keys to their sites: {}", e.toString());
+			SwingUtilities.invokeLater(() -> tau.ui.components.Dialogs.warn(window, "Permissions",
+				tau.ui.components.Dialogs.message("Check your connections", APP_NAME + " couldn't check that every connected key is kept to its "
+					+ "own site. The assistant's page and the cards in Connections say which are.")));
 		}
 	}
 

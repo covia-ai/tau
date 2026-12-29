@@ -106,7 +106,7 @@ final class KeyRules {
 					+ (one ? "its own site" : "their own sites") + ".");
 			}
 			for (Key k : keys) {
-				if (k.elsewhere()) out.add("A rule of yours keeps " + k.what() + "'s key to " + k.ruled() + ", so " + agent + " can use it only there.");
+				if (k.elsewhere()) out.add("A rule of yours keeps a key for " + k.what() + " to " + k.ruled() + ", so it works only there.");
 			}
 			if (!loose.isEmpty()) {
 				out.add("Nothing keeps " + UnrestrictedGuard.listed(loose) + " to " + (loose.size() == 1 ? "its own site" : "their own sites")
@@ -203,20 +203,20 @@ final class KeyRules {
 		}
 	}
 
-	/** A site a rule keeps a key to, and whether the rule is Tau's to take away. */
+	/** A site keys are kept to, and whether only rules of Tau's keep them there, so that it can stop. */
 	record Kept(String site, boolean ours) {
 	}
 
-	/** Where rules keep every one of {@code resources}, as the first of them has it; null when any is kept nowhere. Blocks. */
+	/** The one site rules keep every one of {@code resources} to; null when any is kept nowhere, or they differ. Blocks. */
 	static Kept kept(EmbeddedVenue v, String did, List<String> resources) throws Exception {
 		AVector<ACell> rules = rules(v, did);
 		String site = null;
-		boolean ours = false;
+		boolean ours = true;
 		for (String resource : resources) {
 			String at = siteIn(rules, resource), name = new Key(null, resource, null).rule();
-			if (at == null) return null;
-			if (site == null) site = at;
-			for (ACell r : rules) ours |= name.equals(text(r, "name"));
+			if (at == null || (site != null && !site.equals(at))) return null;
+			site = at;
+			for (ACell r : rules) ours &= !covers(r, resource) || name.equals(text(r, "name"));
 		}
 		return (site == null) ? null : new Kept(site, ours);
 	}
