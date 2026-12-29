@@ -19,18 +19,23 @@ modules="venue,workbench,covia-discord,covia-telegram,covia-claude-code,covia-sp
 installed=$(cat "$mark" 2>/dev/null || true)
 
 # Never go on with an old copy: it could be older than the installed build.
+# Nobody is there to answer a sign-in prompt or notice a stalled download.
 fetch() {
-	git -C "$covia" fetch -q --no-write-fetch-head origin || { echo "ERROR: cannot fetch Covia from origin" >&2; exit 4; }
+	GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 -C "$covia" fetch -q --no-write-fetch-head origin || { echo "ERROR: cannot fetch Covia from origin" >&2; exit 4; }
+}
+# The commit that a full or short commit id names, if it is here.
+byId() {
+	case "$1" in *[!0-9a-f]*) return 1 ;; esac
+	id=$(git -C "$covia" rev-parse -q --verify "$1^{commit}") || return 1
+	# A branch of the checkout's own may look like an id
+	case "$id" in "$1"*) echo "$id" ;; *) return 1 ;; esac
 }
 # The commit a branch of origin's, a tag or a commit id names. A branch of the
 # checkout's own is never meant.
 commit() {
 	git -C "$covia" rev-parse -q --verify "refs/remotes/origin/$1^{commit}" \
 		|| git -C "$covia" rev-parse -q --verify "refs/tags/$1^{commit}" \
-		|| case "$1" in
-			*[!0-9a-f]*) false ;;
-			*) git -C "$covia" rev-parse -q --verify "$1^{commit}" ;;
-		esac \
+		|| byId "$1" \
 		|| { echo "ERROR: origin has no Covia branch, tag or commit $1" >&2; return 1; }
 }
 
@@ -66,10 +71,7 @@ status)
 	;;
 install)
 	# A commit already here, as when rolling back, needs no network.
-	case "${2:-develop}" in
-		*[!0-9a-f]*) fetch ;;
-		*) git -C "$covia" cat-file -e "$2^{commit}" 2>/dev/null || fetch ;;
-	esac
+	byId "${2:-develop}" >/dev/null || fetch
 	sha=$(commit "${2:-develop}")
 	dir="${TMPDIR:-${TEMP:-/tmp}}/covia-$sha"
 	rm -rf "$dir" && mkdir -p "$dir"
@@ -80,6 +82,6 @@ install)
 	echo "installed $sha"
 	;;
 *)
-	echo "usage: covia.sh status | install [sha]" >&2; exit 64
+	echo "usage: covia.sh status | install [ref]" >&2; exit 64
 	;;
 esac
