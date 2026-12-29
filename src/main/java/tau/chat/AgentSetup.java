@@ -101,6 +101,9 @@ public final class AgentSetup {
 		return tau.plan.IncludedModels.apply(config, llmOperation);
 	}
 
+	/** Bytes the Tau context load may take: room for source-provenance guidance alongside identity and product context. */
+	public static final long CONTEXT_BUDGET = 6000;
+
 	/**
 	 * The Tau context load, which tells the agent its model and the owner's name,
 	 * and {@code pinnedSkill} where it isn't there. An update merges, so the
@@ -122,8 +125,7 @@ public final class AgentSetup {
 			"op", ChatSession.CONTEXT_OP,
 			"input", input,
 			"label", APP_NAME + " application context",
-			// Room for source-provenance guidance alongside identity and product context.
-			"budget", 6000L,
+			"budget", CONTEXT_BUDGET,
 			"volatile", CVMBool.FALSE));
 	}
 

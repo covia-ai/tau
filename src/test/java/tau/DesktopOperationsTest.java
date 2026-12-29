@@ -198,6 +198,16 @@ class DesktopOperationsTest {
 	}
 
 	@Test
+	void whatEveryAgentIsToldFitsItsBudget() throws Exception {
+		// What is past the budget is cut off the end.
+		AString other = user("long-named");
+		ACell told = run(agent(other, "theirs", AgentPermissions.ASSISTANT), "v/ops/tau/context",
+			Maps.of("userName", "N".repeat(100), "modelOperation", "v/ops/langchain/" + "m".repeat(480)));
+		int bytes = told.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+		assertTrue(bytes < tau.chat.AgentSetup.CONTEXT_BUDGET - 100, bytes + " bytes");
+	}
+
+	@Test
 	void anAgentSetUpWithAnotherNameIsToldTheNewOneAndNothingElseOfItChanges() throws Exception {
 		AString person = user("renamed");
 		ACell load = Maps.of("op", "v/ops/tau/context", "label", "kept", "input", Maps.of("userName", "Bobby", "modelOperation", "v/test/ops/llm"));
