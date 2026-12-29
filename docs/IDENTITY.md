@@ -109,7 +109,9 @@ setup warnings, such as two skills of one name, appear in the creation
 dialog in Covia's words (`ChatSession.createWarnings`). What it knows of the owner
 in `w/memory` it shares with their other agents. Each turn, the read-only
 `tau-context` load (`v/ops/tau/context`) tells it who its owner is, its own agentId, and the
-day, date and time zone at the start of the session.
+day, date and time zone at the start of the session. The load's words on manner,
+such as answering ordinary questions directly, hold only where the agent's own
+instructions and the owner don't say otherwise.
 
 An agent's page, its Agent tab, reads in three blocks. At the top, who it
 is: its mark, name and run state, its permissions as a chip (*Scoped* in
