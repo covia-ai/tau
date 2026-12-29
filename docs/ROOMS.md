@@ -87,7 +87,8 @@ the owner's grant, or through its public rights. Creating a room is a right in
 the creator's own namespace. A room one of a user's agents made is the
 agent's.
 
-A room can offer `read` and `post` publicly. A token or callable must still
+A room can offer `read` and `post` publicly. Whoever makes one that does
+needs the rights they open in it. A token or callable must still
 allow the requested action in that room. Reading `x/room` directly shows each
 caller only the rooms they may read. A wait checks read access again before
 returning a page, including when it times out.

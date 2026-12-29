@@ -36,6 +36,10 @@ identity.
   page names them and offers Tau's default again. An agent made for one kind of
   work uses your own version of its skill when you have one
   ([SKILLS.md](docs/SKILLS.md#what-the-assistant-starts-with)).
+- **Choose what each agent may do.** An agent's page lets you set each of its
+  permissions: allowed, ask me first, or off. You can have it ask before it
+  posts in a room or runs Claude Code, or stop asking before it replaces a file
+  ([IDENTITY.md](docs/IDENTITY.md#what-an-agent-may-do)).
 - **Switch off a skill you don't want.** On the
   Skills screen you can switch off a skill Tau came with, and on again, delete
   your own, and see when the original of one you copied has changed since

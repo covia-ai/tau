@@ -282,15 +282,46 @@ schedules, reading public pages and searching through Tau until a chat has
 used private data ([SKILLS.md](SKILLS.md#reading-the-web)), and Claude Code's
 own edits inside its project.
 
+**Choosing for yourself.** Those sets are where an agent starts. *Choose what
+it may do…* on its page lists each permission they are made of, with *Allowed*,
+*Ask me first* and *Off* (`AgentRights`, `RightsEditor`), and saving writes the
+agent's caps. What asks is the same gate. Where the owner chooses that, it asks about a post in a room,
+a new room, a Claude Code run or a stored asset, call by call, and the card shows everything the call is given;
+finding its Claude Code projects doesn't ask. Choosing *Ask me first* takes back what was
+always allowed there. These bound the choices:
+
+- *Ask me first* is there only where the gate really asks. Reads, messages to
+  other agents and schedules are allowed or off.
+- Making or changing other agents and storing keys can be asked about or off, never
+  allowed outright: through another agent's permissions, or a key that connects
+  a platform, an agent could give itself more than its owner chose. As before, a new
+  agent with no permissions and a new key that connects nothing don't ask.
+- Only the main assistant is offered making agents, since those think on
+  [its grants for its model](#what-an-agent-may-do).
+- An agent another agent made is held to its maker's permissions as well as its
+  own, so its page says so and it can't be made Unrestricted.
+- A room open to everyone stays open to the owner's agents. An agent can open a
+  room to everyone only for what it may do in it itself.
+- A permission a wider one takes in says which. Writing to the workspace takes
+  in the shared memory, which never asks.
+
+A grant the form has no line for is listed at its end, to keep or take away, but
+for those bound to an address: a connection's and the model's stay as they
+are. An agent made to stay on this computer can only be given less. The form
+isn't on an envoy's page, whose permissions are its remote agent's terms, or a
+god's.
+
 *Unrestricted* is an explicit, labelled choice: in the New agent dialog, and
-for the main assistant on its page (*Make it Unrestricted…*), which says that
+on an agent's page (*Make it Unrestricted…*), which says that
 its deletes and overwrites will not ask, scheduled runs included, and what it
 could do with anything the owner has connected. Tau then keeps each connected
 key that has one site to it ([CONNECTIONS.md](CONNECTIONS.md#what-your-agent-may-do-with-a-connection)). An
 assistant from an older install keeps the caps it has, less any the scoped set
 has since given up (its rights over access tokens, unless granted since), and
-one still on the standard set is given the right to make envoys once; its
-page offers *Use the scoped set…* in one click, listing what changes. The agent's page (*Agent
+one still on the standard set is given the right to make envoys once, unless
+its owner has chosen its permissions; its
+page offers *Use the scoped set…* in one click, listing what changes. Choosing the permissions of an
+Unrestricted agent starts from the scoped set, or for another agent the personal assistant's. The agent's page (*Agent
 info*) lists what it may do in plain words. Caps are an owner's decision:
 setting up an existing agent never changes them.
 

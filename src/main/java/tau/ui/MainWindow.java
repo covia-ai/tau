@@ -495,6 +495,12 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public void setRights(String agentId, boolean unrestricted,
+					java.util.Map<tau.model.AgentRights.Right, tau.model.AgentRights.Choice> chosen) {
+				app.setAgentRights(agentId, unrestricted, chosen);
+			}
+
+			@Override
 			public void searchFreely(String agentId, boolean free) {
 				app.searchFreely(agentId, free);
 			}

@@ -29,7 +29,7 @@ public final class UnrestrictedGuard {
 	/** Why no agent or god can make an agent Unrestricted, or give it caps as wide, now; followed by what is connected. */
 	public static final String REFUSAL = "An Unrestricted agent could send your connections' keys and tokens to any "
 		+ "address, so while something is connected only the owner can make an agent Unrestricted, on Tau's own screens "
-		+ "(the main assistant's page, or New agent). Connected now: ";
+		+ "(the agent's page, or New agent). Connected now: ";
 
 	/** {@code items} in a sentence: "A", "A and B", "A, B, and C". */
 	public static String listed(List<String> items) {
@@ -43,7 +43,7 @@ public final class UnrestrictedGuard {
 	/** Why no agent or god stores a connection's key while an agent is Unrestricted; followed by the agents. */
 	public static final String CONNECT_REFUSAL = "An Unrestricted agent (or one free to use your keys anywhere) could send a connected token anywhere, so only "
 		+ "the owner can connect this now, in Settings, under Connections. It can go ahead once these have scoped permissions "
-		+ "(the assistant's page offers them; Odin can for another agent) or are deleted: ";
+		+ "(each agent's page offers them) or are deleted: ";
 
 	/**
 	 * What {@code did} has connected that an Unrestricted agent could use at

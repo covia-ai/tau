@@ -445,7 +445,8 @@ A new install's assistant holds the scoped assistant set, not Unrestricted
 skills and tools use, within the owner's namespace. Its overwrites and
 deletes, replacing a stored key, and giving another agent permissions raise an
 approval in the Inbox and wait for it, scheduled runs included
-([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)). It may list the
+([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)), unless the owner
+has allowed a kind of change outright on its page. It may list the
 owner's access tokens, but not create, change or revoke one, or read its key:
 it asks Odin to make one and Thor to revoke one, as the owner allows in
 *Settings → Access* ([PERMISSIONS.md](PERMISSIONS.md)).
