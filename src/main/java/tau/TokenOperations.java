@@ -76,6 +76,7 @@ final class TokenOperations {
 	private static final AString K_REVOKED = Strings.intern("revoked");
 	private static final AString K_NOTICE = Strings.intern("notice");
 	private static final String CUSTOM = "custom";
+	private static final AString K_ROOM = Strings.intern("room");
 	private static final int MAX_REASON = 1000;
 
 	private final Engine engine;
@@ -111,6 +112,10 @@ final class TokenOperations {
 		}
 		call.approve(input, "create the access token " + name + ", lasting " + days(days), can(scope) + " Its key stays in Settings"
 			+ (secret == null ? "." : ", and is stored as your secret " + secret + " too."), call.beyond(scope.caps()));
+		String room = TokenPreset.collaborationRoom(scope);
+		if (room != null && !tokens.collaborationRooms().contains(room)) {
+			throw new InvalidInputException("Choose one of the owner's existing rooms");
+		}
 		TokenAdapter.Issued issued = tokens.create(name, scope, days * DAY_SECONDS);
 		if (secret != null) {
 			try {
@@ -218,6 +223,8 @@ final class TokenOperations {
 
 	/** What {@code scope} lets a token's holder do, for a card. */
 	static String can(Tokens.Scope scope) {
+		String room = TokenPreset.collaborationRoom(scope);
+		if (room != null) return "Anyone with its key could read, wait and post in the room " + room + " only.";
 		if (UnrestrictedGuard.unrestricted(scope.caps())) {
 			return "Anyone with its key could do everything you can, through these tools: " + listed(scope.tools()) + ".";
 		}
@@ -232,6 +239,9 @@ final class TokenOperations {
 	/** The scope {@code input} asks for: a preset's, or the tools and caps it writes. */
 	private Tokens.Scope scope(AString owner, ACell input) {
 		String access = TauAdapter.requiredText(input, K_ACCESS, 40).toLowerCase(Locale.ROOT);
+		if (RT.getIn(input, K_ROOM) != null && !id(TokenPreset.COLLABORATE).equals(access)) {
+			throw new InvalidInputException("room goes with collaborate access only");
+		}
 		ACell tools = RT.getIn(input, K_TOOLS), caps = RT.getIn(input, K_CAPS);
 		if (CUSTOM.equals(access)) {
 			AVector<ACell> ops = RT.ensureVector(tools);
@@ -248,6 +258,13 @@ final class TokenOperations {
 				.map(TokenOperations::id).toList()) + ", " + CUSTOM + ", not " + access);
 		}
 		if (tools != null || caps != null) throw new InvalidInputException("tools and caps go with " + CUSTOM + " access only");
+		if (preset == TokenPreset.COLLABORATE) {
+			String room = TauAdapter.requiredText(input, K_ROOM, 64);
+			if (!new Tokens(engine, owner).collaborationRooms().contains(room)) {
+				throw new InvalidInputException("Choose one of the owner's existing rooms");
+			}
+			return preset.scope(room);
+		}
 		String agent = "";
 		if (preset == TokenPreset.ASK_ASSISTANT) {
 			agent = TauAdapter.requiredText(input, K_AGENT, 200);

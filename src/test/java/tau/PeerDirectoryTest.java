@@ -21,7 +21,7 @@ class PeerDirectoryTest {
 	static final SharedVenue shared = new SharedVenue();
 	private static final String KEY = UCAN.toDIDKey(AccountKey.dummy("aa")).toString();
 	private static final String OTHER = UCAN.toDIDKey(AccountKey.dummy("bb")).toString();
-	private static final String PATH = "x/brightside/peers-directory";
+	private static final String PATH = "x/brightside/peer-settings";
 
 	@Test
 	void localChoicesAreIndependentAndOwnerScoped() throws Exception {
@@ -40,7 +40,8 @@ class PeerDirectoryTest {
 		assertEquals(jobs, RecordedJobs.of(venue, user.toString()));
 		assertEquals(PeerDirectory.Snapshot.EMPTY, venue.tau().peerDirectory(operator).read());
 		assertNull(venue.resolve(venue.did(), PATH));
-		assertEquals(Strings.create("My lab"), RT.getIn(venue.resolve(user.toString(), PATH), KEY, "name"));
+		assertNull(venue.resolve(user.toString(), "x/brightside/peers-directory"));
+		assertEquals(Maps.of("hidden", true), RT.getIn(venue.resolve(user.toString(), PATH), KEY));
 		var write = venue.clientAs(user.toString()).invoke("v/ops/covia/write", Maps.of(
 			"path", PATH, "value", Maps.empty())).get(5, TimeUnit.SECONDS);
 		Exception refused = assertThrows(Exception.class, () -> write.future().get(5, TimeUnit.SECONDS));
@@ -52,7 +53,30 @@ class PeerDirectoryTest {
 		directory.save(OTHER, "Library");
 		directory.restoreAll();
 		assertEquals(new PeerDirectory.Snapshot(Map.of(OTHER, "Library"), Set.of()), fresh.read());
-		assertEquals(Maps.of(OTHER, Maps.of("name", "Library", "saved", true)), venue.resolve(user.toString(), PATH));
+		assertEquals(Maps.empty(), venue.resolve(user.toString(), PATH));
+	}
+
+	@Test
+	void operationsAndTheMapShareOneDirectoryWhileOffline() throws Exception {
+		var venue = shared.venue();
+		var user = Strings.create(Identity.of("directory-ops").userDID(venue.did()));
+		var engine = venue.engine();
+		engine.getVenueState().users().ensure(user);
+		var ctx = engine.context(user);
+		var map = venue.tau().peerDirectory(user);
+		var empty = map.savedValue();
+		long jobs = RecordedJobs.of(venue, user.toString());
+		engine.jobs().invokeInternal("v/ops/p2p/save", Maps.of("did", KEY, "name", "My lab"), ctx)
+			.get(5, TimeUnit.SECONDS);
+		assertNotEquals(empty, map.savedValue());
+		assertEquals(Map.of(KEY, "My lab"), map.read().saved());
+		map.hide(KEY, true);
+		map.save(KEY, "New name");
+		var saved = engine.jobs().invokeInternal("v/ops/p2p/saved", Maps.empty(), ctx).get(5, TimeUnit.SECONDS);
+		assertEquals(Maps.of("did", KEY, "name", "New name"), RT.getIn(saved, "peers", 0));
+		engine.jobs().invokeInternal("v/ops/p2p/forget", Maps.of("did", KEY), ctx).get(5, TimeUnit.SECONDS);
+		assertEquals(new PeerDirectory.Snapshot(Map.of(), Set.of(KEY)), map.read());
+		assertEquals(jobs, RecordedJobs.of(venue, user.toString()));
 	}
 
 	@Test
@@ -62,7 +86,7 @@ class PeerDirectoryTest {
 		var engine = venue.engine();
 		engine.getVenueState().users().ensure(user);
 		var state = engine.adapterState(TauAdapter.NAME);
-		var path = state.userPath(user, "peers-directory");
+		var path = state.userPath(user, "peer-settings");
 		var extra = Maps.of(KEY, Maps.of("future", Maps.of("colour", "blue")));
 		state.write(path, extra);
 		var directory = venue.tau().peerDirectory(user);

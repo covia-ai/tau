@@ -27,6 +27,8 @@ import tau.ui.components.EntityLink;
 @ReadsLook
 @OnEventThread
 class PeersMenuTest {
+	@org.junit.jupiter.api.extension.RegisterExtension
+	static final tau.SharedVenue shared = new tau.SharedVenue();
 	private static final String HOME = "did:web:home.example", YOU = HOME + ":u:sam";
 	private static final String AWAY = "did:web:away.example";
 	private static final String PATH = "/g/scout";
@@ -93,8 +95,9 @@ class PeersMenuTest {
 	void directoryActionsOnBothSurfacesFollowTheActingPrincipal() {
 		String key = convex.auth.ucan.UCAN.toDIDKey(convex.core.data.AccountKey.dummy("ab")).toString();
 		var peer = new Node(key, "Lab", Node.PEER, Node.UNKNOWN, Node.CONNECTED, null, null);
-		var personal = new tau.peers.PeerDirectory(new convex.lattice.cursor.Root<>(), HOME, () -> {});
-		var operator = new tau.peers.PeerDirectory(new convex.lattice.cursor.Root<>(), HOME, () -> {});
+		var venue = shared.venue();
+		var personal = venue.tau().peerDirectory(convex.core.data.Strings.create(venue.did() + ":u:menu-owner"));
+		var operator = venue.tau().peerDirectory(convex.core.data.Strings.create(venue.did()));
 		personal.save(key, "Library");
 		var actions = new PeersScreen.Actions() {
 			boolean asOperator;

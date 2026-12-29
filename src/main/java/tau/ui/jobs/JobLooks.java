@@ -51,25 +51,31 @@ public final class JobLooks {
 		};
 	}
 
-	/** Who started it, in words: "You", the agent's name, or the caller. */
+	/**
+	 * What started it, in words: "You", the agent's name, or the caller; for
+	 * a scheduled run, whose schedule it was ("Your schedule").
+	 */
 	public static String startedBy(JobList.Job job) {
+		boolean scheduled = job.schedule() != null;
 		return switch (job.starter()) {
-			case YOU -> "You";
-			case AGENTS -> (job.agent() != null) ? tau.ui.orbit.Orbit.agentName(job.agent()) : "An agent";
-			case OTHERS -> (job.caller() != null) ? shortDID(job.caller()) : "Someone else";
+			case YOU -> scheduled ? "Your schedule" : "You";
+			case AGENTS -> {
+				String agent = (job.agent() != null) ? tau.ui.orbit.Orbit.agentName(job.agent()) : "An agent";
+				yield scheduled ? agent + "'s schedule" : agent;
+			}
+			case OTHERS -> {
+				String other = (job.caller() != null) ? shortDID(job.caller()) : "Someone else";
+				yield scheduled ? other + "'s schedule" : other;
+			}
+			case SCHEDULE -> JobList.Starter.SCHEDULE.label;
 		};
-	}
-
-	/** Who started it, saying so when a schedule did it for them: "You, on a schedule". */
-	static String startedHow(JobList.Job job) {
-		return startedBy(job) + (job.scheduled() ? ", on a schedule" : "");
 	}
 
 	/** The line under a job's title: what it ran, who started it, when, and for how long. */
 	static String meta(JobList.Job job, long now) {
 		StringBuilder line = new StringBuilder();
 		if (job.purpose() != null) line.append(tau.JobList.onScreen(job.name())).append(" · ");
-		line.append(startedHow(job));
+		line.append(startedBy(job));
 		if (job.created() > 0) line.append(" · ").append(Times.relative(job.created(), now));
 		if (job.created() > 0 && !"PENDING".equals(job.status())) {
 			line.append(" · ").append(job.finished() ? "took " : "for ").append(Times.elapsed(job.elapsed(now)));

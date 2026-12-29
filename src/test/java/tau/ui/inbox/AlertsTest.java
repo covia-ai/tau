@@ -129,6 +129,36 @@ class AlertsTest {
 		}
 	}
 
+	/** A notice that gives a time well before it arrived, as a reminder does that came due while Tau was closed. */
+	private Notice late(java.time.LocalDateTime occurred, java.time.LocalDateTime arrived) {
+		java.time.ZoneId zone = java.time.ZoneId.systemDefault();
+		return new Notice("late", OWNER, Sender.TAU, "tau", Kind.NEWS, "Call the dentist", null, null, null, null, null, null,
+			arrived.atZone(zone).toInstant().toEpochMilli(), false, occurred.atZone(zone).toInstant().toEpochMilli());
+	}
+
+	@Test
+	void aLateNoticeSaysWhenItWasForOnItsCardAndInItsAlert() {
+		java.time.LocalDateTime evening = java.time.LocalDateTime.of(2026, 6, 15, 18, 2);
+		Notice sameDay = late(evening.withHour(9).withMinute(0), evening), dayBefore = late(evening.minusDays(1), evening);
+		Notice onTime = notice("n", null, Kind.NEWS);
+
+		assertNull(NoticeCard.earlier(onTime));
+		assertEquals(RequestForm.when(onTime.created()), NoticeCard.times(onTime), "an ordinary notice shows when it arrived, as before");
+
+		String time = NoticeCard.earlier(sameDay), arrived = RequestForm.when(sameDay.created());
+		String clock = new java.text.SimpleDateFormat("HH:mm").format(new java.util.Date(sameDay.occurred()));
+		assertTrue(time.endsWith(clock) && !time.endsWith(RequestForm.when(sameDay.occurred())), "the same day gives the clock time alone");
+		assertTrue(NoticeCard.earlier(dayBefore).endsWith(RequestForm.when(dayBefore.occurred())), "another day gives the date too");
+		assertNotEquals(clock, time, "it says what the time is, so it is not taken for the arrival");
+		assertTrue(NoticeCard.times(sameDay).startsWith(time) && NoticeCard.times(sameDay).endsWith(arrived));
+
+		alerts.notice(onTime);
+		alerts.notice(new Notice("late", OWNER, Sender.AGENT, OWNER + ":g:scout", Kind.NEWS, "Call the dentist", null, null, null, null,
+			null, null, sameDay.created(), false, sameDay.occurred()));
+		assertEquals(onTime.title(), shown.get(0).text());
+		assertTrue(shown.get(1).text().startsWith("Call the dentist") && shown.get(1).text().endsWith(time));
+	}
+
 	private Notice from(Sender sender, String from) {
 		return new Notice(from, OWNER, sender, from, Kind.NEWS, "Title", null, null, null, null, null, null, now, false);
 	}

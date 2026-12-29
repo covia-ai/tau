@@ -1,6 +1,5 @@
 package tau.peers;
 
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -14,30 +13,35 @@ import convex.core.data.Maps;
 import convex.core.data.Strings;
 import convex.core.data.prim.CVMBool;
 import convex.core.lang.RT;
-import convex.lattice.MapComponent;
 import convex.lattice.cursor.AForkableCursor;
+import covia.adapter.SavedPeers;
+import covia.exception.InvalidInputException;
 
-/**
- * One principal's choices about node keys. Each record is an open map.
- * Only explicit membership pins a peer. Other settings can exist on their
- * own and edits preserve unrelated fields, including ones we don't render.
- * No discovery records, network permissions or contact instructions live here.
- */
+/** The acting person's Covia bookmarks and Tau-only map preferences. */
 public final class PeerDirectory {
-	private static final AString SAVED = Strings.create("saved");
-	private static final AString NAME = Strings.create("name");
 	private static final AString HIDDEN = Strings.create("hidden");
 
-	private final AForkableCursor<AHashMap<AString, ACell>> cursor;
-	private final MapComponent<AString, ACell> records;
+	private final AForkableCursor<AHashMap<AString, ACell>> settings;
+	private final SavedPeers bookmarks;
 	private final String self;
 	private final Runnable flush;
 
-	public PeerDirectory(AForkableCursor<AHashMap<AString, ACell>> cursor, String self, Runnable flush) {
+	public PeerDirectory(AForkableCursor<AHashMap<AString, ACell>> settings, SavedPeers bookmarks,
+			String self, Runnable flush) {
 		this.self = self;
-		this.cursor = cursor;
-		records = new MapComponent<>(cursor);
+		this.settings = settings;
+		this.bookmarks = bookmarks;
 		this.flush = flush;
+	}
+
+	public boolean canSave() {
+		return bookmarks != null;
+	}
+
+	/** An empty value still signals removal of the last bookmark to the map watcher. */
+	public ACell savedValue() {
+		ACell value = bookmarks == null ? null : bookmarks.value();
+		return value == null ? Maps.empty() : value;
 	}
 
 	/** Empty label means follow the peer's advertised name. */
@@ -51,18 +55,12 @@ public final class PeerDirectory {
 	}
 
 	public Snapshot read() {
-		var all = records.get();
-		if (all == null) return Snapshot.EMPTY;
-		var saved = new HashMap<String, String>();
 		var hidden = new HashSet<String>();
-		all.forEach((did, value) -> {
-			var entry = recordMap(value);
-			if (CVMBool.TRUE.equals(entry.get(SAVED))) {
-				saved.put(did.toString(), entry.get(NAME) instanceof AString name ? name.toString() : "");
-			}
-			if (CVMBool.TRUE.equals(entry.get(HIDDEN))) hidden.add(did.toString());
+		var all = settings.getOrDefault(null);
+		if (all != null) all.forEach((did, value) -> {
+			if (CVMBool.TRUE.equals(recordMap(value).get(HIDDEN))) hidden.add(did.toString());
 		});
-		return new Snapshot(saved, hidden);
+		return new Snapshot(canSave() ? bookmarks.list() : Map.of(), hidden);
 	}
 
 	public static boolean validKey(String did) {
@@ -73,19 +71,20 @@ public final class PeerDirectory {
 	}
 
 	public void save(String did, String name) {
+		if (!canSave()) throw new IllegalStateException("Peer directory unavailable");
 		if (self.equals(did)) throw new IllegalArgumentException("This node ID belongs to your own Home.");
-		String label = name.strip();
-		if (!label.isEmpty() && !label.equals(Node.peerName(label))) {
-			throw new IllegalArgumentException("Use a plain name of up to 64 characters.");
+		try {
+			bookmarks.save(did, name);
+		} catch (InvalidInputException e) {
+			throw new IllegalArgumentException(e.getMessage(), e);
 		}
-		edit(did, entry -> {
-			var saved = entry.assoc(SAVED, CVMBool.TRUE);
-			return label.isEmpty() ? saved.dissoc(NAME) : saved.assoc(NAME, Strings.create(label));
-		});
+		flush.run();
 	}
 
 	public void forget(String did) {
-		edit(did, entry -> entry.dissoc(SAVED).dissoc(NAME));
+		if (!canSave()) throw new IllegalStateException("Peer directory unavailable");
+		bookmarks.forget(did);
+		flush.run();
 	}
 
 	public void hide(String did, boolean hidden) {
@@ -93,7 +92,7 @@ public final class PeerDirectory {
 	}
 
 	public void restoreAll() {
-		cursor.updateAndGet(all -> {
+		settings.updateAndGet(all -> {
 			if (all == null) return null;
 			var result = all;
 			for (var item : all.entrySet()) {
@@ -108,7 +107,7 @@ public final class PeerDirectory {
 	private void edit(String did, UnaryOperator<AHashMap<AString, ACell>> change) {
 		if (!validKey(did)) throw new IllegalArgumentException("Use the full node ID starting with did:key:z.");
 		AString key = Strings.create(did);
-		cursor.updateAndGet(all -> {
+		settings.updateAndGet(all -> {
 			if (all == null) all = Maps.empty();
 			return replace(all, key, change.apply(recordMap(all.get(key))));
 		});

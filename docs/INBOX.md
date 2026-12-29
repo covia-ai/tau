@@ -42,7 +42,7 @@ ends:
 |---|---|---|
 | Security | an access token revoked because of a threat, an envoy cut off, a change to who may do privileged things, a warning from Thor | when the owner presses *Seen* |
 | Needs fixing | a connection that has to be signed in to again | when it is put right |
-| News | a new version of Tau, a link or text you approved that couldn't be opened or copied, scheduled work the plan stopped, a token revoked because the owner asked, and whatever an agent sends | when it is read |
+| News | a new version of Tau, a link or text you approved that couldn't be opened or copied, a scheduled run that failed, scheduled work the plan stopped, a token revoked because the owner asked, and whatever an agent sends | when it is read |
 | Quiet | a page or a search refused in a run with nobody there | when it is read; it is never announced |
 
 A security notice comes from the operation that acted, so it never rests on an
@@ -58,7 +58,7 @@ through an access token, a login or a schedule, reads *Sent as you, not by Tau*:
 the venue doesn't record which of those it was.
 
 News of the same matter takes the last one's place: one notice a site for each
-agent, one a connection, one for the plan and one for a new version. Covia limits how many unread
+agent, one a connection, one a schedule, one for the plan and one for a new version. Covia limits how many unread
 notices an agent may leave.
 
 ### A new version of Tau
@@ -98,6 +98,57 @@ refusal the chat showed as a card within half a minute leaves none, and the
 venue's own helpers never do. The day is held in memory, and the same day's
 notice raised again after a restart is the same notice
 ([PLAN.md](PLAN.md#when-a-request-fails)).
+
+### A scheduled run that failed
+
+A schedule runs with nobody there, so a run of the owner's schedules, or of
+their agents', that fails or is refused leaves one notice,
+"A scheduled task failed" (`ScheduleNotices`, on the same listener). It names
+the schedule as [Jobs](JOBS.md) does, the owner's name for one still pending
+and otherwise what the run was for, gives the first line of the error, and
+opens the job. A request to an agent fails when the agent's turn does, so it
+is told the same way.
+
+- **One notice a schedule.** While the owner hasn't read it, later failures of
+  that schedule add nothing, so a repeating schedule that keeps failing tells
+  once and the notice opens the first run that went wrong. Once it is read, the
+  next failure is news again. This is held in memory: after a restart the next
+  failure takes the notice's place, unread.
+- **A later run that works leaves it standing.** It is news of a run that
+  didn't happen, which stays true.
+- **Not every failure is here.** A refusal by the plan that lasts has the
+  plan's notice above. A run that isn't kept in the job history (scheduled with
+  `track` off) has no job to open and leaves none.
+
+Nothing runs while Tau is closed. A schedule that came due meanwhile runs once
+when Tau opens, however many of its times passed, and is told like any other if
+it fails. A notice whose sender gave it a time of its own (`occurredAt`) more
+than a minute before it arrived shows that time ahead of its arrival, on its
+card and in its alert, and is still listed by when it arrived: a reminder for
+09:00 that Tau delivers at 18:02 reads "for 09:00 · arrived …". The automation
+skill has the assistant give a one-off reminder that time. A repeating
+schedule's input is fixed, so its late notice has only its arrival until Covia
+stamps a late fire itself.
+
+A run in flight when Tau closes is different: closing cancels it, and after a
+crash the next start marks it failed, both with nobody listening. So once the
+venue is open and the owner known, `ScheduleNotices` looks once at the latest
+2,000 of the owner's jobs:
+
+- **A run the last close cut off** leaves "A scheduled task was stopped", which
+  opens the run. Nothing is rerun. Tau stores nothing for this: a run counts as
+  the last close's when it was stopped after the last of the owner's jobs
+  created before this start, and one whose notice is still in the Inbox, read
+  or not, isn't told again. A schedule is told once, by its latest run. A
+  notice no longer kept can come back if Tau is opened and closed again with
+  no job of the owner's in between.
+- **Work that carries on isn't told.** A request queued on an agent, or a run
+  waiting for a job at another venue, survives the close and carries on after
+  it, so it was not cut off. A run whose
+  adapter can pause it is paused by the close and waits in [Jobs](JOBS.md) to
+  be resumed; none of the adapters Tau ships does outside tests.
+- **A run of this start that failed before the listener was attached** is told
+  as a failure.
 
 ## Observing
 
