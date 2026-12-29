@@ -240,8 +240,8 @@ public final class GeneralPanel extends SettingsPage {
 		alert(About.NEWS, "When there is news", "Such as a finished task or a reminder");
 		alert(About.SECURITY, "When there is a security notice", "A security action taken for you, or a threat found");
 		alert(About.ROOMS, "When a room has new posts", "On the desktop, while you are doing something else");
-		alert(About.SUMMARY, "What is waiting, each time I unlock " + APP_NAME, "One summary of what came while you were away");
-		addSpan(Labels.small("Whatever you turn off still waits in the Inbox, or in its room. An agent that needs your answer waits until you look there."));
+		alert(About.SUMMARY, "What is waiting, each time I unlock " + APP_NAME, "One summary of what came while you were away, of the kinds turned on here");
+		addSpan(Labels.small("Whatever you turn off still waits in the Inbox, or in its room. A question you don't answer in time still runs out."));
 
 		keepInTray.setOpaque(false);
 		minimiseToTray.setOpaque(false);

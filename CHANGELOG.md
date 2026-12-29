@@ -42,7 +42,8 @@ identity.
   ([IDENTITY.md](docs/IDENTITY.md#what-an-agent-may-do)).
 - **Choose what alerts you.** Settings → General → Alerts turns each kind on or
   off: requests, things to fix, news, security notices, room posts and the
-  summary when you unlock. All of it still waits in the Inbox
+  summary when you unlock. What you turn off still waits in the Inbox or its
+  room
   ([NOTIFICATIONS.md](docs/NOTIFICATIONS.md#telling-the-owner)).
 - **Switch off a skill you don't want.** On the
   Skills screen you can switch off a skill Tau came with, and on again, delete

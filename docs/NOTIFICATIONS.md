@@ -182,8 +182,9 @@ How the alert appears depends on where the owner is:
 
 The owner turns each kind of alert on or off in *Settings → General → Alerts*:
 requests, things to fix, news, security notices, new posts in rooms, and the
-summary on unlocking. All are on to begin with. Off means no alert anywhere,
-the reminder before a request lapses included. The item itself still waits in
+summary on unlocking. All are on to begin with. Off means no alert on the
+desktop or in the window: for requests, neither on arrival nor before one
+lapses, and the summary leaves out the kinds that are off. The item itself still waits in
 the Inbox, or in its room, and still counts there. None of Tau's operations
 changes these.
 

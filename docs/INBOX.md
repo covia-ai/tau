@@ -225,6 +225,8 @@ The requests the owner meets:
 `ui/inbox/Alerts` decides what is announced; what is on view in the Inbox never
 is. What was already there when the inbox is bound is summed up in one line on
 unlocking ("2 waiting for you, 1 expired, 3 notices") and not announced again.
+The owner can turn each kind off
+([NOTIFICATIONS.md](NOTIFICATIONS.md#telling-the-owner)).
 
 | | When | Held back |
 |---|---|---|
