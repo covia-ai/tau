@@ -135,7 +135,7 @@ class AgentRightsTest {
 	@ResourceLock(SharedVenue.CLAUDE_CODE)
 	void theVenueHoldsTheAgentToIt() throws Exception {
 		EmbeddedVenue venue = shared.venue();
-		AString owner = ShortGateWaits.givingUpSoon(Strings.create(Identity.of("rights-owner").userDID(venue.did())));
+		AString owner = ShortGateWaits.givingUpSoon(Strings.create(Identity.of("chosen-rights-owner").userDID(venue.did())));
 		venue.engine().configureAdapter(ClaudeCode.ADAPTER, Maps.of("command", RT.cvm(FakeClaudeCli.command()),
 			"projects", Maps.of("rights", Maps.of("path", PROJECT.toString(), "user", owner))));
 		new ChatSession(venue.clientAs(owner.toString()), new AppConfig.Chat("helper", AppConfig.DEFAULT_OPERATION, AppConfig.ECHO_LLM_OPERATION,
