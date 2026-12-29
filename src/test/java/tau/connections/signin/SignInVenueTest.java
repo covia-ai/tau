@@ -69,7 +69,7 @@ class SignInVenueTest {
 
 	/** The MCP servers tab's actions as {@code owner}, knowing which secrets {@code keeper} keeps fresh. */
 	private static McpServers tab(String owner, SignInKeeper keeper) {
-		return new McpServers(McpServers.Access.of(() -> venue, () -> owner, () -> false), keeper::signedIn);
+		return new McpServers(McpServers.Access.of(() -> venue, () -> owner), keeper::signedIn);
 	}
 
 	@Test

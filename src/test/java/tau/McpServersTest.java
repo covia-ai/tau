@@ -11,7 +11,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -71,18 +70,16 @@ class McpServersTest {
 	}
 
 	/** A person with a scoped assistant, the MCP servers tab's actions as them, and the assistant's context. */
-	record Owner(AString did, McpServers servers, RequestContext assistant, AtomicBoolean unrestricted) {
+	record Owner(AString did, McpServers servers, RequestContext assistant) {
 	}
 
 	private static Owner owner(String name) throws Exception {
 		AString did = Strings.create(Identity.of(name).userDID(venue.did()));
 		venue.engine().getVenueState().users().ensure(did.toString());
-		AtomicBoolean unrestricted = new AtomicBoolean(false);
-		McpServers servers = new McpServers(McpServers.Access.of(() -> venue, did::toString, unrestricted::get));
+		McpServers servers = new McpServers(McpServers.Access.of(() -> venue, did::toString));
 		run("v/ops/agent/create", Maps.of("agentId", "Tau", "config", Maps.of("caps", AgentPermissions.ASSISTANT)),
 			RequestContext.of(did));
-		return new Owner(did, servers, venue.engine().context(did, Principals.agentDID(did, Strings.create("Tau"))),
-			unrestricted);
+		return new Owner(did, servers, venue.engine().context(did, Principals.agentDID(did, Strings.create("Tau"))));
 	}
 
 	private static ACell run(String op, ACell input, RequestContext ctx) throws Exception {
@@ -329,15 +326,6 @@ class McpServersTest {
 	}
 
 	@Test
-	void anUnrestrictedAssistantStopsATokenFromBeingAdded() throws Exception {
-		Owner o = owner("mcp-unrestricted");
-		o.unrestricted().set(true);
-		assertEquals(McpServers.UNRESTRICTED, o.servers().add("Wide", server.url(), TOKEN).problem());
-		assertNull(o.servers().get("wide"));
-		assertTrue(o.servers().add("Open", server.url(), null).ok(), "a server with no token is still fine");
-	}
-
-	@Test
 	void removingTakesTheToolsAndTheTokenAway() throws Exception {
 		Owner o = owner("mcp-remove");
 		assertTrue(o.servers().add("Gone", server.url(), TOKEN).ok());
@@ -376,7 +364,7 @@ class McpServersTest {
 	@Test
 	void aSignedInServerStartsWithTheSameSwitchesAndLeavesOnlyBySigningOut() throws Exception {
 		Owner o = owner("mcp-signed-in");
-		McpServers tab = new McpServers(McpServers.Access.of(() -> venue, o.did()::toString, o.unrestricted()::get),
+		McpServers tab = new McpServers(McpServers.Access.of(() -> venue, o.did()::toString),
 			secret -> secret.equals("MCP_SIGNED"));
 		venue.mcpServers().putToken(o.did(), "MCP_SIGNED", "signed-in-token-1");
 		McpServers.Outcome out = tab.addSignedIn("signed", "Signed", server.url(), "MCP_SIGNED");
@@ -402,9 +390,6 @@ class McpServersTest {
 		assertNotNull(tab.addSignedIn("pasted", "Pasted", server.url(), "MCP_SIGNED").problem());
 		assertEquals("MCP_PASTED", tab.get("pasted").secret());
 
-		o.unrestricted().set(true);
-		assertEquals(McpServers.UNRESTRICTED, tab.signInRefusal());
-		o.unrestricted().set(false);
 		assertNull(tab.signInRefusal());
 
 		tab.forget("signed");

@@ -71,7 +71,7 @@ class McpSwitchRoutesTest {
 	private static Owner owner(String name) throws Exception {
 		AString did = Strings.create(Identity.of(name).userDID(venue.did()));
 		venue.engine().getVenueState().users().ensure(did.toString());
-		McpServers servers = new McpServers(McpServers.Access.of(() -> venue, did::toString, () -> false));
+		McpServers servers = new McpServers(McpServers.Access.of(() -> venue, did::toString));
 		RequestContext me = RequestContext.of(did);
 		run("v/ops/agent/create", Maps.of("agentId", "Tau", "config", Maps.of("caps", AgentPermissions.ASSISTANT)), me);
 		run("v/ops/agent/create", Maps.of("agentId", "Wide", "config", Maps.of("caps", Config.UNRESTRICTED)), me);

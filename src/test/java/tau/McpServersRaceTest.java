@@ -20,7 +20,6 @@ import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
@@ -151,7 +150,7 @@ class McpServersRaceTest {
 	private static Owner owner(String name) throws Exception {
 		AString did = Strings.create(Identity.of(name).userDID(venue.did()));
 		venue.engine().getVenueState().users().ensure(did.toString());
-		McpServers servers = new McpServers(McpServers.Access.of(() -> venue, did::toString, new AtomicBoolean(false)::get));
+		McpServers servers = new McpServers(McpServers.Access.of(() -> venue, did::toString));
 		run("v/ops/agent/create", Maps.of("agentId", "Tau", "config", Maps.of("caps", AgentPermissions.ASSISTANT)),
 			RequestContext.of(did));
 		return new Owner(did, servers, venue.engine().context(did, Principals.agentDID(did, Strings.create("Tau"))));

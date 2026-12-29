@@ -219,8 +219,7 @@ involved.
 
 Before the browser opens, Tau refuses a sign-in that would overwrite
 something the owner already has (a server of the same name added with a
-pasted token, say), and any sign-in while the owner's assistant is
-Unrestricted, as it refuses to add a server with a token.
+pasted token, say).
 
 1. Tau finds where to sign in. It asks the server for its protected resource
    metadata (RFC 9728), then the sign-in server's own metadata (RFC 8414),
@@ -422,9 +421,8 @@ tests the server first ([Testing a server](#testing-a-server)); only when the
 test passes does it keep the token, sealed as `MCP_<NAME>` in Tau's own
 adapter (not the owner's secret store; see [How agents use
 them](#mcp-servers)), and record the server. A failed add keeps nothing.
-While the owner's assistant is Unrestricted, a server with a token can't be
-added, as a platform can't be connected. The presets under *With a token*
-fill in the address of a well-known server that works with a pasted token
+The presets under *With a token* fill in the address of a well-known server
+that works with a pasted token
 (or none); servers that sign in through the browser have cards under *Sign
 in* ([Signing in](#signing-in)).
 

@@ -3264,8 +3264,7 @@ public final class Tau {
 	 */
 	public tau.connections.McpServers mcpServers() {
 		return new tau.connections.McpServers(tau.connections.McpServers.Access.of(() -> venue,
-			() -> { EmbeddedVenue v = venue; return (v == null || actingAsOperator) ? null : secretsDID(v); },
-			this::assistantUnrestricted), secret -> {
+			() -> { EmbeddedVenue v = venue; return (v == null || actingAsOperator) ? null : secretsDID(v); }), secret -> {
 				tau.connections.signin.SignInKeeper k = connectionSignIns;
 				return k != null && k.signedIn(secret);
 			});

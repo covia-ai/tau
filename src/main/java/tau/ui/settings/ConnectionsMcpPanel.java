@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiPredicate;
-import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -96,13 +95,6 @@ public final class ConnectionsMcpPanel extends SettingsPage implements NavPage {
 
 		boolean remove(String name);
 
-		default boolean assistantUnrestricted() {
-			return false;
-		}
-
-		default void useSaferPermissions() {
-		}
-
 		default void openLink(String url) {
 			Links.open(url);
 		}
@@ -133,16 +125,15 @@ public final class ConnectionsMcpPanel extends SettingsPage implements NavPage {
 		}
 
 		/** Nothing there: before the app is wired, and for the old constructor. */
-		Host NONE = of(() -> null, () -> false, () -> {
-		});
+		Host NONE = of(() -> null);
 
 		/** The app's actions, through {@code servers} (null before the venue is up), with no browser sign-in. */
-		static Host of(Supplier<McpServers> servers, BooleanSupplier unrestricted, Runnable safer) {
-			return of(servers, () -> null, unrestricted, safer);
+		static Host of(Supplier<McpServers> servers) {
+			return of(servers, () -> null);
 		}
 
 		/** The app's actions, through {@code servers} and the sign-in {@code signIn} gives (either null before the venue is up). */
-		static Host of(Supplier<McpServers> servers, Supplier<SignIn> signIn, BooleanSupplier unrestricted, Runnable safer) {
+		static Host of(Supplier<McpServers> servers, Supplier<SignIn> signIn) {
 			return new Host() {
 				private SignedInServers seam() {
 					McpServers s = servers.get();
@@ -225,16 +216,6 @@ public final class ConnectionsMcpPanel extends SettingsPage implements NavPage {
 					McpServers s = servers.get();
 					return s != null && s.remove(name);
 				}
-
-				@Override
-				public boolean assistantUnrestricted() {
-					return unrestricted.getAsBoolean();
-				}
-
-				@Override
-				public void useSaferPermissions() {
-					safer.run();
-				}
 			};
 		}
 	}
@@ -314,7 +295,6 @@ public final class ConnectionsMcpPanel extends SettingsPage implements NavPage {
 	/** Whether Google's setup is on view, as a page of its own in place of the servers. */
 	private boolean onGoogleSetup;
 	private List<SignIn.Status> signIns = List.of();
-	private volatile boolean unrestricted;
 	private final Map<String, JCheckBox> switches = new LinkedHashMap<>();
 	/** The servers whose Test is running, so a redraw keeps their Test button waiting. Event thread. */
 	private final java.util.Set<String> testing = new java.util.HashSet<>();
@@ -332,8 +312,6 @@ public final class ConnectionsMcpPanel extends SettingsPage implements NavPage {
 	 * draw the switches as they were.
 	 */
 	private volatile int changes;
-	/** Whether the move to the safer permissions is under way, so a redraw keeps its button waiting. Event thread. */
-	private boolean switching;
 	/**
 	 * Bumped when the page is cleared (no venue or no user): work started
 	 * before then lands for someone no longer acting, so it draws nothing.
@@ -383,12 +361,11 @@ public final class ConnectionsMcpPanel extends SettingsPage implements NavPage {
 	/** Reads the servers off the event thread and redraws. */
 	public CompletableFuture<?> reload() {
 		int at = changes;
-		return run(() -> new Read(host.assistantUnrestricted(), host.servers(), host.signIns()), got -> {
+		return run(() -> new Read(host.servers(), host.signIns()), got -> {
 			if (at != changes) {
 				reload(); // a switch was saved while this read: what it read may be from before
 				return;
 			}
-			unrestricted = got.unrestricted();
 			servers = got.servers();
 			signIns = got.signIns();
 			lastTests.keySet().retainAll(servers.stream().map(McpServer::name).toList());
@@ -396,7 +373,7 @@ public final class ConnectionsMcpPanel extends SettingsPage implements NavPage {
 		});
 	}
 
-	private record Read(boolean unrestricted, List<McpServer> servers, List<SignIn.Status> signIns) {
+	private record Read(List<McpServer> servers, List<SignIn.Status> signIns) {
 	}
 
 	/**
@@ -410,13 +387,11 @@ public final class ConnectionsMcpPanel extends SettingsPage implements NavPage {
 		if (s != null && s.connecting() != null) s.connecting().cancel();
 		servers = List.of();
 		signIns = List.of();
-		unrestricted = false;
 		lastTests.clear();
 		testing.clear();
 		writing.clear();
 		wanted.clear();
 		changes++;
-		switching = false;
 		failed = null;
 		signInFailed = null;
 		googleSetup = null;
@@ -433,7 +408,6 @@ public final class ConnectionsMcpPanel extends SettingsPage implements NavPage {
 	private void rebuild() {
 		body.removeAll();
 		switches.clear();
-		if (unrestricted) body.add(unrestrictedNotice(), "growx, wmin 0, gapbottom 12");
 		if (failed != null) body.add(failedCard(failed), "growx, wmin 0, gapbottom 12");
 		if (signInFailed != null) body.add(signInFailedCard(signInFailed), "growx, wmin 0, gapbottom 12");
 		if (signing != null) {
@@ -467,47 +441,6 @@ public final class ConnectionsMcpPanel extends SettingsPage implements NavPage {
 
 	private static String label(McpServer s) {
 		return (s.label() == null) ? s.name() : s.label();
-	}
-
-	private JComponent unrestrictedNotice() {
-		Card card = new Card();
-		card.setLayout(new MigLayout("insets 14 16 14 16, fillx", "[]12[grow,fill]12[]", "[]"));
-		card.add(new IconTile("lock", IconTile.Family.NEUTRAL, 32), "aligny top");
-		JPanel text = column(3);
-		text.add(Labels.heading("Use the safer permissions first"));
-		text.add(SelectableText.description(McpServers.UNRESTRICTED).small(), "growx, wmin 0, w 10::");
-		card.add(text, "growx, wmin 0");
-		JButton safer = Buttons.primary("Use the safer permissions");
-		safer.setEnabled(!switching);
-		safer.addActionListener(e -> useSafer());
-		card.add(safer, "aligny top");
-		card.getAccessibleContext().setAccessibleName("Use the safer permissions first");
-		return card;
-	}
-
-	/**
-	 * Moves the assistant to the safer permissions: the host blocks until the
-	 * change is written or refused, then the page reads where it ended, with a
-	 * line saying so if the assistant is still Unrestricted. The
-	 * button waits meanwhile, through any redraw.
-	 */
-	CompletableFuture<?> useSafer() {
-		if (switching) return CompletableFuture.completedFuture(null);
-		switching = true;
-		rebuild();
-		setNote("Switching your assistant to the safer permissions…", false);
-		return run(() -> {
-			host.useSaferPermissions();
-			return host.assistantUnrestricted(); // still Unrestricted: the switch was refused, and the chat says why
-		}, refused -> {
-			switching = false;
-			if (refused) setNote(ConnectionsPlatformsPanel.SAFER_REFUSED, true);
-			else clearNote();
-			reload();
-		}, () -> {
-			switching = false;
-			rebuild();
-		});
 	}
 
 	private JComponent failedCard(Failed f) {
@@ -1436,16 +1369,15 @@ public final class ConnectionsMcpPanel extends SettingsPage implements NavPage {
 	}
 
 	/** Shows {@code servers} as read, for captures. */
-	void show(List<McpServer> list, boolean wide) {
+	void show(List<McpServer> list) {
 		servers = list;
-		unrestricted = wide;
 		rebuild();
 	}
 
 	/** Shows {@code servers} and the sign-ins {@code ins} as read, for captures. */
-	void show(List<McpServer> list, List<SignIn.Status> ins, boolean wide) {
+	void show(List<McpServer> list, List<SignIn.Status> ins) {
 		signIns = ins;
-		show(list, wide);
+		show(list);
 	}
 
 	/** Shows a sign-in under way, for captures. */

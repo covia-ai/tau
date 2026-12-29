@@ -989,8 +989,7 @@ public final class MainWindow extends JFrame {
 			public void useSaferPermissions() {
 				app.useSaferPermissions();
 			}
-		}, tau.ui.settings.ConnectionsMcpPanel.Host.of(app::mcpServers, app::connectionSignIn, app::assistantUnrestricted,
-			app::useSaferPermissions),
+		}, tau.ui.settings.ConnectionsMcpPanel.Host.of(app::mcpServers, app::connectionSignIn),
 		new tau.ui.settings.ConnectionsWebPanel.Host() {
 			@Override
 			public List<String> trustedSites() {
