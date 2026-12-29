@@ -2543,16 +2543,15 @@ public final class Tau {
 			String claimUrl, String verificationCode) throws Exception {
 		Venue user = ownerClient(v, id);
 		Moltbook.storeKey(user, apiKey.trim());
-		// Moltbook was asked in between, long enough for an agent to have been made Unrestricted.
 		String did = id.userDID(v.did());
-		if (!UnrestrictedGuard.unrestrictedAgents(v, did).isEmpty()) {
-			KeyRules.keep(v, did, List.of(new KeyRules.Key("Moltbook", "s/" + Moltbook.KEY_SECRET, tau.connections.Grants.MOLTBOOK_SITE)));
-		}
 		MoltbookAdapter moltbook = v.moltbook();
-		if (moltbook != null) {
-			moltbook.saveRecord(Strings.create(id.userDID(v.did())), Moltbook.record(name, claimUrl, verificationCode));
-		}
+		if (moltbook != null) moltbook.saveRecord(Strings.create(did), Moltbook.record(name, claimUrl, verificationCode));
 		v.durable();
+		// Moltbook was asked in between, long enough for an agent to have been made Unrestricted.
+		if (!UnrestrictedGuard.unrestrictedAgents(v, did).isEmpty()) {
+			keepWhatCameMeanwhile(v, did, () -> new KeyRules.Reach(List.of(
+				new KeyRules.Key("Moltbook", tau.connections.Grants.MOLTBOOK_SECRET, tau.connections.Grants.MOLTBOOK_SITE))));
+		}
 	}
 
 	/**
@@ -4405,7 +4404,7 @@ public final class Tau {
 				.withCaps(caps).waitingForModel(chosenModelSilence()).asPrivate(privateAgent);
 			try {
 				making.ensureAgent();
-				if (UnrestrictedGuard.unrestricted(caps)) keepWhatCameMeanwhile(v, did, assistantCaps());
+				if (UnrestrictedGuard.unrestricted(caps)) keepWhatCameMeanwhile(v, did, () -> KeyRules.planned(v, did, assistantCaps()));
 				// Hold the model advisory for this agent's chat, which opens in another session.
 				toolWarnings.note(did + "/g/" + aid, making.setupWarnings());
 				// Its first message already goes by the owner's own version of the template's skill.
@@ -4451,10 +4450,10 @@ public final class Tau {
 		}
 	}
 
-	/** Keeps what was connected while an agent was being made Unrestricted too: neither saw the other. */
-	private void keepWhatCameMeanwhile(EmbeddedVenue v, String did, ACell caps) {
+	/** Keeps what was connected while an agent was being made Unrestricted too: neither saw the other. Says so when it can't. */
+	private void keepWhatCameMeanwhile(EmbeddedVenue v, String did, java.util.concurrent.Callable<KeyRules.Reach> what) {
 		try {
-			KeyRules.keep(v, did, KeyRules.planned(v, did, caps).keys());
+			KeyRules.keep(v, did, what.call().keys());
 			v.durable();
 		} catch (Exception e) {
 			log.warn("Could not keep the connections' keys to their sites: {}", e.toString());
@@ -4903,7 +4902,7 @@ public final class Tau {
 			if (unrestricted && !Boolean.TRUE.equals(mayBeUnrestricted(v, secretsDID(v), name, "Make it Unrestricted", true, false))) return;
 			ACell before = assistantCaps();
 			setAgentCaps(c, agentId, unrestricted, before);
-			if (unrestricted) keepWhatCameMeanwhile(v, secretsDID(v), before);
+			if (unrestricted) keepWhatCameMeanwhile(v, secretsDID(v), () -> KeyRules.planned(v, secretsDID(v), before));
 			if (!unrestricted) bindConnections(); // the stored tokens of its connections, bound at once
 			log.info("Agent '{}' now has {}", agentId, unrestricted ? "Unrestricted caps" : "the scoped assistant set");
 			note = unrestricted

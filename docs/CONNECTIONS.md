@@ -196,10 +196,10 @@ fixed read request to the platform's own address (GitHub `GET /user`, Slack
 what it can do when the platform says, and when it expires. The request is
 https only, goes to the connection's address and nowhere else, follows no
 redirect, reads at most a megabyte of the answer, and gives up when the whole
-answer, headers and body, hasn't come within a few seconds. A site-based platform's site is the one bound
-in the assistant's permissions at *Connect*, never the record at
-`w/connections/<platform>`, which an agent can write; with none bound, the
-Test says Tau doesn't know the site and sends nothing. A failure says which kind it was
+answer, headers and body, hasn't come within a few seconds. A site-based
+platform's site is the one bound in the assistant's permissions at *Connect*,
+or else the one a rule keeps its key to, never the record at
+`w/connections/<platform>`, which an agent can write; with neither, the Test says Tau doesn't know the site and sends nothing. A failure says which kind it was
 (not accepted, missing a permission, wrong site, unreachable, redirected) and
 what to do. Neither the token nor the response body is shown or written to a
 job record; the record at `w/connections/<platform>` keeps the outcome and the

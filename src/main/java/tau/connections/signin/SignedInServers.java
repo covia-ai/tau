@@ -49,7 +49,7 @@ public interface SignedInServers {
 	/** Forgets server {@code name}: its record and its switches, so no agent can use it. */
 	void forget(String name);
 
-	/** Why no sign-in may start now (the assistant is Unrestricted, say), or null. */
+	/** Why no sign-in may start now (the venue isn't up, say), or null. */
 	default String refusal() {
 		return null;
 	}
