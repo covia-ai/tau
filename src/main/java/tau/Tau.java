@@ -2928,6 +2928,15 @@ public final class Tau {
 	 * Unrestricted or the write failed. Package-visible for tests.
 	 */
 	static boolean changeAgentCaps(EmbeddedVenue v, String did, String agentId, java.util.function.UnaryOperator<ACell> change) {
+		CAPS.lock();
+		try {
+			return writeAgentCaps(v, did, agentId, change);
+		} finally {
+			CAPS.unlock();
+		}
+	}
+
+	private static boolean writeAgentCaps(EmbeddedVenue v, String did, String agentId, java.util.function.UnaryOperator<ACell> change) {
 		ACell record = v.agentRecord(did, agentId);
 		if (record == null) return true;
 		ACell caps = convex.core.lang.RT.getIn(record, "config", "caps");
@@ -4909,9 +4918,12 @@ public final class Tau {
 		Thread t = new Thread(() -> {
 			String note;
 			try {
-				if (standard) v.engine().findAdapter(TauAdapter.class).saveEnvoysGiven(Strings.create(did)); // theirs to choose from now on
 				changeRights(v, did, agentId, standard, wasUnrestricted, chosen);
-				if (standard) bindConnections(); // one that was Unrestricted holds none of its connections' grants yet
+				if (standard) {
+					// Envoys are theirs to choose from now on, and one that was Unrestricted holds none of its connections' grants yet.
+					v.engine().findAdapter(TauAdapter.class).saveEnvoysGiven(Strings.create(did));
+					bindConnections();
+				}
 				v.durable();
 				log.info("Agent '{}' has changed permissions: {}", agentId, chosen);
 				note = "Changed what " + name + " may do.";
@@ -4929,8 +4941,29 @@ public final class Tau {
 		t.start();
 	}
 
+	/** Held while an agent's caps are read, changed and written back, so no change writes over another made meanwhile. */
+	private static final java.util.concurrent.locks.ReentrantLock CAPS = new java.util.concurrent.locks.ReentrantLock();
+
 	/** The work of {@link #setAgentRights}, on the permissions the agent has at this moment. */
 	static void changeRights(EmbeddedVenue v, String did, String agentId, boolean standard, boolean wasUnrestricted,
+			Map<tau.model.AgentRights.Right, tau.model.AgentRights.Choice> chosen) throws Exception {
+		CAPS.lock();
+		try {
+			writeRights(v, did, agentId, standard, wasUnrestricted, chosen);
+		} finally {
+			CAPS.unlock();
+		}
+		// Asking first means it: what was always allowed there before is no longer.
+		TauAdapter app = v.engine().findAdapter(TauAdapter.class);
+		for (AllowedChange always : app.allowedChanges(Strings.create(did))) {
+			if (always.agent().equals(agentId) && chosen.entrySet().stream().anyMatch(e -> e.getValue() == tau.model.AgentRights.Choice.ASKS
+				&& e.getKey().can().equals(always.delete() ? "crud/delete" : "crud/write") && always.place().startsWith(e.getKey().with()))) {
+				app.askAgain(Strings.create(did), always);
+			}
+		}
+	}
+
+	private static void writeRights(EmbeddedVenue v, String did, String agentId, boolean standard, boolean wasUnrestricted,
 			Map<tau.model.AgentRights.Right, tau.model.AgentRights.Choice> chosen) throws Exception {
 		ACell config = convex.core.lang.RT.getIn(v.agentRecord(did, agentId), covia.api.Fields.CONFIG);
 		ACell held = convex.core.lang.RT.getIn(config, covia.api.Fields.CAPS);
@@ -4949,9 +4982,18 @@ public final class Tau {
 		String note;
 		try {
 			EmbeddedVenue v = venue;
+			if (unrestricted && keptToLess(v, v.agentRecord(secretsDID(v), agentId))) {
+				throw new IllegalStateException("another agent made it, or it was made to be kept to less");
+			}
 			if (unrestricted && !Boolean.TRUE.equals(mayBeUnrestricted(v, secretsDID(v), name, "Make it Unrestricted", true, false))) return;
-			ACell before = assistantCaps();
-			setAgentCaps(c, agentId, unrestricted, before);
+			ACell before;
+			CAPS.lock();
+			try {
+				before = assistantCaps();
+				setAgentCaps(c, agentId, unrestricted, before);
+			} finally {
+				CAPS.unlock();
+			}
 			if (unrestricted) keepWhatCameMeanwhile(v, secretsDID(v), () -> KeyRules.planned(v, secretsDID(v), before));
 			if (!unrestricted) bindConnections(); // the stored tokens of its connections, bound at once
 			log.info("Agent '{}' now has {}", agentId, unrestricted ? "Unrestricted caps" : "the scoped assistant set");
@@ -4967,6 +5009,13 @@ public final class Tau {
 			window.agentChanged();
 			window.showSystemMessage(text);
 		});
+	}
+
+	/** Whether an agent can't be Unrestricted: its maker's permissions limit it, it is an envoy, or it was made to stay on this computer. */
+	static boolean keptToLess(EmbeddedVenue v, ACell record) {
+		ACell config = convex.core.lang.RT.getIn(record, covia.api.Fields.CONFIG);
+		return tau.model.AgentModel.maker(v.engine(), record) != null || AgentInfo.envoy(config)
+			|| tau.model.PrivateAgent.state(config) != tau.model.PrivateAgent.State.NOT_PRIVATE;
 	}
 
 	/** Sets an agent's caps to the scoped assistant set or Unrestricted ({@code agent:update}). */

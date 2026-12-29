@@ -285,19 +285,28 @@ own edits inside its project.
 **Choosing for yourself.** Those sets are where an agent starts. *Choose what
 it may do…* on its page lists each permission they are made of, with *Allowed*,
 *Ask me first* and *Off* (`AgentRights`, `RightsEditor`), and saving writes the
-agent's caps. What asks is the same gate, which asks about each post in a room,
-new room, Claude Code run or stored asset, showing the post or prompt, where the owner chooses that. Three things
-bound the choices:
+agent's caps. What asks is the same gate. Where the owner chooses that, it asks about a post in a room,
+a new room, a Claude Code run or a stored asset, call by call, and the card shows everything the call is given;
+finding its Claude Code projects doesn't ask. Choosing *Ask me first* takes back what was
+always allowed there. These bound the choices:
 
 - *Ask me first* is there only where the gate really asks. Reads, messages to
   other agents and schedules are allowed or off.
-- Making or changing other agents and storing keys are asked about or off, never
+- Making or changing other agents and storing keys can be asked about or off, never
   allowed outright: through another agent's permissions, or a key that connects
-  a platform, an agent could give itself more than its owner chose.
+  a platform, an agent could give itself more than its owner chose. As before, a new
+  agent with no permissions and a new key that connects nothing don't ask.
+- Only the main assistant is offered making agents, since those think on
+  [its grants for its model](#what-an-agent-may-do).
+- An agent another agent made is held to its maker's permissions as well as its
+  own, so its page says so and it can't be made Unrestricted.
+- A room open to everyone stays open to the owner's agents. An agent can open a
+  room to everyone only for what it may do in it itself.
 - A permission a wider one takes in says which. Writing to the workspace takes
   in the shared memory, which never asks.
 
-A connection's grants, and any other the form has no line for, stay as they
+A grant the form has no line for is listed at its end, to keep or take away, but
+for those bound to an address: a connection's and the model's stay as they
 are. An agent made to stay on this computer can only be given less. The form
 isn't on an envoy's page, whose permissions are its remote agent's terms, or a
 god's.

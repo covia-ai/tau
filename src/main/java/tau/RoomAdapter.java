@@ -215,6 +215,7 @@ public class RoomAdapter extends AAdapter {
 	private CompletableFuture<ACell> create(RequestContext ctx, ACell input) {
 		AString name = roomName(input);
 		requireRight(ctx, name, ROOM_CREATE, "create");
+		requireOwnRights(ctx, name, input);
 		if (rooms(adapterState().get()).get(name) != null) throw new InvalidInputException(EXISTS.formatted(name));
 		AString owner = ctx.getAuthorityDID();
 		AMap<AString, ACell> record = withSettings(ctx, Maps.of(K_OWNER, owner, K_CREATED, engine.currentTimestamp(),
@@ -227,6 +228,16 @@ public class RoomAdapter extends AAdapter {
 			});
 			return (ACell) summary(name, made);
 		});
+	}
+
+	/** Whoever opens a room to everyone needs the rights they open in it: no way round one they don't have, or are asked about. */
+	private void requireOwnRights(RequestContext ctx, AString name, ACell input) {
+		AVector<ACell> open = RT.ensureVector(RT.getIn(input, K_PUBLIC));
+		if (open == null) return;
+		for (ACell right : open) {
+			if (PUBLIC_POST.equals(String.valueOf(right))) requireRight(ctx, name, ROOM_POST, "post in");
+			if (PUBLIC_READ.equals(String.valueOf(right))) requireRight(ctx, name, Capability.CRUD_READ, "read");
+		}
 	}
 
 	/** Records the post, answers waits, and tells the owner's chosen session, if any. */

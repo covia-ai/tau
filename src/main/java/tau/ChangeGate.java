@@ -582,6 +582,19 @@ final class ChangeGate {
 		"v/ops/file/create", "v/ops/dlfs/create", "v/ops/vault/create",
 		"v/ops/tau/report-skill-feedback", "v/ops/crypto/generate-key", "v/ops/crypto/generate-mnemonic",
 		"v/ops/crypto/derive-key", "v/ops/moltbook/register");
+	/** Claude Code operations its one permission covers that run nothing: an agent asked about each run still finds its projects. */
+	static final java.util.Set<String> LISTS_OR_STOPS = java.util.Set.of("v/ops/claudecode/projects", "v/ops/claudecode/sessions",
+		"v/ops/claudecode/stop");
+
+	/**
+	 * Whether {@code op} is asked about call by call, its card showing all it
+	 * is given: what an owner can have an agent ask first about that neither
+	 * replaces nor deletes (AgentRights).
+	 */
+	private static boolean exactly(String op) {
+		return op.startsWith("v/ops/room/") || op.startsWith("v/ops/claudecode/") || op.startsWith("v/ops/asset/");
+	}
+
 	/** The refusal of a change to a whole drive that doesn't say which, or what to call it. */
 	static final String NO_DRIVE = "Name the drive in 'drive', and to rename it, its new name in 'to', without slashes or colons. Nothing was changed.";
 	/** The operations on a drive as a whole: their cards name the drive, whatever else the call carries. */
@@ -612,6 +625,9 @@ final class ChangeGate {
 		GivenCaps given = GivenCaps.of(op, input);
 		if (!given.readable()) throw new AuthException(UNREADABLE);
 		if (given.caps() != null) return Change.PERMISSIONS;
+		// Before any rule that reads a field: one these don't have must not pass for another kind of change.
+		if (LISTS_OR_STOPS.contains(op)) return Change.NEW;
+		if (exactly(op)) return Change.UNKNOWN;
 		if (op.equals(RENAME_DRIVE)) return Change.RENAME_DRIVE;
 		if (op.equals(CREATE_DRIVE)) return Change.NEW;
 		if (name.startsWith("delete") || name.equals("remove") || name.equals("prune")) return Change.DELETE;
@@ -778,7 +794,7 @@ final class ChangeGate {
 		if (change == Change.PERMISSIONS) return agent + " wants to give " + target + " permissions.";
 		if (change == Change.CONNECT) {
 			tau.connections.Platform p = connects(keyName(target));
-			return agent + " wants to store " + plainTarget(op, target) + ", which would let it use "
+			return agent + " wants to store " + plainTarget(op, target) + ", which would let your main assistant use "
 				+ (p == null ? "a connected platform" : p.name()) + " with that key from Tau's next start.";
 		}
 		if (change == Change.RENAME_DRIVE) {
@@ -815,25 +831,45 @@ final class ChangeGate {
 		return switch (op) {
 			case "v/ops/room/post" -> "post in the room " + target;
 			case "v/ops/room/create" -> "make the room " + target;
-			case "v/ops/claudecode/run" -> "run Claude Code in the project " + target;
+			case "v/ops/claudecode/run" -> "run Claude Code" + (NOTHING_NAMED.equals(target) ? "" : " in the project " + target);
+			case "v/ops/claudecode/session" -> "start a Claude Code session" + (NOTHING_NAMED.equals(target) ? "" : " in the project " + target);
 			case "v/ops/asset/store" -> "store an asset";
 			default -> "run " + op + " on " + plainTarget(op, target);
 		};
 	}
 
-	/** The words such a call would send, for the card: the owner judges a post or a coding job by them. Null when it has none. */
+	/**
+	 * Everything an {@link #exactly} call is given, for its card: the words it
+	 * would send first, then each other field by its name, since any of them can
+	 * change what the call does. Null when it is given nothing else.
+	 */
 	private static String said(String op, ACell input) {
-		String field = switch (op) {
-			case "v/ops/room/post" -> "text";
-			case "v/ops/claudecode/run" -> "prompt";
-			default -> null;
-		};
-		String text = (field == null) ? null : str(RT.getIn(input, field));
-		if (text == null || text.isBlank()) return null;
-		return (text.length() <= SAID_MAX) ? text : text.substring(0, SAID_MAX) + "… (" + text.length() + " characters in all)";
+		convex.core.data.AMap<AString, ACell> given = RT.ensureMap(input);
+		if (given == null) return null;
+		String words = op.startsWith("v/ops/room/") ? "text" : "prompt";
+		java.util.List<String> lines = new java.util.ArrayList<>();
+		String text = str(given.get(Strings.create(words)));
+		if (text != null && !text.isBlank()) lines.add("“" + cut(text) + "”");
+		for (Map.Entry<AString, ACell> e : given.entrySet()) {
+			String field = e.getKey().toString();
+			if (field.equals(words) || e.getValue() == null || field.equals(named(op))) continue;
+			lines.add(field + ": " + cut(e.getValue() instanceof AString s ? s.toString() : convex.core.util.JSON.toString(e.getValue())));
+		}
+		return lines.isEmpty() ? null : String.join("\n\n", lines);
 	}
 
-	private static final int SAID_MAX = 2000;
+	/** {@code text}, said to be cut where it is too long for a card. */
+	private static String cut(String text) {
+		return (text.length() <= SAID_MAX) ? text
+			: text.substring(0, SAID_MAX) + "… (cut here: " + text.length() + " characters in all, so decline it if you need to see the rest)";
+	}
+
+	/** The field that names what a call on a room or in a Claude Code project acts on; null for any other. */
+	private static String named(String op) {
+		return op.startsWith("v/ops/room/") ? "room" : op.startsWith("v/ops/claudecode/") ? "project" : null;
+	}
+
+	private static final int SAID_MAX = 6000;
 
 	/** The last step of a target, as a secret's name is named. */
 	private static String keyName(String target) {
@@ -888,8 +924,8 @@ final class ChangeGate {
 		if (change == Change.PERMISSIONS) {
 			what += " It would be able to: " + String.join("; ", AgentPermissions.words(GivenCaps.of(op, input).caps())) + ".";
 		}
-		String said = (change == Change.UNKNOWN) ? said(op, input) : null;
-		what += (said == null) ? " " : "\n\n“" + said + "”\n\n";
+		String said = exactly(op) ? said(op, input) : null;
+		what += (said == null) ? " " : "\n\n" + said + "\n\n";
 		var card = Hitl.request(title)
 			.description(what + "Nothing changes until you approve.\n\nDetails: " + target + "  ·  " + op)
 			.ask(Hitl.approval("ok", "Allow it?")).timeout(ASK_SECONDS);
@@ -969,10 +1005,12 @@ final class ChangeGate {
 		return (first != null) ? first : RT.getIn(input, to ? "path" : "to");
 	}
 
+	private static final String NOTHING_NAMED = "an item";
+
 	/** What a call acts on, in words: the agent or secret it names, or its place with the root or drive. */
 	static String target(String op, ACell input) {
 		String own = (op == null) ? null : op.contains("/agent/") ? "agentId" : op.contains("/secret/") ? "name"
-			: op.startsWith("v/ops/room/") ? "room" : op.startsWith("v/ops/claudecode/") ? "project" : null;
+			: named(op);
 		String named = (own == null) ? null : str(RT.getIn(input, own));
 		if (named != null) return named;
 		StringBuilder sb = new StringBuilder();
@@ -986,7 +1024,7 @@ final class ChangeGate {
 			String v = str(RT.getIn(input, k));
 			if (v != null) return sb.append(v).toString();
 		}
-		return sb.length() > 0 ? sb.toString() : "an item";
+		return sb.length() > 0 ? sb.toString() : NOTHING_NAMED;
 	}
 
 	/** What a call does to a whole drive, in words: "the drive “papers”", with whose it is when not the owner's, and its new name. */

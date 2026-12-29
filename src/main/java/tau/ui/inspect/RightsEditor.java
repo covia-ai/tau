@@ -23,7 +23,7 @@ import tau.ui.components.SelectableText;
 
 /**
  * Setting what an agent may do, permission by permission, from its page: a
- * line for each of {@link AgentRights#ALL}, with a button for each choice there
+ * line for each of {@link AgentRights#all}, with a button for each choice there
  * is. One that a wider permission decides says so and can't be pressed.
  */
 final class RightsEditor {
@@ -35,13 +35,13 @@ final class RightsEditor {
 	final JPanel form = new JPanel(new MigLayout("insets 4 8 8 16, fillx, gapy 2, hidemode 3", "[grow,fill]12[center]8[center]8[center]", ""));
 
 	/** @param caps what the agent holds, or starts from when it is Unrestricted */
-	RightsEditor(ACell caps, boolean isPrivate) {
+	RightsEditor(ACell caps, boolean isPrivate, boolean standard) {
 		this.caps = caps;
 		this.chosen = AgentRights.of(caps);
 		form.setOpaque(false);
 		String group = null;
-		for (Right right : AgentRights.ALL) {
-			java.util.List<Choice> offered = AgentRights.offered(right, chosen.get(right), isPrivate);
+		for (Right right : AgentRights.all(caps)) {
+			java.util.List<Choice> offered = AgentRights.offered(right, chosen.get(right), isPrivate, standard);
 			if (offered == null) continue;
 			if (!right.group().equals(group)) {
 				group = right.group();
@@ -115,12 +115,15 @@ final class RightsEditor {
 	 * Asks what {@code name}, which holds {@code caps}, may do, and gives
 	 * {@code save} the choices that differ, or when it is Unrestricted, all of
 	 * them. Nothing when none does.
+	 *
+	 * @param maker the agent that made it, whose permissions limit its own, or null
 	 */
-	static void ask(JComponent parent, String name, ACell caps, boolean unrestricted, boolean isPrivate, Consumer<Map<Right, Choice>> save) {
-		RightsEditor editor = new RightsEditor(caps, isPrivate);
+	static void ask(JComponent parent, String name, ACell caps, boolean unrestricted, boolean isPrivate, boolean standard, String maker,
+			Consumer<Map<Right, Choice>> save) {
+		RightsEditor editor = new RightsEditor(caps, isPrivate, standard);
 		JPanel all = new JPanel(new MigLayout("insets 8, fillx, wrap 1, gapy 8", "[grow,fill]", ""));
 		all.setOpaque(false);
-		all.add(SelectableText.description(words(name, unrestricted, isPrivate)).small(), "wmin 0, w 520::");
+		all.add(SelectableText.description(words(name, unrestricted, isPrivate, maker)).small(), "wmin 0, w 520::");
 		all.add(Scrolls.vertical(editor.form), "wmin 0, h 420::");
 		if (!Dialogs.form(parent, "What " + name + " may do", all)) return;
 		Map<Right, Choice> before = AgentRights.of(caps), next = editor.chosen();
@@ -128,12 +131,13 @@ final class RightsEditor {
 		if (!next.isEmpty()) save.accept(next);
 	}
 
-	private static String words(String name, boolean unrestricted, boolean isPrivate) {
+	private static String words(String name, boolean unrestricted, boolean isPrivate, String maker) {
 		return (unrestricted ? name + " is Unrestricted now. Once saved, it may do only what is chosen here. " : "")
-			+ "Where it asks you first, it waits in your Inbox, scheduled runs included, and something new, such as a new file, doesn't ask. "
-			+ "Allowed never asks, even before it replaces or deletes something. "
+			+ (maker != null ? AgentInspector.madeBy(name, maker) + " " : "")
+			+ "Ask me first waits in your Inbox, scheduled runs included. For writing, it asks before replacing something, not for something new. "
+			+ "Allowed never asks. "
 			+ (isPrivate ? "It stays on this computer, so it can be given less here, and no more."
-				: "Making or changing other agents and storing keys can't be allowed without asking, since either could give it more than you chose. "
-					+ "Its connections are set in Settings.");
+				: "Changing other agents and replacing keys can't be allowed without asking, since either could give it more than you chose. "
+					+ "Rooms open to everyone stay open to it. Its connections are set in Settings.");
 	}
 }

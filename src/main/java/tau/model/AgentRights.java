@@ -106,10 +106,27 @@ public final class AgentRights {
 		return isPrivate ? PrivateAgent.CAPS : standard ? AgentPermissions.ASSISTANT : AgentPermissions.caps(AgentTemplate.GENERAL);
 	}
 
+	/** The heading over grants an agent holds that {@link #ALL} has no line for. */
+	static final String OTHERS = "Also given to it";
+
+	/**
+	 * Every permission to choose for an agent that holds {@code caps}:
+	 * {@link #ALL}, then any grant of its own besides, which can be kept or
+	 * taken away. Not one bound to an address: those follow a connection or a model.
+	 */
+	public static List<Right> all(ACell caps) {
+		List<Right> out = new ArrayList<>(ALL);
+		for (ACell cap : list(caps)) {
+			if (bound(cap) || out.stream().anyMatch(r -> is(cap, r))) continue;
+			out.add(new Right(OTHERS, text(cap, "with"), text(cap, "can"), List.of(Choice.OFF)));
+		}
+		return out;
+	}
+
 	/** What {@code caps}, a list of grants, have for each permission. */
 	public static Map<Right, Choice> of(ACell caps) {
 		Map<Right, Choice> out = new LinkedHashMap<>();
-		for (Right right : ALL) {
+		for (Right right : all(caps)) {
 			Choice choice = Choice.OFF;
 			for (ACell cap : list(caps)) {
 				if (!is(cap, right)) continue;
@@ -149,14 +166,17 @@ public final class AgentRights {
 	/**
 	 * The choices for {@code right} on an agent whose choice now is
 	 * {@code now}, which is always among them. One kept on this computer
-	 * ({@link PrivateAgent}) can only be given less: null for what its kind never has.
+	 * ({@link PrivateAgent}) can only be given less. Null for what its kind never
+	 * has: making agents is the main assistant's, since those think on its
+	 * grants for its model ({@link ModelUse}), which no other agent holds.
 	 */
-	public static List<Choice> offered(Right right, Choice now, boolean isPrivate) {
+	public static List<Choice> offered(Right right, Choice now, boolean isPrivate, boolean standard) {
+		if (!standard && now == Choice.OFF && right.can().equals("agent/create")) return null;
 		if (!isPrivate) {
 			return right.choices().contains(now) ? right.choices()
 				: List.of(Choice.values()).stream().filter(c -> c == now || right.choices().contains(c)).toList();
 		}
-		Choice most = of(PrivateAgent.CAPS).get(right);
+		Choice most = of(PrivateAgent.CAPS).getOrDefault(right, Choice.OFF);
 		return (most == Choice.OFF && now == Choice.OFF) ? null
 			: List.of(Choice.values()).stream().filter(c -> c == now || c == most || c == Choice.OFF).toList();
 	}

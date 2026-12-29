@@ -31,7 +31,7 @@ class RightsEditorTest {
 
 	@Test
 	void aPressIsAChoice() {
-		RightsEditor editor = new RightsEditor(AgentPermissions.ASSISTANT, false);
+		RightsEditor editor = new RightsEditor(AgentPermissions.ASSISTANT, false, true);
 		assertEquals(AgentRights.of(AgentPermissions.ASSISTANT), editor.chosen());
 		assertNull(editor.button(SECRET, Choice.ALLOWED));
 		assertTrue(editor.button(WRITE, Choice.ASKS).isSelected());
@@ -45,7 +45,7 @@ class RightsEditorTest {
 
 	@Test
 	void anAgentKeptOnThisComputerIsOfferedLessNeverMore() {
-		RightsEditor editor = new RightsEditor(PrivateAgent.CAPS, true);
+		RightsEditor editor = new RightsEditor(PrivateAgent.CAPS, true, false);
 		assertNull(editor.button(WRITE, Choice.ALLOWED));
 		Right files = right("file://", "crud/write");
 		assertNull(editor.button(files, Choice.ALLOWED));

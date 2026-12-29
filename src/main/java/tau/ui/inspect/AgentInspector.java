@@ -482,6 +482,7 @@ public final class AgentInspector {
 				else permission(d, p);
 			}
 		}
+		if (maker(a) != null) d.note(madeBy(shownName(a), maker(a)));
 		// The choice between the sets belongs with what it may do, so it comes before the next heading.
 		permissionChoice(d, a, choice);
 		boolean searchAsks = Boolean.FALSE.equals(a.searchesFreely()), searchesFreely = Boolean.TRUE.equals(a.searchesFreely());
@@ -664,7 +665,7 @@ public final class AgentInspector {
 	 * The buttons under what it may do: choosing each permission, then for one
 	 * that is Unrestricted going back to the scoped set, if it is the main
 	 * assistant, else making it Unrestricted, unless it was made to stay on
-	 * this computer. Empty when no choice is offered.
+	 * this computer or by another agent. Empty when no choice is offered.
 	 */
 	static List<PressButton> choiceActions(JComponent parent, AgentInfo.Summary a, Choice choice) {
 		if (choice == null) return List.of();
@@ -674,7 +675,7 @@ public final class AgentInspector {
 		if (choice.rights() != null) {
 			ACell held = convex.core.lang.RT.getIn(record(a), covia.api.Fields.CONFIG, covia.api.Fields.CAPS);
 			ACell from = !wide ? held : AgentRights.start(a.standard(), made);
-			if (from != null) out.add(Buttons.action(CHOOSE_RIGHTS, () -> RightsEditor.ask(parent, shownName(a), from, wide, made,
+			if (from != null) out.add(Buttons.action(CHOOSE_RIGHTS, () -> RightsEditor.ask(parent, shownName(a), from, wide, made, a.standard(), maker(a),
 				chosen -> choice.rights().accept(wide, chosen))));
 		}
 		if (wide && a.standard()) {
@@ -686,8 +687,18 @@ public final class AgentInspector {
 			}));
 		}
 		// Asked about by the app, which knows what is connected at that moment.
-		if (!wide && !made) out.add(Buttons.danger(MAKE_UNRESTRICTED, () -> set.accept(true)));
+		if (!wide && !made && maker(a) == null) out.add(Buttons.danger(MAKE_UNRESTRICTED, () -> set.accept(true)));
 		return List.copyOf(out);
+	}
+
+	/** The agent that made {@code a}, by name, or null when its owner did. */
+	private static String maker(AgentInfo.Summary a) {
+		return (a.uses() == null) ? null : a.uses().maker();
+	}
+
+	/** Whose permissions limit an agent another one made: the venue holds it to its maker's as well as its own. */
+	static String madeBy(String name, String maker) {
+		return maker + " made " + name + ", so " + name + " can never do more than " + maker + " may, whatever its own permissions say.";
 	}
 
 	/** What the permissions chip and row say on hover. */
