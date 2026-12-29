@@ -31,7 +31,7 @@ that do:
 | A model call | the conversation and context the agent gives its model | the model's provider (Anthropic, OpenAI, OpenRouter and so on); an Ollama model at a loopback address stays here |
 | A web or API call (`http`) | the request the agent makes, with any stored key or connected account it uses | the host it names; the venue's address policy refuses this computer and the local network |
 | A WebSocket (`websocket`) | opening one: the connection, with any stored key it uses; then each message sent on it | the host it was opened to; a message's step names only the socket, so it is listed as unknown |
-| Reading a web page or searching (`tau/fetch`, `tau/search`) | a page: a plain GET with no key, cookie or sign-in. A search: the search words, with your own key when you connected a search provider | the page's site, or your search provider (Tavily or Exa) or the search site you set; once a chat has used your private data, Tau asks first ([SKILLS.md](SKILLS.md#reading-the-web)) |
+| Reading a web page or searching (`tau/fetch`, `tau/search`) | a page: a plain GET with no key, cookie or sign-in. A search: the search words, with your own key when you connected a search provider | the page's site, or your search provider (Tavily or Exa) or the search site you set; once a chat has used your private data, Tau asks first, unless you let that agent search without asking ([SKILLS.md](SKILLS.md#reading-the-web)) |
 | A tool server call (`mcp`) | the tool's input | the server you added |
 | A Claude Code run | the prompt, and whatever Claude Code then reads | Claude Code runs here and calls its own model provider |
 | A remote agent or another venue (`a2a`, `remoteagent`, `grid`) | the request | that agent or venue |
@@ -89,9 +89,12 @@ server, a platform or Claude Code, gets what your assistant sends it without
 a card, private chat or not.
 
 - In a chat you are in, you answer a card once per new site, or once per
-  search.
+  search. If you would rather an agent searched without asking, press *Let it
+  search without asking* on its page. It then sends its words to your search
+  provider unseen, in scheduled runs and in work other agents hand it too.
 - A scheduled task has nobody to ask, so it can read only the sites you
-  trusted on *Settings → Connections → Web reading*, and it cannot search.
+  trusted on *Settings → Connections → Web reading*, and it cannot search
+  unless you let that agent search without asking.
   What it was refused is noted in the Inbox.
 - With nothing remembered, an ordinary chat asks nothing until it uses your
   data.
@@ -99,7 +102,7 @@ a card, private chat or not.
 You can see when this applies: a chat that has used your private data
 shows an amber *Private* chip with a lock in its header, and clicking it
 opens *Settings → Connections → Web reading*. The chip only shows what Tau
-already does; there is no switch.
+already does; the one switch is the agent's own, for its searches.
 
 This is deliberate: Tau never guesses which memories are safe to send. The
 full rule is in [SKILLS.md](SKILLS.md#reading-the-web).

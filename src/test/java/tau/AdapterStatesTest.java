@@ -105,15 +105,19 @@ class AdapterStatesTest {
 		Strings.create("agents"), Strings.create("modelSilenceSeconds"));
 	private static final String PEER = convex.auth.ucan.UCAN.toDIDKey(convex.core.data.AccountKey.dummy("ad")).toString();
 
+	/** Version 5: any old bookmarks awaiting the startup pass and the separate display settings. */
+	private static final ACell BRIGHTSIDE_5 = RT.assocIn(
+		RT.assocIn(BRIGHTSIDE_3, Maps.of(PEER, "Lab"), Strings.create("users"), ADA, Strings.create("peers-import")),
+		Maps.of(PEER, Maps.of("hidden", true)), Strings.create("users"), ADA, Strings.create("peer-settings"));
+
 	/** Everything each adapter stores, as each version of it wrote it: version 0 first, this build's last. */
 	private static final Map<String, List<ACell>> STATES = Map.of(
 		"brightside", List.of(BRIGHTSIDE_0, BRIGHTSIDE_1, BRIGHTSIDE_2, BRIGHTSIDE_3,
 			RT.assocIn(BRIGHTSIDE_3, Maps.of(PEER, Maps.of("saved", true, "name", "Lab", "hidden", true)),
 				Strings.create("users"), ADA, Strings.create("peers-directory")),
-			// 5: any old bookmarks awaiting the startup pass and the separate display settings.
-			RT.assocIn(RT.assocIn(BRIGHTSIDE_3, Maps.of(PEER, "Lab"), Strings.create("users"), ADA,
-				Strings.create("peers-import")), Maps.of(PEER, Maps.of("hidden", true)),
-				Strings.create("users"), ADA, Strings.create("peer-settings"))),
+			BRIGHTSIDE_5,
+			// 6: the agents that search from private chats without asking.
+			RT.assocIn(BRIGHTSIDE_5, Maps.of("helper", true), Strings.create("users"), ADA, Strings.create("free-searches"))),
 		"moltbook", List.of(Maps.of("users", Maps.of(ADA, Maps.of("record", Maps.of("name", "ada-tau", "registered", T,
 			"claimUrl", "https://www.moltbook.com/claim/x", "verificationCode", "reef-X4B2"))))),
 		"mcpservers", List.of(Maps.of("users", Maps.of(ADA, Maps.of(
@@ -239,6 +243,7 @@ class AdapterStatesTest {
 		AllowedChange allowed = new AllowedChange("helper", true, "w/notes", T);
 		assertEquals(List.of(allowed), tau.allowedChanges(ADA));
 		assertTrue(tau.allows(ADA, allowed), "and found under the key it is kept by");
+		assertTrue(tau.searchesFreely(ADA, "helper"));
 		assertEquals(List.of(Privilege.Who.OWNER, Privilege.Who.OWNER_APPROVES, Privilege.ENVOYS.starting),
 			List.of(tau.who(ADA, Privilege.CREATE_TOKENS), tau.who(ADA, Privilege.REVOKE_TOKENS), tau.who(ADA, Privilege.ENVOYS)));
 		assertTrue(tau.envoysGiven(ADA));
@@ -308,6 +313,7 @@ class AdapterStatesTest {
 		tau.saveMapSettings(ADA, MapSettings.fromCell(RT.getIn(newest("brightside"), "users", ADA, "peers-map")).toCell());
 		tau.saveEnvoy(ADA, "grok-envoy", Envoys.record("Grok", Strings.create("Reviews"), ADA, T));
 		tau.allow(ADA, new AllowedChange("helper", true, "w/notes", T));
+		tau.saveFreeSearches(ADA, "helper", true);
 		tau.saveWho(ADA, Privilege.CREATE_TOKENS, Privilege.Who.OWNER);
 		tau.saveWho(ADA, Privilege.REVOKE_TOKENS, Privilege.Who.OWNER_APPROVES);
 		tau.saveEnvoysGiven(ADA);

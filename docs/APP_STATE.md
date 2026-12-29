@@ -32,6 +32,7 @@ in the Covia repository).
 | [Saved node keys and local names](proposals/NETWORK.md#node-directories) | Covia's `P2PAdapter` |
 | Each person's envoys: the remote agent each is for, its purpose, who made it and when ([REMOTE_AGENTS.md](REMOTE_AGENTS.md)) | `TauAdapter` |
 | The changes each person always allows their agents, by agent ([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)) | `TauAdapter` |
+| The agents each person lets search from private chats without asking ([SKILLS.md](SKILLS.md#reading-the-web)) | `TauAdapter` |
 | Who each person lets do each privileged thing, by ability, and whether their assistant has been given the envoy grant ([PERMISSIONS.md](PERMISSIONS.md#the-settings)) | `TauAdapter` |
 | Moltbook account metadata | `MoltbookAdapter` |
 | Each person's remote MCP servers: address, token's name, last test, tool switches; and their tokens and browser sign-ins, sealed ([CONNECTIONS.md](CONNECTIONS.md#mcp-servers)) | `McpServersAdapter` |

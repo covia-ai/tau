@@ -108,9 +108,18 @@ class AgentInspectorLabelsTest {
 			null, 0, 0, null, null, null, true, List.of(), List.of(), List.of(), List.of(), List.of(), 0, 0, "{}",
 			List.of(), tau.model.PrivateAgent.State.NOT_PRIVATE).allowing(List.of(allowed));
 		String words = allowed.words().substring(1);
-		String page = rendered(AgentInspector.document(a, (AgentInspector.Choice) null, g -> { }));
+		String page = rendered(AgentInspector.document(a, (AgentInspector.Choice) null, g -> { }, null));
 		assertTrue(page.contains(words) && page.contains(AgentInspector.ASK_AGAIN), page);
-		assertFalse(rendered(AgentInspector.document(scoped(), (AgentInspector.Choice) null, g -> { })).contains(AgentInspector.ASK_AGAIN));
+		assertFalse(rendered(AgentInspector.document(scoped(), (AgentInspector.Choice) null, g -> { }, null)).contains(AgentInspector.ASK_AGAIN));
+	}
+
+	@Test
+	void thePageOffersTheChoiceForSearchesInPrivateChats() throws Exception {
+		String asks = rendered(AgentInspector.document(scoped().searching(false), null, null, b -> { }));
+		assertTrue(asks.contains(AgentInspector.SEARCH_FREELY) && !asks.contains(AgentInspector.ASK_AGAIN), asks);
+		String free = rendered(AgentInspector.document(scoped().searching(true), null, null, b -> { }));
+		assertTrue(free.contains(AgentInspector.ASK_AGAIN) && !free.contains(AgentInspector.SEARCH_FREELY), free);
+		assertFalse(rendered(AgentInspector.document(scoped(), null, null, b -> { })).contains(AgentInspector.SEARCHES), "it can't search");
 	}
 
 	@Test

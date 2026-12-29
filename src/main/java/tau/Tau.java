@@ -4354,7 +4354,8 @@ public final class Tau {
 				info = info.allowing(v.engine().findAdapter(TauAdapter.class).allowedChanges(Strings.create(did)))
 					.limited(tau.model.TurnLimit.of(v.engine(), v.agentRecord(did, agentId),
 						covia.venue.RequestContext.of(Strings.create(did))))
-					.using(agentModel(v, did, agentId, standardAssistantId()));
+					.using(agentModel(v, did, agentId, standardAssistantId()))
+					.searching(WebGateway.searchesFreely(v.engine(), did, agentId));
 			}
 			AgentInfo.Summary read = info;
 			tau.chat.AgentActivity.Call call = v.toolCall(did, agentId);
@@ -4711,6 +4712,36 @@ public final class Tau {
 				note = name + " asks you again before it may " + change.words() + ".";
 			} catch (RuntimeException e) {
 				log.warn("Could not take back that {} may always {}: {}", change.agent(), change.words(), e.toString());
+				note = "Couldn't change what " + name + " may do without asking (" + rootMessage(e) + ").";
+			}
+			String text = note;
+			SwingUtilities.invokeLater(() -> {
+				window.agentChanged();
+				window.showSystemMessage(text);
+			});
+		}, "tau-agent-permissions");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	/**
+	 * Lets an agent search the web from private chats without asking, or has it
+	 * ask again, as its owner chose on its page; then reads the page again.
+	 */
+	public void searchFreely(String agentId, boolean free) {
+		EmbeddedVenue v = venue;
+		String did = locked ? null : userDID;
+		if (v == null || did == null) return;
+		String name = displayNameFor(agentId);
+		Thread t = new Thread(() -> {
+			String note;
+			try {
+				v.engine().findAdapter(TauAdapter.class).searchFreely(Strings.create(did), agentId, free);
+				v.durable();
+				log.info("Agent '{}' {} before it searches from a private chat", agentId, free ? "no longer asks" : "asks");
+				note = name + (free ? " searches the web without asking you first." : " asks you again before it searches from a private chat.");
+			} catch (RuntimeException e) {
+				log.warn("Could not change whether agent {} asks before it searches: {}", agentId, e.toString());
 				note = "Couldn't change what " + name + " may do without asking (" + rootMessage(e) + ").";
 			}
 			String text = note;

@@ -81,7 +81,7 @@ class WebGatewayTest {
 				}
 				seen.add(line.toString());
 				String path = x.getRequestURI().getPath();
-				if (path.startsWith("/redirect")) {
+				if (path.startsWith("/redirect") || target.contains("sent-elsewhere")) {
 					x.getResponseHeaders().add("Location", redirectTo);
 					x.sendResponseHeaders(302, -1);
 					x.close();
@@ -532,6 +532,84 @@ class WebGatewayTest {
 		assertEquals("my words", seen.get(0).asks().get(0).prompt());
 		assertEquals(List.of(WebGateway.ONCE, WebGateway.BLOCK), seen.get(0).asks().get(0).options().stream().map(Inbox.Option::id).toList());
 		assertFalse(search.got("my%20words"), "a blocked search sent nothing");
+	}
+
+	@Test
+	void anAgentItsOwnerLetsSearchFreelyDoesntAsk() throws Exception {
+		AString owner = owner("web-free-searches");
+		key(owner, "TAVILY_API_KEY", "test-key-tavily-7");
+		TauAdapter adapter = venue.engine().findAdapter(TauAdapter.class);
+		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		readsAFile(owner, "Tau", tau);
+		blocked(owner, () -> run(WebGateway.SEARCH_OP, Maps.of("query", "free words blocked"), tau));
+		assertEquals(Boolean.FALSE, WebGateway.searchesFreely(venue.engine(), owner.toString(), "Tau"), "it asks until told otherwise");
+
+		adapter.searchFreely(owner, "Tau", true);
+		assertEquals(Boolean.TRUE, WebGateway.searchesFreely(venue.engine(), owner.toString(), "Tau"));
+		run(WebGateway.SEARCH_OP, Maps.of("query", "free words one"), tau);
+		assertEquals(1, provider.got("free words one").size(), "sent without a card: " + provider.seen);
+		assertEquals(0, open(owner));
+		// What was blocked in this chat stays blocked, and a new site still asks.
+		assertThrows(Exception.class, () -> run(WebGateway.SEARCH_OP, Maps.of("query", "free words blocked"), tau));
+		assertTrue(provider.got("free words blocked").isEmpty(), "still blocked: " + provider.seen);
+		blocked(owner, () -> run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + "free-searches"), tau));
+
+		// Another agent isn't covered; a run with nobody there is, once its own agent is.
+		RequestContext task = task(owner, request(owner, RequestContext.of(owner)));
+		readsAFile(owner, "helper", task);
+		assertThrows(Exception.class, () -> run(WebGateway.SEARCH_OP, Maps.of("query", "free words two"), task));
+		assertTrue(provider.got("free words two").isEmpty(), "Tau's choice isn't the helper's: " + provider.seen);
+		adapter.searchFreely(owner, "helper", true);
+		run(WebGateway.SEARCH_OP, Maps.of("query", "free words three"), task);
+		assertEquals(1, provider.got("free words three").size(), provider.seen.toString());
+
+		adapter.searchFreely(owner, "Tau", false);
+		blocked(owner, () -> run(WebGateway.SEARCH_OP, Maps.of("query", "free words four"), tau));
+		assertTrue(provider.got("free words four").isEmpty(), "asks again: " + provider.seen);
+
+		// A later agent of the same name asks: the choice went with the one deleted.
+		run("v/ops/agent/create", Maps.of("agentId", "brief", "config", Maps.of("operation", "v/test/ops/echo",
+			"caps", AgentPermissions.ASSISTANT)), RequestContext.of(owner));
+		adapter.searchFreely(owner, "brief", true);
+		run("v/ops/agent/delete", Maps.of("agentId", "brief", "remove", true), RequestContext.of(owner));
+		assertFalse(adapter.searchesFreely(owner, "brief"));
+		assertThrows(IllegalStateException.class, () -> adapter.searchFreely(owner, "brief", true), "deleted while its owner was choosing");
+		assertFalse(adapter.searchesFreely(owner, "brief"), "so nothing is left for a later one");
+		assertFalse(adapter.searchesFreely(owner, ".."), "a name no path can hold reads as asking");
+
+		// Another person's agent of the same name isn't covered, and nobody writes the choice directly.
+		adapter.searchFreely(owner, "Tau", true);
+		assertFalse(adapter.searchesFreely(owner("web-free-searches-other"), "Tau"));
+		for (RequestContext who : List.of(tau, RequestContext.of(owner))) {
+			assertThrows(Exception.class, () -> run("v/ops/covia/write", Maps.of("path", "x/brightside/free-searches/helper", "value", true), who));
+			assertThrows(Exception.class, () -> run("v/ops/covia/delete", Maps.of("path", "x/brightside/free-searches/Tau"), who));
+		}
+		assertNull(WebGateway.searchesFreely(venue.engine(), venue.did(), "Tau"), "the venue's own agents can't search here");
+	}
+
+	@Test
+	void aFreeSearchThatIsRedirectedStillAsksForTheNewSite() throws Exception {
+		AString owner = owner("web-free-redirect");
+		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		readsAFile(owner, "Tau", tau);
+		venue.engine().findAdapter(TauAdapter.class).searchFreely(owner, "Tau", true);
+		run(WebGateway.SEARCH_OP, Maps.of("query", "straight there"), tau);
+		assertTrue(search.got("straight%20there"), "sent without a card: " + search.seen);
+		assertEquals(0, open(owner));
+		search.redirectTo = b.origin() + "from-a-search";
+		blocked(owner, () -> run(WebGateway.SEARCH_OP, Maps.of("query", "sent-elsewhere"), tau));
+		assertFalse(b.got("from-a-search"), "the site it was sent on to asks, as any page does: " + b.seen);
+	}
+
+	@Test
+	void anAgentThatCantSearchHasNoChoiceToMake() throws Exception {
+		AString owner = owner("web-no-search");
+		run("v/ops/agent/create", Maps.of("agentId", "narrow", "config", Maps.of("operation", "v/test/ops/echo",
+			"caps", Vectors.of(Maps.of("with", "w/", "can", "crud/read")))), RequestContext.of(owner));
+		assertNull(WebGateway.searchesFreely(venue.engine(), owner.toString(), "narrow"));
+		run("v/ops/agent/create", Maps.of("agentId", "wide", "config", Maps.of("operation", "v/test/ops/echo",
+			"caps", AgentPermissions.caps(AgentTemplate.GENERAL, true))), RequestContext.of(owner));
+		assertEquals(Boolean.FALSE, WebGateway.searchesFreely(venue.engine(), owner.toString(), "wide"));
 	}
 
 	@Test

@@ -109,6 +109,10 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		default void askAgain(tau.AllowedChange change) {
 		}
 
+		/** Let the agent search from private chats without asking, or have it ask again. */
+		default void searchFreely(String agentId, boolean free) {
+		}
+
 		/** End what the agent is doing now, from its Agent tab. */
 		void stopAgent(String agentId);
 
@@ -809,7 +813,7 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 				info.standard() ? new AgentInspector.Choice(unrestricted -> host.setUnrestricted(agentId, unrestricted),
 					blockers, host::openConnections) : null,
 				host::askAgain, limit -> host.saveTurnLimit(agentId, limit), () -> host.changeModel(agentId),
-				part -> host.restorePart(agentId, part));
+				part -> host.restorePart(agentId, part), free -> host.searchFreely(agentId, free));
 			fill(slot, now);
 			AgentInspector.keepPlace(before, now);
 		}
