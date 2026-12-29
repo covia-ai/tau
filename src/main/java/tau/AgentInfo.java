@@ -154,9 +154,10 @@ public final class AgentInfo {
 		return (status == null || status.isBlank()) ? "SLEEPING" : status;
 	}
 
-	/** Whether an agent configured as {@code config} is an envoy, by the skill each has in every turn. */
+	/** Whether an agent configured as {@code config} is an envoy, by the skill each has in every turn, without the context load of Tau's other agents. */
 	public static boolean envoy(ACell config) {
-		return RT.getIn(config, Fields.LOADS, Envoys.SKILL) != null;
+		return RT.getIn(config, Fields.LOADS, Envoys.SKILL) != null
+			&& RT.getIn(config, Fields.LOADS, tau.chat.ChatSession.CONTEXT_LOAD_KEY) == null;
 	}
 
 	/**

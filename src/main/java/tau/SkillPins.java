@@ -121,12 +121,16 @@ final class SkillPins {
 
 	/** Whether the owner's skill at {@code path} loads. A failed read is thrown, never taken for the skill having gone. */
 	private static boolean loads(EmbeddedVenue venue, String owner, String path) {
-		if (SkillStore.kept(venue, owner, path) == null) return false;
+		return SkillStore.kept(venue, owner, path) != null && isSkill(venue, owner, path);
+	}
+
+	/** Whether what is at {@code path} is a skill the venue would load, read as {@code owner}. */
+	static boolean isSkill(EmbeddedVenue venue, String owner, String path) {
 		try {
 			return Skills.resolveRef(venue.engine(), RequestContext.of(Strings.create(owner)), Strings.create(path)) != null;
 		} catch (RuntimeException e) {
-			// Half written, or not a skill: Tau's still works.
-			log.debug("The owner's skill at {} does not load: {}", path, e.toString());
+			// Half written, or not a skill.
+			log.debug("The skill at {} does not load: {}", path, e.toString());
 			return false;
 		}
 	}

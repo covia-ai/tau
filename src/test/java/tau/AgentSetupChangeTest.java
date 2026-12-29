@@ -78,9 +78,13 @@ class AgentSetupChangeTest {
 	}
 
 	@Test
-	void onlyWhatIsNoSkillIsNamed() {
+	void onlyWhatIsNoSkillIsNamed() throws Exception {
+		client.run("v/ops/covia/write", Maps.of("path", "w/notes", "value", "Buy milk")).get(20, TimeUnit.SECONDS);
+		client.run("v/ops/covia/write", Maps.of("path", "w/skills/plain", "value", Maps.of("name", "plain", "description", "Words alone",
+			"content", Maps.of("contentType", "text/markdown", "inline", "Be brief.")))).get(20, TimeUnit.SECONDS);
 		AMap<AString, ACell> pin = Maps.of("skill", CVMBool.TRUE);
-		assertEquals(List.of(), Tau.notSkills(venue, owner, Maps.of(Fields.LOADS, Maps.of(TauSkillsAdapter.RESEARCH, pin, "w/taken-away", null))));
-		assertEquals(List.of("v/ops/covia/read"), Tau.notSkills(venue, owner, Maps.of(Fields.LOADS, Maps.of("v/ops/covia/read", pin))));
+		assertEquals(List.of(), Tau.notSkills(venue, owner, Maps.of(Fields.LOADS,
+			Maps.of(TauSkillsAdapter.RESEARCH, pin, "w/skills/plain", pin, "w/taken-away", null))));
+		assertEquals(List.of("w/notes"), Tau.notSkills(venue, owner, Maps.of(Fields.LOADS, Maps.of("w/notes", pin))));
 	}
 }

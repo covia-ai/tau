@@ -4993,8 +4993,8 @@ public final class Tau {
 	}
 
 	/**
-	 * The skills {@code change} has always loaded that aren't there, or aren't
-	 * skills, read as the agent's owner: the venue warns of the rest of a
+	 * The skills {@code change} has always loaded that don't load now, read as
+	 * the agent's owner: the venue warns of the rest of a
 	 * setup, not of these. The agent's own notes aren't read here.
 	 */
 	static List<String> notSkills(EmbeddedVenue v, String did, AMap<AString, ACell> change) {
@@ -5003,9 +5003,7 @@ public final class Tau {
 		if (loads != null) for (Map.Entry<AString, ACell> e : loads.entrySet()) {
 			String ref = e.getKey().toString();
 			if (e.getValue() == null || ref.startsWith("n/")) continue;
-			ACell found = v.resolve(did, ref);
-			// One held as a reference to another is followed when it is loaded.
-			if (!(found instanceof AString) && convex.core.lang.RT.getIn(found, "skill") == null) out.add(ref);
+			if (!SkillPins.isSkill(v, did, ref)) out.add(ref);
 		}
 		return out;
 	}
