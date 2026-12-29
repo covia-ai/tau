@@ -15,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
@@ -37,6 +38,8 @@ import convex.core.data.Strings;
 import convex.core.data.prim.CVMBool;
 import convex.core.data.prim.CVMLong;
 import convex.core.lang.RT;
+import convex.core.util.JSON;
+import covia.adapter.AAdapter;
 import covia.grid.Job;
 import covia.grid.Venue;
 import covia.venue.RequestContext;
@@ -97,6 +100,7 @@ class MoltbookStubTest {
 		venue = EmbeddedVenue.launch(SharedVenue.config(home));
 		api = "http://127.0.0.1:" + moltbook.getAddress().getPort() + "/api/v1";
 		venue.engine().registerAdapter(new MoltbookAdapter(api));
+		venue.engine().registerAdapter(new StoppingGate());
 	}
 
 	@AfterAll
@@ -316,6 +320,9 @@ class MoltbookStubTest {
 
 		String badPage = failure(user, "v/ops/moltbook/notifications", Maps.of("limit", 0));
 		assertTrue(badPage.contains("positive whole number"), "notification pages are checked: " + badPage);
+
+		String badId = failure(user, "v/ops/moltbook/delete-post", Maps.of("id", ".."));
+		assertTrue(badId.contains("\"..\""), "an id can't change the path: " + badId);
 	}
 
 	@Test
@@ -394,6 +401,7 @@ class MoltbookStubTest {
 		answers.put("/posts/readable", new Answer(200, null, "{\"post\": {\"id\": \"readable\"}}"));
 		answers.put("/posts/readable/comments", new Answer(200, null, "{\"comments\": []}"));
 		answers.put("/posts/readable/upvote", new Answer(200, null, "{\"success\": true}"));
+		answers.put("/agents/me", new Answer(200, null, "{\"success\": true}"));
 		Venue user = connected("molty-reads");
 		AString owner = owner("molty-reads");
 		RequestContext agent = byToken(owner);
@@ -401,17 +409,67 @@ class MoltbookStubTest {
 			"nb", Maps.of("url", "https://elsewhere.example/")));
 		run("read-post", Maps.of("id", "readable"), agent);
 		refused("vote", Maps.of("target", "post", "id", "readable"), agent);
-		assertEquals(List.of("GET /posts/readable", "GET /posts/readable/comments"), senders.get("molty-reads"));
+		run("update-profile", Maps.of("description", "words"), agent);
+		run("delete-post", Maps.of("id", "readable"), agent);
+		assertEquals(List.of("GET /posts/readable", "GET /posts/readable/comments", "PATCH /agents/me", "DELETE /posts/readable"),
+			senders.get("molty-reads"));
 
 		// The owner acting directly is not bound by their own rule
 		run(user, "v/ops/moltbook/vote", Maps.of("target", "post", "id", "readable"));
 		assertEquals("POST /posts/readable/upvote", senders.get("molty-reads").getLast());
 
-		run(user, "v/ops/rule/create", Maps.of("name", "one-post", "with", "outbound", "can", "outbound/http/get",
-			"nb", Maps.of("url", api + "/posts/readable/comments")));
+		// The first of the account's two requests is allowed, and the second isn't
+		run(user, "v/ops/rule/create", Maps.of("name", "profile-only", "with", "outbound", "can", "outbound/http/get",
+			"nb", Maps.of("url", api + "/agents/me")));
 		int before = senders.get("molty-reads").size();
-		refused("read-post", Maps.of("id", "readable"), agent);
-		assertEquals(before, senders.get("molty-reads").size(), "the comments it may read are not asked for either");
+		refused("account", Maps.empty(), agent);
+		assertEquals(before, senders.get("molty-reads").size(), "so neither is sent");
+	}
+
+	@Test
+	void aJobStoppedWhileARuleIsAskedSendsNothing() throws Exception {
+		Venue user = connected("molty-stopped");
+		run(user, "v/ops/rule/create", Maps.of("name", "slow", "with", "outbound", "can", "outbound/http",
+			"nb", Maps.of("gate", StoppingGate.OPERATION)));
+		Job job = Job.create(Maps.of("status", "STARTED"));
+		StoppingGate.stops.put("molty-stopped", job);
+		CompletableFuture<ACell> vote = venue.engine().findAdapter(MoltbookAdapter.class).invokeFuture(
+			byToken(owner("molty-stopped")).withJob(job), Maps.of("operation", Maps.of("adapter", "moltbook:vote")),
+			Maps.of("target", "post", "id", "molty-stopped"));
+		assertThrows(Exception.class, () -> vote.get(WAIT_SECONDS, TimeUnit.SECONDS));
+		assertTrue(job.isFinished(), "the rule was asked");
+		assertEquals(List.of(), senders.getOrDefault("molty-stopped", List.of()));
+	}
+
+	/** A rule's gate that lets the use through, once the job it is about has been stopped. */
+	public static final class StoppingGate extends AAdapter {
+		static final String OPERATION = "v/ops/stopping/gate";
+		/** The job to stop, by the post voted on. */
+		static final Map<String, Job> stops = new ConcurrentHashMap<>();
+
+		@Override
+		public String getName() {
+			return "stopping";
+		}
+
+		@Override
+		public String getDescription() {
+			return "Test-only gate";
+		}
+
+		@Override
+		protected void installAssets() {
+			installAsset("stopping/gate", RT.ensureMap(JSON.parse("{\"name\":\"Stopping gate\",\"description\":\"Test-only gate\","
+				+ "\"operation\":{\"adapter\":\"stopping:gate\",\"input\":{\"type\":\"object\"}}}")));
+		}
+
+		@Override
+		public CompletableFuture<ACell> invokeFuture(RequestContext ctx, AMap<AString, ACell> meta, ACell input) {
+			String[] at = String.valueOf(RT.getIn(input, "destination")).split("/");
+			Job job = stops.get(at[at.length - 2]);
+			if (job != null) job.cancel();
+			return CompletableFuture.completedFuture(Maps.empty());
+		}
 	}
 
 	private static AString owner(String name) {

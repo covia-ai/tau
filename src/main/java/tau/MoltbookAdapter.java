@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicLong;
@@ -645,11 +646,13 @@ public class MoltbookAdapter extends AAdapter {
 	 * Refuses a request to any of {@code paths} that a rule on the owner's
 	 * {@code outbound} does, as it refuses the same request made with
 	 * {@code http:*}. An operation that makes several asks about them all before
-	 * it sends the first, so a refusal means that nothing was sent.
+	 * it sends the first, so a refusal means that nothing was sent. Nor is
+	 * anything for a job that was stopped while a rule was being asked.
 	 */
 	private void requireRules(RequestContext ctx, String method, String... paths) {
 		AString ability = Strings.create(Abilities.OUTBOUND_HTTP + "/" + method.toLowerCase(Locale.ROOT));
 		for (String path : paths) WebGateway.requireRules(engine, ctx, ability, URI.create(api + path));
+		if (ctx.getJob() != null && ctx.getJob().isFinished()) throw new CancellationException("Stopped before anything was sent to Moltbook");
 	}
 
 	// ------------------------------------------------------------------
@@ -726,6 +729,7 @@ public class MoltbookAdapter extends AAdapter {
 
 	/** A path segment, encoded so a name or id can never alter the path. */
 	private static String segment(String value) {
+		if (value.equals(".") || value.equals("..")) throw new InvalidInputException("\"" + value + "\" is not a name or id on Moltbook");
 		return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
 	}
 
