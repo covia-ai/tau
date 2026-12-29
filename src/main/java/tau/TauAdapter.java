@@ -33,6 +33,7 @@ import covia.exception.InvalidInputException;
 import covia.adapter.AAdapter;
 import covia.adapter.P2PAdapter;
 import covia.adapter.PassedInput;
+import covia.adapter.SavedPeers;
 import covia.adapter.notify.NotificationAdapter;
 import covia.adapter.notify.NotificationSource;
 import covia.grid.AContent;
@@ -42,6 +43,7 @@ import covia.api.Abilities;
 import covia.api.Fields;
 import covia.grid.Principals;
 import covia.venue.AdapterState;
+import covia.venue.Config;
 import covia.venue.Engine.UserPathTarget;
 import covia.venue.OutputRules;
 import covia.venue.RequestContext;
@@ -328,42 +330,105 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 	/** Where a person's Peers map settings sit in this adapter's state, below their DID. */
 	static final String MAP_SETTINGS = "peers-map";
 
+	/** Covia's adapter that keeps each principal's saved peers. */
+	private static final String P2P = "p2p";
+
 	/**
-	 * Transfer v4 selections before recovered jobs start. If P2P is disabled,
-	 * keep the import for another launch. Replaying must never resurrect a
-	 * forgotten key or overwrite an existing Covia label.
+	 * Moves the saved peers of version 4 to Covia's adapter, before the venue
+	 * starts. An adapter the config turns off keeps its state all the same, so
+	 * it is on for the move alone: a node starts only with the venue. A list
+	 * left waiting could bring back at a later start what was forgotten since.
+	 *
+	 * @return whether every list has moved
 	 */
-	void importSavedPeers() {
-		var adapter = engine.findAdapter(P2PAdapter.class);
-		if (adapter == null) return;
+	boolean importSavedPeersAtStart() {
+		if (waitingImports().isEmpty()) return true;
+		if (engine.findAdapter(P2PAdapter.class) != null
+				|| !CVMBool.FALSE.equals(engine.adapterConfig(P2P).get(Config.ENABLED))) return importSavedPeers();
+		try {
+			engine.enableAdapter(P2P);
+			return importSavedPeers();
+		} finally {
+			engine.disableAdapter(P2P);
+		}
+	}
+
+	/** Moves each waiting list by itself, so that one which can't be holds up no other. Returns whether every one has moved. */
+	boolean importSavedPeers() {
+		boolean all = true;
+		for (AString owner : waitingImports()) all &= importSavedPeers(owner);
+		return all;
+	}
+
+	/** Whose lists wait to move. */
+	private List<AString> waitingImports() {
 		AMap<AString, ACell> users = RT.ensureMap(RT.getIn(adapterState().get(), K_USERS));
-		if (users == null) return;
-		for (var user : users.entrySet()) {
-			if (RT.getIn(user.getValue(), PeerSettingsStep.PENDING) == null) continue;
-			AString owner = user.getKey();
+		if (users == null) return List.of();
+		return users.entrySet().stream().filter(u -> RT.getIn(u.getValue(), PeerSettingsStep.PENDING) != null)
+			.map(java.util.Map.Entry::getKey).toList();
+	}
+
+	/**
+	 * Moves {@code owner}'s waiting list, if there is one, in one transaction
+	 * with its removal. A name Covia has already wins; a peer it holds with
+	 * none takes Tau's. Returns false, with the list still waiting, when it
+	 * can't be moved now.
+	 */
+	private boolean importSavedPeers(AString owner) {
+		try {
 			var source = adapterState(owner);
+			String path = source.userPath(owner, PeerSettingsStep.PENDING.toString());
+			if (source.read(path) == null) return true;
+			var adapter = engine.findAdapter(P2PAdapter.class);
+			if (adapter == null) return false;
 			var handle = adapter.savedPeers(engine.context(owner));
 			engine.getVenueState().execute(draft -> {
 				var state = source.inVenue(draft);
-				String path = state.userPath(owner, PeerSettingsStep.PENDING.toString());
 				AMap<AString, AString> pending = RT.ensureMap(state.read(path));
 				if (pending == null) return;
 				var target = handle.inVenue(draft);
 				var existing = target.list();
 				for (var peer : pending.entrySet()) {
 					String did = peer.getKey().toString();
-					if (!existing.containsKey(did)) target.save(did, peer.getValue().toString());
+					if (existing.getOrDefault(did, "").isEmpty()) adopt(target, did, peer.getValue().toString());
 				}
 				state.delete(path);
 			});
+			return true;
+		} catch (RuntimeException e) {
+			log.warn("Could not import the saved peers of {}", owner, e);
+			return false;
 		}
 	}
 
-	/** Bound to this principal even if the desktop switches roles during a write. */
+	/**
+	 * Saves a peer of version 4's, which took names Covia refuses: under its
+	 * name, else that name on one line with nothing invisible, else with none.
+	 * What is no node's key is left out, since no peer can have it.
+	 */
+	private static void adopt(SavedPeers target, String did, String name) {
+		if (!tau.peers.PeerDirectory.validKey(did)) return;
+		String plain = name.replaceAll("[\\p{C}\\p{Z}]+", " ").strip();
+		if (plain.codePointCount(0, plain.length()) > 64) plain = plain.substring(0, plain.offsetByCodePoints(0, 64));
+		for (String label : List.of(name, plain, "")) {
+			try {
+				target.save(did, label);
+				return;
+			} catch (InvalidInputException refused) {
+				// the next label is plainer, and Covia takes any key with none
+			}
+		}
+	}
+
+	/**
+	 * Bound to this principal even if the desktop switches roles during a
+	 * write. A list still waiting to move is moved first, and while it can't
+	 * be the directory takes no edits, which the move would undo.
+	 */
 	public tau.peers.PeerDirectory peerDirectory(AString userDID) {
+		var adapter = importSavedPeers(userDID) ? engine.findAdapter(P2PAdapter.class) : null;
 		var users = Covia.entry(adapterState(userDID).cursor(), K_USERS);
 		var person = Covia.entry(users, userDID);
-		var adapter = engine.findAdapter(P2PAdapter.class);
 		var bookmarks = adapter == null ? null : adapter.savedPeers(engine.context(userDID));
 		return new tau.peers.PeerDirectory(Covia.entry(person, PeerSettingsStep.SETTINGS), bookmarks,
 			UCAN.toDIDKey(engine.getAccountKey()).toString(), engine::flush);

@@ -101,6 +101,105 @@ class PeerDirectoryTest {
 		assertNull(state.read(path));
 	}
 
+	/** What the version 5 step leaves for the startup pass to move, for a user of its own. */
+	private static convex.core.data.AString pending(String name, convex.core.data.ACell peers) {
+		var venue = shared.venue();
+		var user = Strings.create(Identity.of(name).userDID(venue.did()));
+		venue.engine().getVenueState().users().ensure(user);
+		var state = venue.engine().adapterState(TauAdapter.NAME);
+		state.write(state.userPath(user, "peers-import"), peers);
+		return user;
+	}
+
+	private static convex.core.data.ACell stillPending(convex.core.data.AString user) {
+		var state = shared.venue().engine().adapterState(TauAdapter.NAME);
+		return state.read(state.userPath(user, "peers-import"));
+	}
+
+	/** While a list can't move, its owner's directory takes no edits, which the move would undo, and no one reads what waits. */
+	@Test
+	void aListThatCannotMoveIsPrivateAndTakesNoEdits() {
+		var venue = shared.venue();
+		var user = pending("import-stuck", Maps.of(KEY, 5));
+		assertNull(venue.resolve(user.toString(), "x/brightside/peers-import"));
+		var state = venue.engine().adapterState(TauAdapter.NAME);
+		try (var quiet = ExpectedLogs.warn(TauAdapter.class, "Could not import")) {
+			var directory = venue.tau().peerDirectory(user);
+			assertFalse(directory.canSave());
+			assertThrows(IllegalStateException.class, () -> directory.save(KEY, "New"));
+			assertNotNull(stillPending(user));
+		} finally {
+			state.delete(state.userPath(user, "peers-import"));
+		}
+		assertTrue(venue.tau().peerDirectory(user).canSave());
+	}
+
+	/** Covia refuses some names version 4 took: the peer is kept, by as much of its name as can be shown. */
+	@Test
+	void aNameCoviaRefusesIsTidiedAndHoldsUpNothingElse() {
+		var user = pending("import-name", Maps.of(KEY, "My\u2028lab", OTHER, "Library"));
+		var unusable = pending("import-unusable", Maps.of(KEY, "<html>bold", "did:key:zbad", "Not a node"));
+		assertTrue(shared.venue().tau().importSavedPeers());
+		assertEquals(Map.of(KEY, "My lab", OTHER, "Library"), shared.venue().tau().peerDirectory(user).read().saved());
+		assertEquals(Map.of(KEY, ""), shared.venue().tau().peerDirectory(unusable).read().saved());
+		assertNull(stillPending(user));
+		assertNull(stillPending(unusable));
+	}
+
+	/** What isn't a directory or a peer's record is dropped, and what is moves on. */
+	@Test
+	void whatIsNoPeerRecordDoesNotStopTheUpgrade() {
+		var state = Maps.of("users", Maps.of(
+			"ada", Maps.of("peers-directory", Maps.of(KEY, Maps.of("saved", true, "name", "Lab"), OTHER, "not a record"), "other", 1),
+			"bob", Maps.of("peers-directory", "not a directory")));
+		assertEquals(Maps.of("users", Maps.of("ada", Maps.of("other", 1, "peers-import", Maps.of(KEY, "Lab")), "bob", Maps.empty())),
+			new PeerSettingsStep().apply(state));
+	}
+
+	/** Each person's list moves by itself: one that can't be is left for another try, and the rest still move. */
+	@Test
+	void oneListThatCannotMoveHoldsUpNobodyElse() {
+		var tau = shared.venue().tau();
+		var bad = Strings.create(shared.venue().did() + ":public");
+		var state = shared.venue().engine().adapterState(TauAdapter.NAME);
+		var users = new java.util.ArrayList<convex.core.data.AString>();
+		for (int i = 0; i < 12; i++) users.add(pending("import-many-" + i, Maps.of(KEY, "Lab " + i)));
+		state.write(state.userPath(bad, "peers-import"), Maps.of(KEY, "Nobody's"));
+		try (var quiet = ExpectedLogs.warn(TauAdapter.class, "Could not import")) {
+			assertFalse(tau.importSavedPeers(), "it says that something is left");
+			for (int i = 0; i < 12; i++) assertEquals(Map.of(KEY, "Lab " + i), tau.peerDirectory(users.get(i)).read().saved());
+			assertNotNull(stillPending(bad));
+		} finally {
+			state.delete(state.userPath(bad, "peers-import"));
+		}
+	}
+
+	/** Covia's name wins, and a peer it holds with none takes the name Tau had for it. */
+	@Test
+	void aPeerCoviaHoldsUnnamedTakesTausName() throws Exception {
+		var venue = shared.venue();
+		var user = pending("import-unnamed", Maps.of(KEY, "Lab", OTHER, "Older"));
+		var ctx = venue.engine().context(user);
+		venue.engine().jobs().invokeInternal("v/ops/p2p/save", Maps.of("did", KEY), ctx).get(5, TimeUnit.SECONDS);
+		venue.engine().jobs().invokeInternal("v/ops/p2p/save", Maps.of("did", OTHER, "name", "Kept"), ctx).get(5, TimeUnit.SECONDS);
+		assertTrue(venue.tau().importSavedPeers());
+		assertEquals(Map.of(KEY, "Lab", OTHER, "Kept"), venue.tau().peerDirectory(user).read().saved());
+	}
+
+	/** A list still waiting is moved before it can be edited, so no later start brings back what was forgotten. */
+	@Test
+	void aPeerForgottenWhileAListWaitsStaysForgotten() {
+		var venue = shared.venue();
+		var user = pending("import-forget", Maps.of(KEY, "Old", OTHER, "Library"));
+		var directory = venue.tau().peerDirectory(user);
+		assertEquals(Map.of(KEY, "Old", OTHER, "Library"), directory.read().saved());
+		directory.save(KEY, "New");
+		directory.save(OTHER, "");
+		directory.forget(KEY);
+		assertTrue(venue.tau().importSavedPeers());
+		assertEquals(Map.of(OTHER, ""), venue.tau().peerDirectory(user).read().saved());
+	}
+
 	@Test
 	void invalidNodeKeysAndUnsafeLabelsAreRejected() {
 		var venue = shared.venue();
