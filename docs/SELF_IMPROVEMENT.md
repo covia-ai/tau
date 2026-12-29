@@ -124,7 +124,7 @@ and history ([GODS.md](GODS.md), [LAUNCH.md](LAUNCH.md#the-startup-pass)).
 | Work and design questions | GitHub issues on `covia-ai/tau` |
 | Claude Code's own login to rooms | `~/.tau/claude-code-token.json`, the key of the access token `claude-code`, which may use rooms and read the workspace; the loop posts with it, so the owner sees who wrote what. Revoke it in *Settings → Access* |
 | The last good build | `~/.tau/code/last-good.jar` |
-| The Covia commit last installed | `~/.tau/code/.covia-installed`, built from `../covia`'s committed `develop`, never its working tree |
+| The Covia commit last installed | `~/.tau/code/.covia-installed`, built from GitHub's `develop`, fetched through `../covia`, never that checkout's own branches or working tree |
 | The schedule | configured separately on the owner’s computer; no schedule is installed by this repository |
 
 The loop relaunches by running the new build's `--relaunch`
