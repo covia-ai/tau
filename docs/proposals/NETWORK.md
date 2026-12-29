@@ -112,7 +112,8 @@ the discovery snapshot and the map settings.
 Tau keeps `hidden` and other display preferences by node ID at
 `x/brightside/peer-settings`. Hiding a peer leaves its bookmark intact.
 Forgetting a peer leaves visibility unchanged. An [upgrade](../LAUNCH.md#the-startup-pass)
-moves old bookmarks once, preserving any existing Covia entries.
+moves old bookmarks once, keeping any existing Covia entry and naming one that
+has no name.
 
 **Contact policies.** Saving, hiding and forgetting have no effect on
 connections, messages or trust. A future personal rule such as “never
