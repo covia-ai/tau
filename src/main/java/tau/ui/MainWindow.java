@@ -1414,6 +1414,11 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public void delete(String path, convex.core.data.ACell base) throws Exception {
+				tau.SkillStore.delete(app.venue(), app.actingPrincipal(), path, base);
+			}
+
+			@Override
 			public void changed() {
 				app.refreshSkills();
 			}

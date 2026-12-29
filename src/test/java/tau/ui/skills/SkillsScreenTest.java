@@ -173,6 +173,12 @@ class SkillsScreenTest {
 		}
 
 		@Override
+		public void delete(String path, convex.core.data.ACell base) {
+			if (!java.util.Objects.equals(at.get(path), base)) throw new IllegalStateException("changed");
+			at.remove(path);
+		}
+
+		@Override
 		public void changed() {
 			changes++;
 		}
@@ -270,11 +276,83 @@ class SkillsScreenTest {
 		assertEquals("Copy to edit", copy.getText());
 		copy.doClick();
 		assertEquals(List.of("w/skills/coding"), kept.writes);
-		assertEquals(shipped, kept.at.get("w/skills/coding"));
+		assertEquals("Write code.", convex.core.lang.RT.getIn(kept.at.get("w/skills/coding"), "description").toString());
 		assertEquals(shipped, kept.at.get("v/skills/tau-work/coding"), "the shipped one is as it was");
 
 		copy.doClick();
 		assertEquals(List.of("w/skills/coding"), kept.writes, "a second copy does not overwrite the first");
+	}
+
+	private static final String SHIPPED = "v/skills/tau-work/coding", MINE = "w/skills/coding";
+
+	private static SkillIndex.Skill coding(String path, boolean shadowed, tau.SkillCopies.Origin origin) {
+		return new SkillIndex.Skill("coding", path, path.substring(0, path.lastIndexOf('/')), "Write code.", List.of(), List.of(), shadowed, origin);
+	}
+
+	private static javax.swing.JButton button(SkillsScreen screen, String name) {
+		return named(screen.page(), name, javax.swing.JButton.class);
+	}
+
+	/** Any skill the owner was given can be switched off, and on again: a note of theirs stands in its place meanwhile. */
+	@Test
+	void aSkillIsSwitchedOffAndOnAgain() {
+		Kept kept = new Kept();
+		kept.at.put(SHIPPED, convex.core.data.Maps.of("name", "coding", "description", "Write code."));
+		SkillsScreen screen = editable(kept);
+		List<String> libraries = List.of("w/skills", "v/skills/tau-work");
+		screen.setSkills("Scout", libraries, List.of(coding(SHIPPED, false, null)));
+		screen.reveal(SHIPPED);
+		assertEquals(null, button(screen, "delete-skill"), "what isn't the owner's isn't theirs to delete");
+		button(screen, "switch-off-skill").doClick();
+		assertEquals(List.of(MINE), kept.writes);
+
+		var off = new tau.SkillCopies.Origin(SHIPPED, true, false);
+		screen.setSkills("Scout", libraries, List.of(coding(MINE, false, off), coding(SHIPPED, true, null)));
+		assertEquals(MINE, screen.selectedPath(), "the note is shown once it is there");
+		assertEquals(null, button(screen, "edit-skill"));
+		screen.delete = (name, then) -> {
+			throw new AssertionError("nothing of the owner's is lost, so nothing is asked");
+		};
+		button(screen, "switch-on-skill").doClick();
+		assertEquals(java.util.Set.of(SHIPPED), kept.at.keySet());
+	}
+
+	/** A skill of the owner's goes only on their word, and one that stood for another gives way to it. */
+	@Test
+	void theOwnersSkillIsDeletedOnTheirWord() {
+		Kept kept = new Kept();
+		var original = convex.core.data.Maps.of("name", "coding", "description", "Write code.");
+		kept.at.put(SHIPPED, original);
+		kept.at.put(MINE, tau.SkillCopies.of(SHIPPED, original, original));
+		SkillsScreen screen = editable(kept);
+		screen.setSkills("Scout", List.of("w/skills", "v/skills/tau-work"), List.of(
+			coding(MINE, false, new tau.SkillCopies.Origin(SHIPPED, false, false)), coding(SHIPPED, true, null)));
+		screen.reveal(MINE);
+		screen.delete = (name, then) -> false;
+		button(screen, "delete-skill").doClick();
+		assertEquals(true, kept.at.containsKey(MINE));
+		screen.delete = (name, then) -> true;
+		button(screen, "delete-skill").doClick();
+		assertEquals(java.util.Set.of(SHIPPED), kept.at.keySet());
+		assertEquals(SHIPPED, screen.selectedPath());
+	}
+
+	/** A copy whose original has changed says so until the owner keeps theirs. */
+	@Test
+	void aCopySaysItsOriginalChangedUntilTheOwnerKeepsTheirs() {
+		Kept kept = new Kept();
+		var before = convex.core.data.Maps.of("name", "coding", "description", "Before.");
+		var after = convex.core.data.Maps.of("name", "coding", "description", "After.");
+		kept.at.put(SHIPPED, after);
+		kept.at.put(MINE, tau.SkillCopies.of(SHIPPED, before, before));
+		SkillsScreen screen = editable(kept);
+		screen.setSkills("Scout", List.of("w/skills", "v/skills/tau-work"), List.of(
+			coding(MINE, false, new tau.SkillCopies.Origin(SHIPPED, false, true)), coding(SHIPPED, true, null)));
+		screen.reveal(MINE);
+		button(screen, "keep-copy").doClick();
+		assertEquals(tau.SkillCopies.of(SHIPPED, after, before), kept.at.get(MINE), "the text is the owner's, and it is marked as seen");
+		button(screen, "see-original").doClick();
+		assertEquals(SHIPPED, screen.selectedPath());
 	}
 
 	/** With no host, the screen only shows: nothing offers a change. */

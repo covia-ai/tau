@@ -19,6 +19,7 @@ import convex.core.lang.RT;
 
 import net.miginfocom.swing.MigLayout;
 import tau.JobList;
+import tau.SkillCopies;
 import tau.SkillIndex;
 import tau.ui.components.Buttons;
 import tau.ui.components.Chip;
@@ -99,6 +100,12 @@ final class SkillPage extends JPanel {
 		 */
 		void write(String path, ACell base, ACell value, Consumer<String> done);
 
+		/** Deletes what is at {@code path}, if it is still {@code base}; {@code done} is told null, or why nothing was deleted. */
+		void delete(String path, ACell base, Consumer<String> done);
+
+		/** Asks the owner before a skill of theirs is deleted. */
+		boolean mayDelete(String name, String then);
+
 		/** Opens the skill now at {@code path}, once the skills read again hold it. */
 		void show(String path);
 
@@ -161,9 +168,10 @@ final class SkillPage extends JPanel {
 		if (file != null) say("Read at each start from " + file + ". Change it there.", false);
 		int leads = s.children().size();
 		add(summary(
-			new StatTile(s.shadowed() ? "layers" : "circle-check", s.shadowed() ? Tone.WARNING : Tone.SUCCESS, "State",
-				s.shadowed() ? "Shadowed" : "Available", s.shadowed() ? "Another skill has its name"
-					: "The assistant can load it"),
+			s.off() ? new StatTile("ban", Tone.WARNING, "State", "Switched off", "Your agents are told not to use it")
+				: new StatTile(s.shadowed() ? "layers" : "circle-check", s.shadowed() ? Tone.WARNING : Tone.SUCCESS, "State",
+					s.shadowed() ? "Shadowed" : "Available", s.shadowed() ? "Another skill has its name"
+						: "The assistant can load it"),
 			new StatTile("wrench", Tone.MUTED, "Tools", number(s.tools().size()), "It can use them once loaded"),
 			new StatTile("book-open", Tone.MUTED, "Leads to", number(leads),
 				(leads == 1) ? "more skill, once loaded" : "more skills, once loaded")));
@@ -171,6 +179,7 @@ final class SkillPage extends JPanel {
 			add(new SelectableText("An earlier directory has a skill of this name, which the assistant sees in place of "
 				+ "this one.").muted().small());
 		}
+		if (s.origin() != null && s.origin().changed() && edits != null) add(moved(s.origin().path()));
 		about = new Section("What it is for", "Its description: the one line the assistant sees before "
 			+ "loading the skill.", -1);
 		boolean described = s.description() != null && !s.description().isBlank();
@@ -259,6 +268,13 @@ final class SkillPage extends JPanel {
 		// A skill read from a file at each start is changed in that file: a change made here would be undone.
 		if (edits != null && !(edits.own(s.path()) && edits.file(s.path()) != null)) {
 			boolean own = edits.own(s.path());
+			if (s.off()) {
+				p.add(button("Switch on", "circle-check", "switch-on-skill", "Take your note away, so the original is found again", this::remove));
+				return p;
+			}
+			if (own) p.add(button("Delete…", "trash-2", "delete-skill", "Delete this skill of yours", this::remove));
+			else if (!s.shadowed()) p.add(button("Switch off", "ban", "switch-off-skill",
+				"Put a note in Your skills in its place, telling your agents not to use it", this::switchOff));
 			JButton change = Buttons.withIcon(Buttons.action(own ? "Edit" : "Copy to edit"), own ? "file-text" : "copy",
 				own ? this::edit : this::copy);
 			change.setName("edit-skill");
@@ -268,6 +284,83 @@ final class SkillPage extends JPanel {
 			p.add(change);
 		}
 		return (p.getComponentCount() == 0) ? null : p;
+	}
+
+	private static JButton button(String words, String icon, String name, String tip, Runnable press) {
+		JButton b = Buttons.withIcon(Buttons.action(words), icon, press);
+		b.setName(name);
+		b.setToolTipText(tip);
+		return b;
+	}
+
+	/** That the skill this one was copied from is another now, with a way to see it and one to be told no more. */
+	private JComponent moved(String original) {
+		Section s = new Section("The original has changed", "This is your copy, and your agents go on using it. The skill it was copied from "
+			+ "is different now.", -1);
+		JPanel p = new JPanel(new MigLayout("insets 0, gapx 8", "", ""));
+		p.setOpaque(false);
+		p.add(button("See the original", "book-open", "see-original", original, () -> edits.show(original)));
+		p.add(button("Keep mine", "circle-check", "keep-copy", "Say nothing more until the original changes again", () -> {
+			if (busy) return;
+			busy = true;
+			edits.read(original, (now, error) -> {
+				if (error != null) {
+					ended(error);
+					return;
+				}
+				edits.read(node.path(), (mine, failed) -> {
+					if (failed != null || !(mine instanceof AMap)) ended((failed != null) ? failed : "This skill can't be changed here.");
+					else edits.write(node.path(), mine, SkillCopies.of(original, now, mine), this::ended);
+				});
+			});
+		}));
+		s.row(p);
+		return s;
+	}
+
+	/** What was being done has ended: {@code error} says why it wasn't done, or is null. */
+	private void ended(String error) {
+		busy = false;
+		say(error, error != null);
+	}
+
+	/** Puts a note in Your skills in place of this skill, which its agents then find instead. */
+	private void switchOff() {
+		SkillIndex.Skill s = node.skill();
+		String name = libraryName(s);
+		if (busy || name == null) return;
+		busy = true;
+		edits.write("w/skills/" + name, null, SkillCopies.off(name, s.path()), error -> {
+			ended(error);
+			if (error == null && edits.current(this)) edits.show("w/skills/" + name);
+		});
+	}
+
+	/** Deletes this skill of the owner's; one that stood in place of another gives way to it again. */
+	private void remove() {
+		if (busy || editing()) return;
+		SkillCopies.Origin from = node.skill().origin();
+		if ((from == null || !from.off()) && !edits.mayDelete(node.label(), (from == null) ? "Your agents go on without it, or with the one of the same name they were given, if there is one."
+			: "Your agents use the skill it was copied from again.")) return;
+		busy = true;
+		edits.read(node.path(), (value, error) -> {
+			if (error != null) {
+				ended(error);
+				return;
+			}
+			edits.delete(node.path(), value, refused -> {
+				ended(refused);
+				if (refused == null && from != null && edits.current(this)) edits.show(from.path());
+			});
+		});
+	}
+
+	/** The name {@code s} is loaded by, which is the last part of where it is kept, or null, having said so, when the owner's library can't hold it. */
+	private String libraryName(SkillIndex.Skill s) {
+		String name = s.path().substring(s.path().lastIndexOf('/') + 1);
+		if (NAME.matcher(name).matches()) return name;
+		say("This skill's name can't be used in Your skills. Make a new skill and paste its text.", true);
+		return null;
 	}
 
 	/** The instructions a skill's value holds, or what it points at when they are kept elsewhere. */
@@ -388,12 +481,8 @@ final class SkillPage extends JPanel {
 	private void copy() {
 		SkillIndex.Skill s = node.skill();
 		if (busy) return;
-		// The last part of where it is kept: the name it is loaded by, and one the owner's library can hold.
-		String name = s.path().substring(s.path().lastIndexOf('/') + 1);
-		if (!NAME.matcher(name).matches()) {
-			say("This skill's name can't be used in Your skills. Make a new skill and paste its text.", true);
-			return;
-		}
+		String name = libraryName(s);
+		if (name == null) return;
 		String to = "w/skills/" + name;
 		busy = true;
 		change.setEnabled(false);
@@ -405,7 +494,7 @@ final class SkillPage extends JPanel {
 				say((error != null) ? error : "This skill is kept elsewhere and can't be copied from here.", true);
 				return;
 			}
-			edits.write(to, null, value, refused -> {
+			edits.write(to, null, SkillCopies.of(s.path(), value, value), refused -> {
 				busy = false;
 				change.setEnabled(true);
 				if (refused != null) say(refused, true);
@@ -476,7 +565,7 @@ final class SkillPage extends JPanel {
 			case MISSING -> "circle-alert";
 		};
 		String about = switch (child.kind()) {
-			case SKILL -> child.skill().shadowed() ? "Shadowed by an earlier skill of this name"
+			case SKILL -> child.skill().off() ? "Switched off" : child.skill().shadowed() ? "Shadowed by an earlier skill of this name"
 				: firstSentence(child.skill().description());
 			case SKILLSET -> child.path();
 			case MISSING -> "Not found";

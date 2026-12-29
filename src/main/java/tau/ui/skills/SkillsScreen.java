@@ -310,6 +310,9 @@ public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 		/** Puts {@code value} at {@code path} in one write, if what is there is still {@code base} (null: nothing). */
 		void write(String path, convex.core.data.ACell base, convex.core.data.ACell value) throws Exception;
 
+		/** Deletes what is at {@code path}, if it is still {@code base}. */
+		void delete(String path, convex.core.data.ACell base) throws Exception;
+
 		/** The skills may have changed: read them again. */
 		void changed();
 
@@ -319,6 +322,9 @@ public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 		}
 	}
 
+	/** Asks before a skill of the owner's is deleted, saying what follows; tests answer for them. */
+	java.util.function.BiPredicate<String, String> delete = (name, then) -> tau.ui.components.Dialogs.confirmDanger(this, "Delete skill",
+		tau.ui.components.Dialogs.message("Delete your skill " + name + "?", then + " Its text can't be recovered."), "Delete");
 	private Host host;
 	/** For tests: the host's work is done where it is asked for, not on a thread of its own. */
 	boolean inline;
@@ -357,6 +363,23 @@ public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 				if (error == null) h.changed();
 				done.accept(error);
 			});
+		}
+
+		@Override
+		public void delete(String path, convex.core.data.ACell base, java.util.function.Consumer<String> done) {
+			Host h = host;
+			work(() -> {
+				h.delete(path, base);
+				return null;
+			}, (nothing, error) -> {
+				if (error == null) h.changed();
+				done.accept(error);
+			});
+		}
+
+		@Override
+		public boolean mayDelete(String name, String then) {
+			return delete.test(name, then);
 		}
 
 		@Override
@@ -547,11 +570,12 @@ public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 					case MISSING -> missing;
 				});
 				setIconTextGap(8);
-				boolean plain = node.kind() == SkillTree.Kind.SKILL && !node.skill().shadowed();
+				boolean off = node.kind() == SkillTree.Kind.SKILL && node.skill().off();
+				boolean plain = node.kind() == SkillTree.Kind.SKILL && !node.skill().shadowed() && !off;
 				setText(plain ? node.label()
 					: node.kind() == SkillTree.Kind.SKILLSET ? node.label() + "  ·  " + node.children().size()
 					: node.kind() == SkillTree.Kind.MISSING ? node.path() + "  ·  not found"
-					: node.label() + "  ·  shadowed");
+					: node.label() + (off ? "  ·  switched off" : "  ·  shadowed"));
 				if (!selected) setForeground(plain ? Theme.foreground() : Theme.muted());
 				setToolTipText(Labels.tip(node.kind() == SkillTree.Kind.SKILL ? node.skill().description() : node.path()));
 			}

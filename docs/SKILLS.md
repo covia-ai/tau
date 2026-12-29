@@ -215,6 +215,21 @@ replaces, so that check and the write are two steps. Any other skill has
 **Copy to edit**, which writes the same value to `w/skills/<name>`: the
 owner's library comes first, so the copy takes the original's place for
 every agent of theirs but an envoy, and an upgrade leaves it alone. *Your skills* has **New skill…**.
+
+**Switch off**, on the same page, puts a note at `w/skills/<name>` instead of
+a copy (`SkillCopies.off`): agents that look for the skill find the note, which
+says that the owner switched it off and to do without, and nothing the skill
+led to is found through it. It is what an agent is told, not a bar: the
+skill's text can still be read at its own address, and what an agent may do is
+its permissions ([PERMISSIONS.md](PERMISSIONS.md)). **Switch on** deletes the
+note. **Delete…**, on any skill of the owner's, asks first.
+
+A copy and a note each record what they stand in place of (`standsFor`: its
+path and, for a copy, its hash then). When the original is no longer the one
+copied, because an update of Tau changed it, the copy's page says so, with
+**See the original** and **Keep mine**, which marks the change as seen. Agents
+use the copy either way. A copy made before Tau kept this record says nothing.
+
 A skill imported from a file under `~/.tau/skills` is written over from that
 file at each start, so its page names the file and offers no edit. Leaving a
 skill with unsaved changes asks first. The folded instructions are read when
