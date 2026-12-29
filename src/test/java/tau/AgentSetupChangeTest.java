@@ -1,8 +1,9 @@
 package tau;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -14,7 +15,6 @@ import convex.core.data.ACell;
 import convex.core.data.AMap;
 import convex.core.data.AString;
 import convex.core.data.Maps;
-import convex.core.data.Strings;
 import convex.core.data.Vectors;
 import convex.core.data.prim.CVMBool;
 import convex.core.lang.RT;
@@ -23,7 +23,7 @@ import covia.grid.Venue;
 import tau.chat.ChatSession;
 import tau.chat.SetupDefaults.Part;
 
-/** A change made on an agent's page is what the agent has, at the next start too, and an address that leads nowhere is named. */
+/** A change made on an agent's page is what the agent has, at the next start too, and what it can't use is named. */
 class AgentSetupChangeTest {
 
 	@RegisterExtension
@@ -42,29 +42,45 @@ class AgentSetupChangeTest {
 			"Echo the user."), "Sam").pinning(TauSkillsAdapter.RESEARCH).ensureAgent();
 	}
 
-	@Test
-	void whatTheOwnerTakesOffAnAgentStaysOff() throws Exception {
-		start();
-		AMap<AString, ACell> change = Maps.of(Part.TOOLS.key, Vectors.of("v/ops/covia/read"), Part.CONTEXT.key, Vectors.empty(),
-			Fields.LOADS, Maps.of(TauSkillsAdapter.RESEARCH, null));
-		client.run("v/ops/agent/update", Maps.of(Fields.AGENT_ID, "finder", Fields.CONFIG, change)).get(20, TimeUnit.SECONDS);
-		for (int starts = 0; starts < 2; starts++) {
-			assertEquals(change.get(Part.TOOLS.key), config(Part.TOOLS.key));
-			assertEquals(Vectors.empty(), config(Part.CONTEXT.key));
-			assertNull(config(Fields.LOADS, TauSkillsAdapter.RESEARCH));
-			assertTrue(config(Fields.LOADS, ChatSession.CONTEXT_LOAD_KEY) != null);
-			start();
-		}
+	private List<String> change(AMap<AString, ACell> change) throws Exception {
+		return Tau.changeSetup(client, venue, owner, "finder", config(), change);
 	}
 
 	@Test
-	void onlyAnAddressThatLeadsNowhereIsNamed() {
-		AMap<AString, ACell> good = Maps.of(Part.TOOLS.key, Vectors.of("compact", "v/ops/covia/read"),
-			Part.LIBRARIES.key, Vectors.of(ChatSession.USER_SKILLSET, TauSkillsAdapter.ROOT),
-			Fields.LOADS, Maps.of(TauSkillsAdapter.RESEARCH, Maps.of("skill", CVMBool.TRUE), "w/taken-away", null));
-		assertEquals(List.of(), Tau.missing(venue, owner, good));
-		assertEquals(List.of("v/ops/covia/raed", "w/skills/not-there"), Tau.missing(venue, owner,
-			good.assoc(Part.TOOLS.key, Vectors.of("v/ops/covia/raed"))
-				.assoc(Fields.LOADS, Maps.of(Strings.create("w/skills/not-there"), Maps.of("skill", CVMBool.TRUE)))));
+	void whatTheOwnerTakesOffAnAgentStaysOff() throws Exception {
+		start();
+		// As an agent from before Tau recorded what it gave: these were once Tau's own defaults.
+		AMap<AString, ACell> record = Maps.empty();
+		for (Part part : Part.values()) record = record.assoc(part.key, null);
+		client.run("v/ops/agent/update", Maps.of(Fields.AGENT_ID, "finder", Fields.CONFIG, Maps.of("tauDefaults", record))).get(20, TimeUnit.SECONDS);
+
+		ACell notes = Vectors.of(RT.getIn(tau.chat.SetupDefaults.of(Part.CONTEXT), 1));
+		AMap<AString, ACell> change = Maps.of(Part.TOOLS.key, Vectors.of("v/ops/memory"), Part.LIBRARIES.key, Vectors.of("w/skills"),
+			Part.CONTEXT.key, notes, Fields.LOADS, Maps.of(TauSkillsAdapter.RESEARCH, null));
+		assertEquals(List.of(), change(change));
+		for (int starts = 0; starts < 2; starts++) {
+			for (Part part : List.of(Part.TOOLS, Part.LIBRARIES, Part.CONTEXT)) assertEquals(change.get(part.key), config(part.key), part.label);
+			assertEquals(List.of(Part.TOOLS, Part.LIBRARIES, Part.CONTEXT), tau.chat.SetupDefaults.changed(config()));
+			assertNull(config(Fields.LOADS, TauSkillsAdapter.RESEARCH));
+			assertNotNull(config(Fields.LOADS, ChatSession.CONTEXT_LOAD_KEY));
+			start();
+		}
+
+		ACell opened = config();
+		change(Maps.of(Part.TOOLS.key, Vectors.of("compact")));
+		assertThrows(IllegalStateException.class, () -> Tau.changeSetup(client, venue, owner, "finder", opened,
+			Maps.of(Part.TOOLS.key, Vectors.empty())), "the list the form showed is no longer the agent's");
+		assertEquals(Vectors.of("compact"), config(Part.TOOLS.key));
+
+		assertEquals(4, change(Maps.of(Part.TOOLS.key, Vectors.of("v/ops/covia/raed"), Part.SKILLS.key, Vectors.of("nonsense"),
+			Part.LIBRARIES.key, Vectors.of("w/skills", "v/skills/nowhere"),
+			Fields.LOADS, Maps.of("w/skills/not-there", Maps.of("skill", CVMBool.TRUE)))).size(), "each thing it can't use is named");
+	}
+
+	@Test
+	void onlyWhatIsNoSkillIsNamed() {
+		AMap<AString, ACell> pin = Maps.of("skill", CVMBool.TRUE);
+		assertEquals(List.of(), Tau.notSkills(venue, owner, Maps.of(Fields.LOADS, Maps.of(TauSkillsAdapter.RESEARCH, pin, "w/taken-away", null))));
+		assertEquals(List.of("v/ops/covia/read"), Tau.notSkills(venue, owner, Maps.of(Fields.LOADS, Maps.of("v/ops/covia/read", pin))));
 	}
 }

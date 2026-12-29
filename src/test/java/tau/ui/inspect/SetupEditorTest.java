@@ -32,12 +32,14 @@ class SetupEditorTest {
 		"skillsets", Vectors.of("w/skills", "v/skills/tau-root"),
 		"context", Vectors.of(Maps.of("op", "v/ops/a", "label", "First"), Strings.create("w/notes")),
 		"loads", Maps.of(PIN, Maps.of("skill", CVMBool.TRUE), "w/plan", Maps.of("label", "The plan"),
-			ChatSession.CONTEXT_LOAD_KEY, Maps.of("op", ChatSession.CONTEXT_OP), "w/gone", null));
+			ChatSession.CONTEXT_LOAD_KEY, Maps.of("op", ChatSession.CONTEXT_OP),
+			tau.OlderInstall.CONTEXT_LOAD_KEY, Maps.of("op", ChatSession.CONTEXT_OP), "w/gone", null));
 
 	@Test
 	void aListIsWhatItsLinesSayAndNothingUnchangedIsWritten() {
 		assertTrue(SetupEditor.list(CONFIG, Part.LIBRARIES.key, "w/skills\n\n  v/skills/tau-root \nw/skills").isEmpty());
 		assertTrue(SetupEditor.list(CONFIG, Part.SKILLS.key, " \n").isEmpty(), "none before, none now");
+		assertTrue(SetupEditor.tools(CONFIG, "compact\nv/ops/memory", true).isEmpty(), "nor put in another order");
 		assertEquals(Maps.of("skillsets", Vectors.of("v/skills/tau-root", "w/skills")),
 			SetupEditor.list(CONFIG, Part.LIBRARIES.key, "v/skills/tau-root\nw/skills"), "the order is the owner's");
 		assertEquals(Maps.of("tools", Vectors.of(Strings.create("v/ops/memory"), ODD)),

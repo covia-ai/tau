@@ -36,7 +36,8 @@ import tau.ui.components.TextArea;
  * tools, where it finds skills, the skills always loaded, and what it reads in
  * every turn. Each form ends in the change to the agent's configuration, for
  * {@code agent:update} to merge in, or in none when nothing was changed. None
- * of this widens what the agent may do, which is its permissions.
+ * of this widens what the agent may do, which is its permissions; but what is
+ * in every turn is read for it as its owner, whatever it may read itself.
  */
 final class SetupEditor {
 
@@ -85,7 +86,8 @@ final class SetupEditor {
 	/** The form of {@link #everyTurn}: {@code skills}, then a box for each of {@link #others}, put in {@code keep} by its key. */
 	static JPanel everyTurnForm(ACell config, TextArea skills, Map<String, JCheckBox> keep) {
 		JPanel form = form("The skills always loaded, one to a line, each by its address, such as " + ChatSession.USER_SKILLSET
-			+ "/weekly-report. Each takes room in every turn.", skills);
+			+ "/weekly-report. Each takes room in every turn, and is given to it whatever it may read itself. With one of your own, "
+			+ "all its chats count as private, so it asks you before it uses a new website or searches.", skills);
 		for (Map.Entry<String, String> e : others(config).entrySet()) {
 			JCheckBox box = new JCheckBox((String) null, true);
 			box.getAccessibleContext().setAccessibleName(e.getValue());
@@ -116,10 +118,11 @@ final class SetupEditor {
 	/** The change that makes the list at {@code key} what {@code text} lists. An entry that is no plain address is kept, after the rest. */
 	static AMap<AString, ACell> list(ACell config, AString key, String text) {
 		ACell now = RT.getIn(config, key);
+		if (read(text).equals(lines(now))) return Maps.empty();
 		AVector<ACell> next = Vectors.empty();
 		for (String line : read(text)) next = next.conj(Strings.create(line));
 		for (ACell entry : entries(now)) if (!(entry instanceof AString)) next = next.conj(entry);
-		return (next.equals(now) || (now == null && next.isEmpty())) ? Maps.empty() : Maps.of(key, next);
+		return Maps.of(key, next);
 	}
 
 	/**
@@ -159,7 +162,8 @@ final class SetupEditor {
 		AMap<AString, ACell> loads = RT.ensureMap(RT.getIn(config, Fields.LOADS));
 		if (loads != null) for (Map.Entry<AString, ACell> e : loads.entrySet()) {
 			String key = e.getKey().toString();
-			if (e.getValue() == null || skill(e.getValue()) || key.equals(ChatSession.CONTEXT_LOAD_KEY)) continue;
+			if (e.getValue() == null || skill(e.getValue()) || key.equals(ChatSession.CONTEXT_LOAD_KEY)
+				|| e.getKey().equals(tau.OlderInstall.CONTEXT_LOAD_KEY)) continue;
 			out.put(key, called(e.getValue(), key));
 		}
 		return out;

@@ -154,6 +154,11 @@ public final class AgentInfo {
 		return (status == null || status.isBlank()) ? "SLEEPING" : status;
 	}
 
+	/** Whether an agent configured as {@code config} is an envoy, by the skill each has in every turn. */
+	public static boolean envoy(ACell config) {
+		return RT.getIn(config, Fields.LOADS, Envoys.SKILL) != null;
+	}
+
 	/**
 	 * Reads {@code agentId}'s summary as the owner and joins it with the already-read
 	 * {@code record} ({@link EmbeddedVenue#runningRecord}, may be null). Null if the agent does not exist.

@@ -145,7 +145,9 @@ class AgentInspectorLabelsTest {
 		assertEquals(List.of(tools), AgentInspector.changedParts(configured(changed)));
 		assertTrue(rendered(AgentInspector.detailsDocument(configured(changed), null, null, p -> { })).contains(AgentInspector.USE_DEFAULT));
 		for (String link : java.util.List.of(AgentInspector.CHANGE_TOOLS, AgentInspector.CHANGE_LIBRARIES, AgentInspector.CHANGE_EVERY_TURN)) {
-			assertTrue(rendered(AgentInspector.detailsDocument(configured(setup), null, null, null, c -> { })).contains(link), link);
+			assertTrue(rendered(AgentInspector.detailsDocument(configured(setup), null, null, null, (from, c) -> { })).contains(link), link);
+			var envoy = setup.assoc(covia.api.Fields.LOADS, convex.core.data.Maps.of(tau.TauSkillsAdapter.ENVOY, convex.core.data.Maps.of("skill", true)));
+			assertFalse(rendered(AgentInspector.detailsDocument(configured(envoy), null, null, null, (from, c) -> { })).contains(link), link + ": nor on an envoy's");
 			assertFalse(rendered(AgentInspector.detailsDocument(configured(setup), null, null, null, null)).contains(link), link + ": not offered on a god's page");
 		}
 		assertEquals(List.of(), AgentInspector.changedParts(configured(changed.dissoc(covia.api.Fields.LOADS))), "not one Tau made");

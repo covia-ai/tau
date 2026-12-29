@@ -4945,10 +4945,11 @@ public final class Tau {
 	}
 
 	/**
-	 * Merges {@code change}, made on its page, into an agent's configuration,
-	 * off the event thread, and says when something it now names isn't there.
+	 * Merges {@code change}, made on its page while it was configured as
+	 * {@code from}, into an agent's configuration, off the event thread, and
+	 * says when something it now names is of no use to it.
 	 */
-	public void changeAgentSetup(String agentId, AMap<AString, ACell> change) {
+	public void changeAgentSetup(String agentId, ACell from, AMap<AString, ACell> change) {
 		Venue c = client;
 		EmbeddedVenue v = venue;
 		String did = userDID;
@@ -4956,41 +4957,55 @@ public final class Tau {
 		String name = displayNameFor(agentId);
 		Thread t = new Thread(() -> {
 			String note;
+			List<String> warnings = List.of();
 			try {
-				invokeOp(c, "v/ops/agent/update", Maps.of("agentId", agentId, "config", change));
+				warnings = changeSetup(c, v, did, agentId, from, change);
 				log.info("Agent '{}' has a changed setup: {}", agentId, change.getKeys());
-				List<String> missing = missing(v, did, change);
-				note = "Changed " + name + "'s setup, from its next turn."
-					+ (missing.isEmpty() ? "" : " Not found now, so of no use to it until there: " + String.join(", ", missing) + ".");
+				note = "Changed " + name + "'s setup, from its next turn.";
 			} catch (Exception e) {
 				log.warn("Could not change the setup of agent {}: {}", agentId, e.toString());
 				note = "Couldn't change " + name + "'s setup (" + rootMessage(e) + ").";
 			}
-			String text = note;
+			String text = note, check = String.join("\n\n", warnings);
 			SwingUtilities.invokeLater(() -> {
 				window.agentChanged();
 				window.showSystemMessage(text);
+				if (!check.isEmpty()) tau.ui.components.Dialogs.warn(window, "Changed setup",
+					tau.ui.components.Dialogs.message("Saved, but check " + name + "'s setup", check));
 			});
 		}, "tau-agent-setup");
 		t.setDaemon(true);
 		t.start();
 	}
 
-	/** The addresses {@code change} gives an agent that lead nowhere now, read as its owner. A bare name is one of the harness's own tools. */
-	static List<String> missing(EmbeddedVenue v, String did, AMap<AString, ACell> change) {
-		List<String> named = new ArrayList<>(), out = new ArrayList<>();
-		for (tau.chat.SetupDefaults.Part part : List.of(tau.chat.SetupDefaults.Part.TOOLS, tau.chat.SetupDefaults.Part.LIBRARIES,
-			tau.chat.SetupDefaults.Part.SKILLS)) {
-			if (change.get(part.key) instanceof convex.core.data.AVector<?> list) {
-				for (long i = 0; i < list.count(); i++) if (list.get(i) instanceof AString s) named.add(s.toString());
-			}
+	/** The work of {@link #changeAgentSetup}: what is wrong with the agent's setup after it, in words. Refused when it has changed since {@code from}. */
+	static List<String> changeSetup(Venue client, EmbeddedVenue v, String did, String agentId, ACell from, AMap<AString, ACell> change)
+			throws Exception {
+		ACell held = convex.core.lang.RT.getIn(v.agentRecord(did, agentId), covia.api.Fields.CONFIG);
+		if (!tau.chat.SetupDefaults.fits(change, from, held)) {
+			throw new IllegalStateException("it was changed while you had this open; look again and make your change to that");
 		}
+		ACell done = invokeOp(client, "v/ops/agent/update", Maps.of("agentId", agentId, "config", tau.chat.SetupDefaults.choosing(change, held)));
+		List<String> warnings = new ArrayList<>(tau.chat.ToolWarnings.forDialog(ChatSession.warnings(done)));
+		List<String> not = notSkills(v, did, change);
+		if (!not.isEmpty()) warnings.add("Not a skill now, so not loaded until it is: " + String.join(", ", not) + ".");
+		return warnings;
+	}
+
+	/**
+	 * The skills {@code change} has always loaded that aren't there, or aren't
+	 * skills, read as the agent's owner: the venue warns of the rest of a
+	 * setup, not of these. The agent's own notes aren't read here.
+	 */
+	static List<String> notSkills(EmbeddedVenue v, String did, AMap<AString, ACell> change) {
+		List<String> out = new ArrayList<>();
 		AMap<AString, ACell> loads = convex.core.lang.RT.ensureMap(change.get(covia.api.Fields.LOADS));
-		if (loads != null) for (Map.Entry<AString, ACell> e : loads.entrySet()) if (e.getValue() != null) named.add(e.getKey().toString());
-		for (String ref : named) {
-			// The owner's own library is there once they have a skill.
-			if (!ref.contains("/") || ref.equals(tau.chat.ChatSession.USER_SKILLSET)) continue;
-			if (v.resolve(did, ref) == null) out.add(ref);
+		if (loads != null) for (Map.Entry<AString, ACell> e : loads.entrySet()) {
+			String ref = e.getKey().toString();
+			if (e.getValue() == null || ref.startsWith("n/")) continue;
+			ACell found = v.resolve(did, ref);
+			// One held as a reference to another is followed when it is loaded.
+			if (!(found instanceof AString) && convex.core.lang.RT.getIn(found, "skill") == null) out.add(ref);
 		}
 		return out;
 	}

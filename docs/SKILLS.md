@@ -112,9 +112,12 @@ offers Tau's default back for each. The owner changes them there too
 libraries in the order they are searched and any single skills, and what the
 agent has in every turn, which is the skills always loaded, added or taken away
 by address, and the memory and other context, kept or left out. An address that leads nowhere is saved
-and named, so a skill can be listed before it is written. None of it widens
-what the agent may do, which is its permissions
-([PERMISSIONS.md](PERMISSIONS.md)). The gods' setup is Tau's. The operation comes from `config.json`,
+and named, so a skill can be listed before it is written (one named `research`, `coding` or `writing`
+goes by the pin rule above). None of it widens
+what the agent may do, which is its permissions, but what is in every turn is read for it as its owner: a
+skill always loaded reaches an agent that couldn't read it itself. A change is refused when the
+setup has changed since the form was opened. The gods' setup is Tau's, and so is an
+envoy's, whose whole record the agent outside can read ([REMOTE_AGENTS.md](REMOTE_AGENTS.md)). The operation comes from `config.json`,
 and the context load, which carries facts only Tau knows, is always Tau's.
 `v/ops/tau/upgrade-agent` brings an
 existing agent that Tau made (identified by the `tau-context` load) onto

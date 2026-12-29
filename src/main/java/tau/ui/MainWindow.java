@@ -461,8 +461,8 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
-			public void changeSetup(String agentId, convex.core.data.AMap<convex.core.data.AString, convex.core.data.ACell> change) {
-				app.changeAgentSetup(agentId, change);
+			public void changeSetup(String agentId, convex.core.data.ACell from, convex.core.data.AMap<convex.core.data.AString, convex.core.data.ACell> change) {
+				app.changeAgentSetup(agentId, from, change);
 			}
 
 			@Override

@@ -219,6 +219,29 @@ public final class SetupDefaults {
 		return update;
 	}
 
+	/**
+	 * {@code change}, the owner's own to the agent configured as {@code held},
+	 * with a record of Tau's default for each part it changes that has none:
+	 * without one, a choice that was once Tau's default would be taken for it.
+	 */
+	public static AMap<AString, ACell> choosing(AMap<AString, ACell> change, ACell held) {
+		AMap<AString, ACell> given = Maps.empty();
+		for (Part part : Part.values()) {
+			if (change.containsKey(part.key) && RT.getIn(held, GIVEN, part.key) == null) given = given.assoc(part.key, HASHES.get(part.key));
+		}
+		return given.isEmpty() ? change : change.assoc(GIVEN, given);
+	}
+
+	/** Whether what {@code change} replaces in the agent now configured as {@code held} is still as it was in {@code from}. */
+	public static boolean fits(AMap<AString, ACell> change, ACell from, ACell held) {
+		for (AString key : change.getKeys()) {
+			// By their JSON: a page reads its configuration from that.
+			ACell before = RT.getIn(from, key), now = RT.getIn(held, key);
+			if (!String.valueOf(convex.core.util.JSON.toString(before)).equals(String.valueOf(convex.core.util.JSON.toString(now)))) return false;
+		}
+		return true;
+	}
+
 	/** What {@code agent:update} writes to give {@code part} back Tau's default, which it then follows again. */
 	public static AMap<AString, ACell> restoring(Part part) {
 		return Maps.of(part.key, of(part), GIVEN, Maps.of(part.key, HASHES.get(part.key)));
