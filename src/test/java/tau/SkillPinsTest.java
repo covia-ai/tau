@@ -73,6 +73,12 @@ class SkillPinsTest {
 		SkillPins.follow(venue, owner);
 		assertTrue(pinned(TauSkillsAdapter.RESEARCH), "back to Tau's");
 		assertFalse(pinned(OWN));
+
+		SkillStore.write(venue, owner, OWN, null, SkillCopies.off("research", TauSkillsAdapter.RESEARCH));
+		SkillPins.follow(venue, owner);
+		assertTrue(pinned(OWN) && !pinned(TauSkillsAdapter.RESEARCH), "switched off, so it is told so");
+		run("v/ops/tau/delete-skill", Maps.of("name", "research"));
+		SkillPins.follow(venue, owner);
 		assertFalse(context().contains(WORDS));
 		assertFalse(PrivateChats.loadPrivate(OWN, RT.getIn(venue.agentRecord(owner, "finder"), Fields.CONFIG, Fields.LOADS, OWN),
 			path -> false), "and nothing of the owner's is pinned any more, so its chats start clean");

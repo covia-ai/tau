@@ -40,9 +40,20 @@ public final class SkillIndex {
 	 * @param tools       the operations it grants when loaded
 	 * @param children    revealed skills and directories, with Tau's generated branches expanded
 	 * @param shadowed    an earlier skill has this name, so the index shows that one
+	 * @param origin      what it stands in place of, when it is the owner's copy of a skill or their note that it is off; else null
 	 */
 	public record Skill(String name, String path, String skillset, String description,
-			List<String> tools, List<String> children, boolean shadowed) {
+			List<String> tools, List<String> children, boolean shadowed, SkillCopies.Origin origin) {
+
+		public Skill(String name, String path, String skillset, String description,
+				List<String> tools, List<String> children, boolean shadowed) {
+			this(name, path, skillset, description, tools, children, shadowed, null);
+		}
+
+		/** Whether it stands for one the owner switched off. */
+		public boolean off() {
+			return origin != null && origin.off();
+		}
 	}
 
 	/** What the venue says of an operation a skill grants: its {@code name} and one-line {@code description}, either possibly null. */
@@ -162,7 +173,7 @@ public final class SkillIndex {
 			if (!skill.children().equals(List.of(dir)) || !groups.containsKey(dir)) return skill;
 			List<String> paths = groups.get(dir).stream().map(Skill::path).toList();
 			return new Skill(skill.name(), skill.path(), skill.skillset(), skill.description(),
-				skill.tools(), paths, skill.shadowed());
+				skill.tools(), paths, skill.shadowed(), skill.origin());
 		}
 
 		void run() {
@@ -208,23 +219,23 @@ public final class SkillIndex {
 			ACell prior = named.putIfAbsent(s.name(), f.cell());
 			boolean shadowed = prior != null && !prior.equals(f.cell());
 			groups.computeIfAbsent(s.skillset(), k -> new ArrayList<>()).add(shadowed
-				? new Skill(s.name(), s.path(), s.skillset(), s.description(), s.tools(), s.children(), true)
+				? new Skill(s.name(), s.path(), s.skillset(), s.description(), s.tools(), s.children(), true, s.origin())
 				: s);
 			if (prior == null) pending.addAll(f.reveals());
 		}
-	}
 
-	private static Found describe(String name, String path, String dir, ACell cell) {
-		List<String> skills = strings(RT.getIn(cell, "skill", "skills"));
-		List<String> sets = strings(RT.getIn(cell, "skill", "skillsets"));
-		List<String> children = new ArrayList<>(skills);
-		children.addAll(sets);
-		List<Ref> reveals = new ArrayList<>();
-		for (String s : skills) reveals.add(new Ref(false, s));
-		for (String s : sets) reveals.add(new Ref(true, s));
-		return new Found(new Skill(name, path, dir,
-			str(RT.getIn(cell, "description")), strings(RT.getIn(cell, "skill", "tools")),
-			List.copyOf(children), false), cell, List.copyOf(reveals));
+		private Found describe(String name, String path, String dir, ACell cell) {
+			List<String> skills = strings(RT.getIn(cell, "skill", "skills"));
+			List<String> sets = strings(RT.getIn(cell, "skill", "skillsets"));
+			List<String> children = new ArrayList<>(skills);
+			children.addAll(sets);
+			List<Ref> reveals = new ArrayList<>();
+			for (String s : skills) reveals.add(new Ref(false, s));
+			for (String s : sets) reveals.add(new Ref(true, s));
+			return new Found(new Skill(name, path, dir,
+				str(RT.getIn(cell, "description")), strings(RT.getIn(cell, "skill", "tools")),
+				List.copyOf(children), false, SkillCopies.origin(cell, at -> venue.resolve(userDID, at))), cell, List.copyOf(reveals));
+		}
 	}
 
 	private static List<String> strings(ACell cell) {

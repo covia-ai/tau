@@ -2,6 +2,7 @@ package tau;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -84,6 +85,32 @@ class SkillIndexTest {
 		load(did, "covia-grid", "convex-lattice", "shared-data");
 		assertTrue(load(did, "work", "files").toolOps().contains(Strings.create("v/ops/file/roots")),
 			"the route the context gives for files ends at the roots");
+	}
+
+	/** What stands for a skill is found and loaded in its place, with nothing it led to, and the index says what it stands for. */
+	@Test
+	void aSkillSwitchedOffOrCopiedGivesWayToTheOwners() throws Exception {
+		String did = Identity.of("skill-copies").userDID(venue.did()), work = TauSkillsAdapter.ROOT + "/work";
+		String coding = "v/skills/tau-work/coding";
+		new ChatSession(venue.clientAs(did), new AppConfig.Chat("copies-agent", AppConfig.DEFAULT_OPERATION,
+			AppConfig.ECHO_LLM_OPERATION, "You are a test assistant."), "Copies").ensureAgent();
+		ACell record = venue.agentRecord(did, "copies-agent"), original = venue.resolve(did, coding);
+		SkillStore.write(venue, did, "w/skills/work", null, SkillCopies.off("work", work));
+		SkillStore.write(venue, did, "w/skills/coding", null, SkillCopies.of(coding, Maps.of("name", "coding"), original));
+
+		List<SkillIndex.Skill> skills = SkillIndex.of(venue, did, record);
+		assertTrue(one(skills, "work", ChatSession.USER_SKILLSET).off());
+		assertTrue(one(skills, "work", TauSkillsAdapter.ROOT).shadowed());
+		assertTrue(load(did, "work").toolOps().isEmpty());
+		assertThrows(Exception.class, () -> load(did, "work", "files").id(), "what it led to isn't found through it");
+		assertEquals(new SkillCopies.Origin(coding, false, true), one(skills, "coding", ChatSession.USER_SKILLSET).origin());
+
+		ACell mine = venue.resolve(did, "w/skills/coding");
+		SkillStore.write(venue, did, "w/skills/coding", mine, SkillCopies.of(coding, original, mine));
+		SkillStore.delete(venue, did, "w/skills/work", venue.resolve(did, "w/skills/work"));
+		skills = SkillIndex.of(venue, did, record);
+		assertFalse(one(skills, "coding", ChatSession.USER_SKILLSET).origin().changed());
+		assertFalse(one(skills, "work", TauSkillsAdapter.ROOT).shadowed(), "switched on again");
 	}
 
 	/** An agent may pin a skill where an earlier build of Tau's put it, or reach it through either parent: all one skill, Covia's and what Tau adds. */

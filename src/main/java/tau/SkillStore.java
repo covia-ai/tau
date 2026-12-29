@@ -48,11 +48,24 @@ public final class SkillStore {
 	 * @throws Exception the venue's refusal or failure, as it gave it
 	 */
 	public static void write(EmbeddedVenue venue, String owner, String path, ACell base, ACell value) throws Exception {
-		if (venue == null || owner == null) throw new IllegalStateException(Tau.APP_NAME + " is still starting.");
+		ready(venue, owner);
 		if (!Objects.equals(kept(venue, owner, path), base)) {
 			throw new IllegalStateException((base == null) ? "You already have a skill there. Open it to change it."
 				: "This skill was changed while you were editing. Copy your text, cancel, and edit it again.");
 		}
 		venue.clientAs(owner).run("v/ops/covia/write", Maps.of("path", path, "value", value)).get(30, TimeUnit.SECONDS);
+	}
+
+	/** Deletes what is at {@code path}, if it is still {@code base}: as {@link #write}, with the same gap between check and change. */
+	public static void delete(EmbeddedVenue venue, String owner, String path, ACell base) throws Exception {
+		ready(venue, owner);
+		if (!Objects.equals(kept(venue, owner, path), base)) {
+			throw new IllegalStateException("This skill changed while you were being asked, so it wasn't deleted. Look at it again first.");
+		}
+		venue.clientAs(owner).run("v/ops/covia/delete", Maps.of("path", path)).get(30, TimeUnit.SECONDS);
+	}
+
+	private static void ready(EmbeddedVenue venue, String owner) {
+		if (venue == null || owner == null) throw new IllegalStateException(Tau.APP_NAME + " is still starting.");
 	}
 }

@@ -40,6 +40,11 @@ class SkillStoreTest {
 		assertThrows(IllegalStateException.class, () -> SkillStore.write(venue, owner, path, first, stale));
 		assertThrows(IllegalStateException.class, () -> SkillStore.write(venue, owner, path, null, stale));
 		assertEquals(second, SkillStore.read(venue, owner, path));
+
+		assertThrows(IllegalStateException.class, () -> SkillStore.delete(venue, owner, path, first));
+		assertEquals(second, SkillStore.read(venue, owner, path));
+		SkillStore.delete(venue, owner, path, second);
+		assertNull(SkillStore.read(venue, owner, path));
 	}
 
 	@Test
