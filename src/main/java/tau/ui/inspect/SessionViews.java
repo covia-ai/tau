@@ -89,6 +89,10 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		default void restorePart(String agentId, tau.chat.SetupDefaults.Part part) {
 		}
 
+		/** Merge {@code change}, a list it is set up with changed on its page, into the agent's configuration, which was {@code from}. */
+		default void changeSetup(String agentId, convex.core.data.ACell from, convex.core.data.AMap<convex.core.data.AString, convex.core.data.ACell> change) {
+		}
+
 		/** Ask for another model for this one agent. */
 		default void changeModel(String agentId) {
 		}
@@ -809,7 +813,8 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 				info.standard() ? new AgentInspector.Choice(unrestricted -> host.setUnrestricted(agentId, unrestricted),
 					beside) : null,
 				host::askAgain, limit -> host.saveTurnLimit(agentId, limit), () -> host.changeModel(agentId),
-				part -> host.restorePart(agentId, part), free -> host.searchFreely(agentId, free));
+				part -> host.restorePart(agentId, part), free -> host.searchFreely(agentId, free),
+				editable ? (from, change) -> host.changeSetup(agentId, from, change) : null);
 			fill(slot, now);
 			AgentInspector.keepPlace(before, now);
 		}

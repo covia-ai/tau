@@ -6,9 +6,12 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import convex.core.data.ACell;
+import convex.core.data.AString;
+import convex.core.data.AMap;
 
 import java.awt.BorderLayout;
 
@@ -104,6 +107,8 @@ public final class AgentInspector {
 	static final String CHANGE_MODEL = "Change model";
 	/** The link that asks for a new limit on the agent's tool steps. */
 	static final String CHANGE_LIMIT = "Change limit";
+	/** The links that change the lists it is set up with. */
+	static final String CHANGE_EVERY_TURN = "Change what it always has…", CHANGE_TOOLS = "Change tools…", CHANGE_LIBRARIES = "Change libraries…";
 	/** The section that names the parts of its setup the owner has changed. */
 	static final String CHANGED = "Changed from " + APP_NAME + "'s setup";
 	/** The link under one of them that gives it back Tau's default. */
@@ -225,7 +230,7 @@ public final class AgentInspector {
 	/** As above, with the permission choice in full; {@code choice} null when not offered. */
 	public static JComponent view(AgentInfo.Summary a, AgentActivity.Call call, Consumer<String> saveInstructions,
 			Runnable stop, Choice choice) {
-		return view(a, call, saveInstructions, stop, choice, null, null, null, null, null);
+		return view(a, call, saveInstructions, stop, choice, null, null, null, null, null, null);
 	}
 
 	/**
@@ -233,11 +238,12 @@ public final class AgentInspector {
 	 * {@code saveLimit} takes a new limit on its tool steps, null for the default, and {@code changeModel}
 	 * asks for another model for it, where the owner may change that, and {@code restore} gives a part of
 	 * its setup back Tau's default, and {@code searchFreely} lets it search from private chats without
-	 * asking, or has it ask again (each null: not offered).
+	 * asking, or has it ask again, and {@code changeSetup} takes its configuration and a change to it made in
+	 * {@link SetupEditor} (each null: not offered).
 	 */
 	public static JComponent view(AgentInfo.Summary a, AgentActivity.Call call, Consumer<String> saveInstructions,
 			Runnable stop, Choice choice, Consumer<AllowedChange> askAgain, Consumer<Long> saveLimit, Runnable changeModel,
-			Consumer<SetupDefaults.Part> restore, Consumer<Boolean> searchFreely) {
+			Consumer<SetupDefaults.Part> restore, Consumer<Boolean> searchFreely, BiConsumer<ACell, AMap<AString, ACell>> changeSetup) {
 		JPanel view = new JPanel(new BorderLayout());
 		view.setOpaque(false);
 		Readout doc = document(a, choice, askAgain, searchFreely);
@@ -249,7 +255,7 @@ public final class AgentInspector {
 		List<PressButton> actions = choiceActions(view, a, choice);
 		if (!actions.isEmpty()) body.add(Buttons.linkRow(actions), "gapleft 24, gaptop 2, gapbottom 6");
 		Disclosure details = new Disclosure(Labels.heading(DETAILS),
-			detailsDocument(a, saveInstructions, saveLimit, restore)).compact();
+			detailsDocument(a, saveInstructions, saveLimit, restore, changeSetup)).compact();
 		details.header().setToolTipText("Its identity, model and queue, limit on a turn, instructions, what is pinned into every turn, "
 			+ "always-on tools, skill libraries, and the venue's raw summary.");
 		body.add(details, "growx, wmin 0, gapleft 14, gapright 14, gaptop 6, gapbottom 14");
@@ -512,9 +518,17 @@ public final class AgentInspector {
 		return detailsDocument(a, saveInstructions, saveLimit, null);
 	}
 
-	/** Everything technical about the agent, for the Details fold: nothing that was on the page is dropped. */
 	static Readout detailsDocument(AgentInfo.Summary a, Consumer<String> saveInstructions, Consumer<Long> saveLimit,
 			Consumer<SetupDefaults.Part> restore) {
+		return detailsDocument(a, saveInstructions, saveLimit, restore, null);
+	}
+
+	/** Everything technical about the agent, for the Details fold: nothing that was on the page is dropped. */
+	static Readout detailsDocument(AgentInfo.Summary a, Consumer<String> saveInstructions, Consumer<Long> saveLimit,
+			Consumer<SetupDefaults.Part> restore, BiConsumer<ACell, AMap<AString, ACell>> changeSetup) {
+		ACell config = convex.core.lang.RT.getIn(record(a), covia.api.Fields.CONFIG);
+		Consumer<AMap<AString, ACell>> change = (config == null || changeSetup == null || AgentInfo.envoy(config)) ? null
+			: next -> changeSetup.accept(config, next);
 		Readout d = new Readout();
 		d.pair("Id", a.id()).tip("The name the venue knows the agent by. Its record lives under it in the owner's namespace.");
 		d.pair("Agent ID", a.did()).tip("The agent's own identifier (its DID), distinct from its owner's: the address it acts as. It has no key of its own; it acts under its owner's identity, within its capabilities.");
@@ -555,14 +569,17 @@ public final class AgentInspector {
 		for (AgentInfo.Pin pin : a.pins()) d.prose(pinLine(pin)).tip("A pinned load: what it refers to, its kind, "
 			+ "its label in the context, and the most of it that is placed there.");
 		if (a.context().isEmpty() && a.pins().isEmpty()) d.note("Nothing pinned.");
+		if (change != null) d.link(CHANGE_EVERY_TURN, () -> SetupEditor.everyTurn(d, shownName(a), config, change));
 
 		d.section("Always-on tools").tip("Tools the agent has without loading anything.");
 		if (a.defaultTools()) d.prose("Read-only workspace access (covia read/list/inspect)");
 		for (String t : a.tools()) d.prose(t);
 		if (!a.defaultTools() && a.tools().isEmpty()) d.note("None.");
+		if (change != null) d.link(CHANGE_TOOLS, () -> SetupEditor.tools(d, shownName(a), config, change));
 		d.section("Skill libraries").tip("The skillsets the agent searches for skills, in order; the first skill "
 			+ "of a name wins.");
 		list(d, a.skillsets(), "None: the agent cannot discover skills.");
+		if (change != null) d.link(CHANGE_LIBRARIES, () -> SetupEditor.libraries(d, shownName(a), config, change));
 		d.note("Everything else arrives by loading a skill that grants it.");
 
 		d.section("Raw").tip("The venue's own summary of the agent, as JSON.");

@@ -30,7 +30,8 @@ identity.
   an agent's page or in its chat, changes that agent alone and says whose key
   it uses ([IDENTITY.md](docs/IDENTITY.md#an-agents-model)).
 - **What you change on an agent stays changed.** You can edit your main
-  assistant's instructions on its page, as any other agent's. Restarting or updating Tau
+  assistant's instructions on its page, as any other agent's, and under *Details* any
+  agent's tools, skill libraries, always-loaded skills and context. Restarting or updating Tau
   no longer puts back the tools, libraries or context you changed; the agent's
   page names them and offers Tau's default again. An agent made for one kind of
   work uses your own version of its skill when you have one

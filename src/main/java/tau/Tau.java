@@ -4944,6 +4944,70 @@ public final class Tau {
 			tau.chat.SetupDefaults.instructing(instructions, configured)));
 	}
 
+	/**
+	 * Merges {@code change}, made on its page while it was configured as
+	 * {@code from}, into an agent's configuration, off the event thread, and
+	 * says when something it now names is of no use to it.
+	 */
+	public void changeAgentSetup(String agentId, ACell from, AMap<AString, ACell> change) {
+		Venue c = client;
+		EmbeddedVenue v = venue;
+		String did = userDID;
+		if (c == null || v == null || !instructionsEditable(agentId) || change == null || change.isEmpty()) return;
+		String name = displayNameFor(agentId);
+		Thread t = new Thread(() -> {
+			String note;
+			List<String> warnings = List.of();
+			try {
+				warnings = changeSetup(c, v, did, agentId, from, change);
+				log.info("Agent '{}' has a changed setup: {}", agentId, change.getKeys());
+				note = "Changed " + name + "'s setup, from its next turn.";
+			} catch (Exception e) {
+				log.warn("Could not change the setup of agent {}: {}", agentId, e.toString());
+				note = "Couldn't change " + name + "'s setup (" + rootMessage(e) + ").";
+			}
+			String text = note, check = String.join("\n\n", warnings);
+			SwingUtilities.invokeLater(() -> {
+				window.agentChanged();
+				window.showSystemMessage(text);
+				if (!check.isEmpty()) tau.ui.components.Dialogs.warn(window, "Changed setup",
+					tau.ui.components.Dialogs.message("Saved, but check " + name + "'s setup", check));
+			});
+		}, "tau-agent-setup");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	/** The work of {@link #changeAgentSetup}: what is wrong with the agent's setup after it, in words. Refused when it has changed since {@code from}. */
+	static List<String> changeSetup(Venue client, EmbeddedVenue v, String did, String agentId, ACell from, AMap<AString, ACell> change)
+			throws Exception {
+		ACell held = convex.core.lang.RT.getIn(v.agentRecord(did, agentId), covia.api.Fields.CONFIG);
+		if (!tau.chat.SetupDefaults.fits(change, from, held)) {
+			throw new IllegalStateException("it was changed while you had this open; look again and make your change to that");
+		}
+		ACell done = invokeOp(client, "v/ops/agent/update", Maps.of("agentId", agentId, "config", tau.chat.SetupDefaults.choosing(change, held)));
+		List<String> warnings = new ArrayList<>(tau.chat.ToolWarnings.forDialog(ChatSession.warnings(done)));
+		List<String> not = notSkills(v, did, change);
+		if (!not.isEmpty()) warnings.add("Not a skill now, so not loaded until it is: " + String.join(", ", not) + ".");
+		return warnings;
+	}
+
+	/**
+	 * The skills {@code change} has always loaded that don't load now, read as
+	 * the agent's owner: the venue warns of the rest of a
+	 * setup, not of these. The agent's own notes aren't read here.
+	 */
+	static List<String> notSkills(EmbeddedVenue v, String did, AMap<AString, ACell> change) {
+		List<String> out = new ArrayList<>();
+		AMap<AString, ACell> loads = convex.core.lang.RT.ensureMap(change.get(covia.api.Fields.LOADS));
+		if (loads != null) for (Map.Entry<AString, ACell> e : loads.entrySet()) {
+			String ref = e.getKey().toString();
+			if (e.getValue() == null || ref.startsWith("n/")) continue;
+			if (!SkillPins.isSkill(v, did, ref)) out.add(ref);
+		}
+		return out;
+	}
+
 	/** Gives one part of an agent's setup back Tau's default, which it follows from then on, off the event thread. */
 	public void restoreAgentPart(String agentId, tau.chat.SetupDefaults.Part part) {
 		Venue c = client;

@@ -125,7 +125,8 @@ permission, with those that ask under *Asks you first*, and the buttons that
 change them. Everything
 technical (Id, Agent ID, owner, operation, tasks, timeline, the limit on one
 turn, the system prompt, what is in every turn, always-on tools, skill libraries, and the raw
-summary) is kept under a *Details* fold; *Unavailable* stays in view, in
+summary) is kept under a *Details* fold, where the owner can also change what is in every
+turn, the tools and the libraries ([SKILLS.md](SKILLS.md#what-the-assistant-starts-with)); *Unavailable* stays in view, in
 red, whenever it has entries. In a chat, the agent's name in the header and
 the info button beside it open this page, as Cmd-I (Ctrl-I) does.
 
