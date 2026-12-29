@@ -35,6 +35,7 @@ import covia.venue.RequestContext;
  * process, and the improvement loop runs real turns every day. The command
  * is a stand-in all the same, so a refusal that failed would show as a run.
  */
+@org.junit.jupiter.api.parallel.ResourceLock(SharedVenue.CLAUDE_CODE)
 class ClaudeCodeTest {
 
 	@RegisterExtension

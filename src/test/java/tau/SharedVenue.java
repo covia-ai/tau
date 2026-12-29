@@ -61,6 +61,13 @@ public final class SharedVenue implements BeforeAllCallback, AfterAllCallback {
 	 */
 	public static final String GOD_LLM = "v/test/ops/taskllm";
 
+	/**
+	 * The {@code @ResourceLock} a test holds while it sets the Claude Code
+	 * adapter's configuration: setting it replaces the whole of it, projects
+	 * included, so two tests declaring projects of their own take turns.
+	 */
+	public static final String CLAUDE_CODE = "tau.SharedVenue.claudecode";
+
 	static final boolean ACROSS_RUN = !"false".equals(System.getProperty("tau.tests.sharedVenue"));
 
 	private static final Namespace NAMESPACE = Namespace.create(SharedVenue.class);
