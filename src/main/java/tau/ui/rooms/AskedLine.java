@@ -50,9 +50,10 @@ final class AskedLine extends JPanel {
 			return new Turn(session, null);
 		}
 
-		/** The turn finished, and nothing was posted. */
-		static Turn silent(String session) {
-			return new Turn(session, "finished without posting here.");
+		/** The turn finished, with {@code waiting} still waited on, or null when the room can't be read; null when {@code ask} is not among them, since the agent has posted. */
+		static Turn finished(String session, Asked.Ask ask, List<Asked.Ask> waiting) {
+			if (waiting == null) return new Turn(session, "finished, but the room can't be read to see whether it posted.");
+			return waiting.contains(ask) ? new Turn(session, "finished without posting here.") : null;
 		}
 
 		static Turn failed(String session, Throwable e) {
@@ -96,7 +97,12 @@ final class AskedLine extends JPanel {
 		removeAll();
 		names.setText(PlainText.visible(text()));
 		add(names, "wmin 0");
-		for (Row r : rows) if (r.reach() != null) add(row(r), "wmin 0");
+		for (Row r : rows) {
+			if (r.reach() == null) continue;
+			if (r.turn() != null) add(turn(r), "wmin 0");
+			if (r.reach() != Rooms.Reach.CAN) add(cannot(r), "wmin 0");
+			else if (r.turn() == null) add(line(null, Buttons.action("Ask " + r.ask().name() + " to answer", () -> ask.accept(r.ask()))), "wmin 0");
+		}
 		setVisible(!rows.isEmpty());
 		revalidate();
 		repaint();
@@ -111,17 +117,19 @@ final class AskedLine extends JPanel {
 		return "Asked by name, not posted since: " + String.join(", ", waiting);
 	}
 
-	private JComponent row(Row r) {
+	/** Why an agent isn't offered. */
+	private static JComponent cannot(Row r) {
+		return line(r.ask().name() + (r.reach() == Rooms.Reach.ELSEWHERE ? " lives elsewhere, so it can't read this room."
+			: " isn't allowed to read and post here. Its page has its permissions."));
+	}
+
+	/** How an agent asked here is getting on. */
+	private JComponent turn(Row r) {
 		String agent = r.ask().name();
 		Turn turn = r.turn();
-		if (turn == null) return switch (r.reach()) {
-			case CAN -> line(null, Buttons.action("Ask " + agent + " to answer", () -> ask.accept(r.ask())));
-			case ELSEWHERE -> line(agent + " lives elsewhere, so it can't read this room.");
-			case NOT_ALLOWED -> line(agent + " isn't allowed to read and post here. Its page has its permissions.");
-		};
 		List<JComponent> does = new ArrayList<>();
 		if (turn.session() != null) does.add(Buttons.quiet("Open its chat", () -> openChat.accept(agent, turn.session())));
-		if (!turn.working()) does.add(Buttons.quiet("Ask again", () -> ask.accept(r.ask())));
+		if (!turn.working() && r.reach() == Rooms.Reach.CAN) does.add(Buttons.quiet("Ask again", () -> ask.accept(r.ask())));
 		return line(turn.working() ? agent + " is answering…" : agent + " " + turn.ended(), does.toArray(JComponent[]::new));
 	}
 

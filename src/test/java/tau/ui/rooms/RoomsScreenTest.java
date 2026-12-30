@@ -429,14 +429,43 @@ class RoomsScreenTest {
 		assertNull(edt(() -> screen.openRoom().askedText()), "it has posted since");
 	}
 
+	/** A room that can't be read when the agent finishes is not taken for an answer, which would leave it "answering" for good. */
+	@Test
+	void anAgentHasAnsweredOnlyWhenTheRoomSaysSo() {
+		var asked = new tau.rooms.Asked.Ask("scout", "1", tau.rooms.Asked.Kind.AGENT);
+		assertNull(AskedLine.Turn.finished("s", asked, List.of()), "it has posted");
+		assertFalse(AskedLine.Turn.finished("s", asked, List.of(asked)).working());
+		assertFalse(AskedLine.Turn.finished("s", asked, null).working(), "it can be asked again");
+	}
+
+	@Test
+	void anAgentThatMayNoLongerPostIsNotStarted() throws Exception {
+		AString me = user("rooms-ask-late");
+		agent(me, "scout");
+		Rooms rooms = new Rooms(engine(), me.toString());
+		rooms.create("late", null, false, false);
+		post(RequestContext.of(me), "late", "@scout still there?");
+		RoomsScreen screen = screen(rooms);
+		open(screen, rooms, "late").await(1);
+		readsOnly(me, "scout");
+		press(screen, "Ask scout to answer");
+		assertNull(edt(() -> button(screen.openRoom(), "Ask scout to answer")), "the button goes");
+		assertTrue(edt(() -> texts(screen.openRoom())).stream().noneMatch(t -> t.contains("answering")), "and nothing was started");
+	}
+
+	/** Leaves {@code id} able to read the workspace and nothing else. */
+	private static void readsOnly(AString owner, String id) throws Exception {
+		engine().jobs().invokeInternal("v/ops/agent/update", Maps.of("agentId", id,
+			"config", Maps.of("caps", convex.core.data.Vectors.of(convex.auth.ucan.Capability.create(Strings.create("w/"),
+				convex.auth.ucan.Capability.CRUD_READ)))), RequestContext.of(owner)).get(WAIT, TimeUnit.SECONDS);
+	}
+
 	@Test
 	void onlyAnAgentThatCanAnswerIsOffered() throws Exception {
 		AString me = user("rooms-ask-who");
 		agent(me, "scout");
 		agent(me, "shut");
-		engine().jobs().invokeInternal("v/ops/agent/update", Maps.of("agentId", "shut",
-			"config", Maps.of("caps", convex.core.data.Vectors.of(convex.auth.ucan.Capability.create(Strings.create("w/"),
-				convex.auth.ucan.Capability.CRUD_READ)))), RequestContext.of(me)).get(WAIT, TimeUnit.SECONDS);
+		readsOnly(me, "shut");
 		Rooms rooms = new Rooms(engine(), me.toString());
 		rooms.create("who", null, false, false);
 		Rooms.Room room = room(rooms, "who");

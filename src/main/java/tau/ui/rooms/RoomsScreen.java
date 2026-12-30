@@ -1416,6 +1416,10 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			String agent = a.name(), key = turnKey(a), id = room.id();
 			AskedLine.Turn now = turns.get(key);
 			if (now != null && now.working()) return;
+			if (rooms.reach(room, agent) != Rooms.Reach.CAN) { // its permissions changed since the button was drawn
+				checkAsked();
+				return;
+			}
 			Rooms.Post post = Rooms.latest(Rooms.posts(snapshot, id), Integer.MAX_VALUE).stream()
 				.filter(p -> p.id().equals(a.post())).findFirst().orElse(null);
 			if (post == null) return;
@@ -1432,8 +1436,8 @@ public final class RoomsScreen extends JPanel implements NavPage {
 					return AskedLine.Turn.failed(session, e);
 				}
 				// Read afresh: the screen may not have been told of the answer yet.
-				return by.waiting(by.view(), id).stream().anyMatch(w -> w.name().equals(agent) && w.post().equals(a.post()))
-					? AskedLine.Turn.silent(session) : null;
+				ACell view = by.view();
+				return AskedLine.Turn.finished(session, a, view == null ? null : by.waiting(view, id));
 			}, ended -> turn(by, id, key, ended), e -> turn(by, id, key, AskedLine.Turn.failed(null, e)));
 		}
 
