@@ -73,8 +73,9 @@ login passphrase + vault.salt
 
 New installations generate twelve words; import and recovery also accept
 the other standard lengths, up to twenty-four; a phrase entered where a store
-already exists must open it before the identity is saved. The BIP39 passphrase is empty, so there is no
-"25th word". The recovery phrase is a bearer-equivalent master secret and
+already exists must open it before the identity is saved, and there a
+shorter phrase of three, six or nine words, made the same way, is taken too.
+The BIP39 passphrase is empty, so there is no "25th word". The recovery phrase is a bearer-equivalent master secret and
 belongs offline. The raw seed can be revealed under *Settings → Identity*
 behind the vault passphrase; it reproduces the identity and the store key but
 cannot be turned back into the phrase. A passphrase remembered in plaintext
@@ -107,6 +108,11 @@ Cryptography Architecture; BIP39, SLIP-0010, Ed25519 and Etch from the
 Covia/Convex runtime. Versions are in `pom.xml`. The SHA-256 derivation is
 used only with a uniformly random seed and is not a password KDF; Etch then
 performs its own domain-separated HKDF derivations.
+
+Assistants read this chain in brief from the `recovery-phrase` skill
+([SKILLS.md](SKILLS.md#the-shipped-library)), and the store's part of it from
+`etch`. A change to a construction or a parameter here changes those skills in
+the same commit.
 
 ### Etch confidentiality and integrity boundary
 

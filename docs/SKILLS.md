@@ -280,9 +280,10 @@ ask, [GODS.md](GODS.md)), `backups` ([SECURITY.md](SECURITY.md#backups)) and
 `sovereignty` (what makes the agent and its data the owner's own,
 [DESIGN.md](DESIGN.md)). One level further down, under `backups` and under
 `convex-security`, `recovery-phrase` says what the recovery phrase, the seed
-and the vault passphrase are, which screens handle them and why none belongs
-in a chat. It sits that deep because ordinary work never meets one, and like
-any skill it is a default the owner can set aside.
+and the vault passphrase are, how each is made (the chain in
+[SECURITY.md](SECURITY.md#key-hierarchy), in brief), which screens handle
+them and why none belongs in a chat. It sits that deep because ordinary work
+never meets one, and like any skill it is a default the owner can set aside.
 Under `interactions`, `remembering` holds the rule that memory is for
 preferences, above Covia's `memory`.
 
