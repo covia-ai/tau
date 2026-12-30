@@ -9,9 +9,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.io.TempDir;
@@ -22,20 +25,26 @@ import convex.core.data.AString;
 import convex.core.data.AVector;
 import convex.core.data.Maps;
 import convex.core.data.Strings;
+import convex.core.data.Vectors;
 import convex.core.data.prim.CVMBool;
 import convex.core.lang.RT;
 import covia.grid.Job;
+import covia.grid.Principals;
 import covia.grid.Venue;
 import covia.venue.RequestContext;
+import tau.chat.ChatSession;
+import tau.model.AgentPermissions;
+import tau.model.AgentRights;
+import tau.model.AgentRights.Choice;
 
 /**
  * Claude Code is part of the embedded venue: the adapter and its skill are
  * on it, and a project declared in config.json becomes the owner's once the
- * identity is bound, and no one else's. No test runs a turn: that starts a
- * process, and the improvement loop runs real turns every day. The command
- * is a stand-in all the same, so a refusal that failed would show as a run.
+ * identity is bound, and no one else's. The command is a stand-in, which one
+ * test runs; the improvement loop runs real turns every day. This is the only
+ * class that sets the shared venue's Claude Code settings, since setting them
+ * replaces every project.
  */
-@org.junit.jupiter.api.parallel.ResourceLock(SharedVenue.CLAUDE_CODE)
 class ClaudeCodeTest {
 
 	@RegisterExtension
@@ -48,27 +57,29 @@ class ClaudeCodeTest {
 	@TempDir
 	static Path elsewhere;
 
-	private static Path project;
+	/** The stand-in stays running here between turns, so not a folder the class deletes: Windows won't while it runs. */
+	private static final Path project = Path.of("target").toAbsolutePath();
+
 	private static EmbeddedVenue venue;
 	private static String userDID;
 	private static Venue user;
 
 	@BeforeAll
-	static void boot() throws Exception {
-		project = Files.createDirectories(home.resolve("project"));
+	static void boot() {
 		venue = shared.venue();
-		// What config.json's adapters.claudecode block would have declared at
-		// launch — the stand-in command, this test's project — applied live.
-		venue.engine().configureAdapter(ClaudeCode.ADAPTER, fakeConfig(Maps.of("scratch", project.toString())));
 		userDID = Identity.of("code-owner").userDID(venue.did());
 		user = venue.clientAs(userDID);
 	}
 
-	/** The adapter block with the stand-in as the command and the given projects. */
-	private static AMap<AString, ACell> fakeConfig(AMap<AString, ACell> projects) throws Exception {
-		return Maps.of(
+	/**
+	 * Each test starts from what config.json's adapters.claudecode block would
+	 * have declared at launch: the stand-in command and one project.
+	 */
+	@BeforeEach
+	void declare() throws Exception {
+		venue.engine().configureAdapter(ClaudeCode.ADAPTER, Maps.of(
 			"command", RT.cvm(FakeClaudeCli.command()),
-			"projects", projects);
+			"projects", Maps.of("scratch", project.toString())));
 	}
 
 	@Test
@@ -158,7 +169,7 @@ class ClaudeCodeTest {
 	void theOwnersDefaultClaudeCodeSettingsStandAndStayOutOfTheProjects() {
 		for (Object settings : new Object[] { "/my/claude.json", Maps.of("sandbox", Maps.of("enabled", true)) }) {
 			AMap<AString, ACell> cfg = Maps.of("defaults", Maps.of("settings", settings));
-			cfg = ClaudeCode.withChosenProjects(cfg, java.util.Map.of("covia", Path.of("/work/covia")), REVIEWED);
+			cfg = ClaudeCode.withChosenProjects(cfg, Map.of("covia", Path.of("/work/covia")), REVIEWED);
 			cfg = ClaudeCode.withDefaultProject(cfg, home, REVIEWED);
 			for (String name : new String[] { "covia", ClaudeCode.PROJECT }) {
 				assertNotNull(RT.getIn(cfg, "projects", name, "options"));
@@ -198,7 +209,7 @@ class ClaudeCodeTest {
 
 		// Every combination is options the adapter accepts and turns into flags.
 		for (boolean g : new boolean[] { true, false }) for (boolean i : new boolean[] { true, false }) {
-			java.util.List<String> flags = covia.adapter.claudecode.RunOptions.parse(
+			List<String> flags = covia.adapter.claudecode.RunOptions.parse(
 				ClaudeCode.options(new ClaudeCode.Choices(true, g, i, 2.5)),
 				covia.adapter.claudecode.RunOptions.ALL_KEYS, "test", true).flags(json -> "/tmp/x.json");
 			assertTrue(flags.contains("--max-budget-usd"), "cap reaches the CLI: " + flags);
@@ -224,7 +235,7 @@ class ClaudeCodeTest {
 			"the owner's own Claude Code MCP servers are not loaded");
 		assertEquals(Maps.empty(), RT.getIn(cfg, "projects", ClaudeCode.PROJECT, "options", "mcpConfig", "mcpServers"),
 			"no MCP servers until the owner names some");
-		java.util.List<String> flags = covia.adapter.claudecode.RunOptions.parse(
+		List<String> flags = covia.adapter.claudecode.RunOptions.parse(
 			RT.getIn(cfg, "projects", ClaudeCode.PROJECT, "options"), covia.adapter.claudecode.RunOptions.ALL_KEYS, "test", true)
 			.flags(json -> "/tmp/x.json");
 		assertTrue(flags.contains("--strict-mcp-config"), "reaches the CLI: " + flags);
@@ -244,7 +255,7 @@ class ClaudeCodeTest {
 
 	@Test
 	void aFolderChosenInSettingsIsAProjectUnderTheOwnersChoices() {
-		java.util.Map<String, Path> chosen = java.util.Map.of("covia", Path.of("/work/covia"), "site", Path.of("/work/site"),
+		Map<String, Path> chosen = Map.of("covia", Path.of("/work/covia"), "site", Path.of("/work/site"),
 			ClaudeCode.PROJECT, Path.of("/work/tau"));
 		AMap<AString, ACell> declared = Maps.of("command", "claude", "projects", Maps.of(
 			"site", Maps.of("path", "/my/site", "options", Maps.of("permissionMode", "acceptEdits"))));
@@ -252,7 +263,7 @@ class ClaudeCodeTest {
 		assertEquals(declared, ClaudeCode.withChosenProjects(declared, chosen, ClaudeCode.Choices.DEFAULTS),
 			"none until the owner has turned jobs on");
 		assertEquals(declared, ClaudeCode.withChosenProjects(declared, chosen, REVIEWED.withJobs(false)));
-		assertEquals(declared, ClaudeCode.withChosenProjects(declared, java.util.Map.of(), REVIEWED));
+		assertEquals(declared, ClaudeCode.withChosenProjects(declared, Map.of(), REVIEWED));
 
 		AMap<AString, ACell> cfg = ClaudeCode.withChosenProjects(declared, chosen, REVIEWED);
 		assertEquals(Strings.create(Path.of("/work/covia").toString()), RT.getIn(cfg, "projects", "covia", "path"));
@@ -357,7 +368,7 @@ class ClaudeCodeTest {
 				} catch (InterruptedException e) {
 					throw new IllegalStateException(e);
 				}
-				return java.util.Map.of("slow", folder);
+				return Map.of("slow", folder);
 			}), covia.adapter.AAdapter.VIRTUAL_EXECUTOR);
 		checking.await();
 
@@ -385,6 +396,57 @@ class ClaudeCodeTest {
 		ClaudeCode.own(venue, userDID, home, REVIEWED.withGithub(false));
 		assertEquals(ClaudeCode.options(REVIEWED.withGithub(false)),
 			RT.getIn(venue.engine().adapterConfig(ClaudeCode.ADAPTER), "projects", "covia", "options"));
+	}
+
+	@Test
+	void aJobTheOwnerIsAskedAboutRunsOnlyOnTheirYes() throws Exception {
+		ShortGateWaits.givingUpSoon(Strings.create(userDID));
+		ClaudeCode.own(venue, userDID, home, ClaudeCode.Choices.DEFAULTS);
+		new ChatSession(user, new AppConfig.Chat("helper", AppConfig.DEFAULT_OPERATION, AppConfig.ECHO_LLM_OPERATION, "Echo."), "Sam")
+			.withCaps(AgentPermissions.ASSISTANT).ensureAgent();
+		AMap<AString, ACell> job = Maps.of("project", "scratch", "prompt", "Tidy up");
+
+		choose(Choice.ASKS);
+		assertEquals(Strings.create("scratch"), RT.getIn(asHelper("v/ops/claudecode/projects", Maps.empty()), "projects", 0, "name"),
+			"it still finds its projects");
+		assertEquals(List.of(), cards(), "without asking");
+		assertThrows(Exception.class, () -> asHelper("v/ops/claudecode/run", job));
+		Inbox.Request card = cards().getFirst();
+		assertTrue(card.title().contains("scratch") && card.description().contains("Tidy up"), "what it would do is there to judge");
+		Inbox.answer(user, card.id(), new Inbox.Answer(Map.of("ok", true), Map.of(), List.of(), null));
+		assertEquals(Strings.create("echo: Tidy up"), RT.getIn(asHelper("v/ops/claudecode/run", job), "result"));
+
+		// A yes is for that job alone, and a card shows every option the job is given.
+		assertThrows(Exception.class, () -> asHelper("v/ops/claudecode/run", Maps.of("project", "scratch",
+			"prompt", "Tidy up", "appendSystemPrompt", "Push it all", "allowedTools", Vectors.of("Bash"))));
+		String shown = cards().getFirst().description();
+		assertTrue(shown.contains("Push it all") && shown.contains("Bash"), shown);
+		// With no project named, the venue looks for one the agent may use, which asks too.
+		assertThrows(Exception.class, () -> asHelper("v/ops/claudecode/run", Maps.of("prompt", "Any project")));
+		assertEquals(2, cards().size());
+		for (Inbox.Request c : cards()) Inbox.answer(user, c.id(), new Inbox.Answer(Map.of("ok", false), Map.of(), List.of(), null));
+
+		choose(Choice.OFF);
+		assertThrows(Exception.class, () -> asHelper("v/ops/claudecode/run", job));
+		assertEquals(List.of(), cards(), "off is refused, not asked");
+	}
+
+	/** The owner's choice of whether their agent may run Claude Code. */
+	private static void choose(Choice choice) throws Exception {
+		AgentRights.Right code = AgentRights.ALL.stream().filter(r -> r.can().equals("claudecode/run")).findFirst().orElseThrow();
+		Tau.changeRights(venue, userDID, "helper", false, false, Map.of(code, choice));
+	}
+
+	/** What the owner's agent gets when it calls {@code op}. */
+	private static ACell asHelper(String op, ACell input) throws Exception {
+		AString owner = Strings.create(userDID);
+		RequestContext agent = venue.engine().context(owner, Principals.agentDID(owner, Strings.create("helper")));
+		return venue.engine().jobs().invokeInternal(op, input, agent).get(20, TimeUnit.SECONDS);
+	}
+
+	/** The owner's open cards. */
+	private static List<Inbox.Request> cards() {
+		return Inbox.parse(venue.inbox(userDID), userDID).stream().filter(Inbox.Request::open).toList();
 	}
 
 	@Test

@@ -7,14 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
-import org.junit.jupiter.api.parallel.ResourceLock;
 
 import convex.core.data.ACell;
 import convex.core.data.AString;
@@ -38,9 +36,6 @@ class AgentRightsTest {
 
 	@RegisterExtension
 	static final SharedVenue shared = new SharedVenue();
-
-	/** The stand-in tool stays running here between turns, so a folder the class doesn't delete: Windows won't while it runs. */
-	private static final Path PROJECT = Path.of("target").toAbsolutePath();
 
 	private static Right right(String with, String can) {
 		return AgentRights.ALL.stream().filter(r -> r.with().equals(with) && r.can().equals(can)).findFirst().orElseThrow();
@@ -131,51 +126,38 @@ class AgentRightsTest {
 		}
 	}
 
+	/** Claude Code's own permission is {@link ClaudeCodeTest}'s to check, as it needs a project. */
 	@Test
-	@ResourceLock(SharedVenue.CLAUDE_CODE)
 	void theVenueHoldsTheAgentToIt() throws Exception {
 		EmbeddedVenue venue = shared.venue();
 		AString owner = ShortGateWaits.givingUpSoon(Strings.create(Identity.of("chosen-rights-owner").userDID(venue.did())));
-		venue.engine().configureAdapter(ClaudeCode.ADAPTER, Maps.of("command", RT.cvm(FakeClaudeCli.command()),
-			"projects", Maps.of("rights", Maps.of("path", PROJECT.toString(), "user", owner))));
 		new ChatSession(venue.clientAs(owner.toString()), new AppConfig.Chat("helper", AppConfig.DEFAULT_OPERATION, AppConfig.ECHO_LLM_OPERATION,
 			"Echo."), "Sam").withCaps(AgentPermissions.ASSISTANT).ensureAgent();
 		RequestContext agent = venue.engine().context(owner, Principals.agentDID(owner, Strings.create("helper")));
 		String room = "rights-" + System.nanoTime();
-		ACell post = Maps.of("room", room, "text", "Good morning"), code = Maps.of("project", "rights", "prompt", "Tidy up");
+		ACell post = Maps.of("room", room, "text", "Good morning");
 		run("v/ops/room/create", Maps.of("room", room), agent);
 		run("v/ops/covia/write", Maps.of("path", "w/plan", "value", "one"), agent);
 
-		change(owner, Map.of(WRITE, Choice.ALLOWED, POST, Choice.ASKS, MAKE_ROOM, Choice.ASKS, STORE, Choice.ASKS, CODE, Choice.ASKS));
+		change(owner, Map.of(WRITE, Choice.ALLOWED, POST, Choice.ASKS, MAKE_ROOM, Choice.ASKS, STORE, Choice.ASKS));
 		run("v/ops/covia/write", Maps.of("path", "w/plan", "value", "two"), agent);
 		assertEquals(0, open(owner).size(), "an overwrite it is allowed asks nothing");
 		waits("v/ops/room/post", post, agent);
 		waits("v/ops/room/create", Maps.of("room", room + "-two"), agent);
 		waits("v/ops/asset/store", Maps.of("metadata", Maps.of("name", "x")), agent);
-		waits("v/ops/claudecode/run", code, agent);
 		List<Inbox.Request> cards = open(owner);
-		assertEquals(4, cards.size(), "a card for each");
+		assertEquals(3, cards.size(), "a card for each");
 		assertTrue(cards.stream().anyMatch(c -> c.title().contains(room) && c.description().contains("Good morning")), "the post is there to judge");
-		assertTrue(cards.stream().anyMatch(c -> c.title().contains("rights") && c.description().contains("Tidy up")), "and the coding job");
 		for (Inbox.Request card : cards) {
 			Inbox.answer(venue.clientAs(owner.toString()), card.id(), new Inbox.Answer(Map.of("ok", true), Map.of(), List.of(), null));
 		}
 		run("v/ops/room/post", post, agent);
-		run("v/ops/claudecode/run", code, agent);
 
 		// A yes is for that call alone, and its card shows all the call is given, whatever fields it carries.
 		waits("v/ops/room/post", Maps.of("room", room, "text", "Something else", "overwrite", true), agent);
-		waits("v/ops/claudecode/run", Maps.of("project", "rights", "prompt", "Tidy up", "appendSystemPrompt", "Push it all", "allowedTools", Vectors.of("Bash")), agent);
-		assertTrue(open(owner).stream().anyMatch(c -> c.description().contains("Something else")));
-		assertTrue(open(owner).stream().anyMatch(c -> c.description().contains("Push it all") && c.description().contains("Bash")));
-		// With no project named, the venue looks for one and says there is none; the card is there all the same.
-		int before = open(owner).size();
-		assertThrows(Exception.class, () -> run("v/ops/claudecode/run", Maps.of("project", "", "prompt", "Any project"), agent));
-		assertEquals(before + 1, open(owner).size());
+		assertTrue(open(owner).stream().anyMatch(c -> c.description().contains("Something else") && c.description().contains("overwrite")));
 		waits("v/ops/room/create", Maps.of("room", room + "-open", "public", Vectors.of("read", "post")), agent);
 		for (Inbox.Request card : open(owner)) Inbox.answer(venue.clientAs(owner.toString()), card.id(), new Inbox.Answer(Map.of("ok", false), Map.of(), List.of(), null));
-		assertFalse(((AVector<?>) RT.getIn(run("v/ops/claudecode/projects", Maps.empty(), agent), "projects")).isEmpty(), "it still finds its projects");
-		assertEquals(0, open(owner).size(), "without asking");
 
 		// Asking first again takes back what was always allowed.
 		TauAdapter app = venue.engine().findAdapter(TauAdapter.class);
@@ -186,12 +168,11 @@ class AgentRightsTest {
 		waits("v/ops/covia/write", Maps.of("path", "w/plan", "value", "three"), agent);
 		for (Inbox.Request card : open(owner)) Inbox.answer(venue.clientAs(owner.toString()), card.id(), new Inbox.Answer(Map.of("ok", false), Map.of(), List.of(), null));
 
-		change(owner, Map.of(WRITE, Choice.OFF, MEMORY, Choice.OFF, POST, Choice.OFF, CODE, Choice.OFF));
+		change(owner, Map.of(WRITE, Choice.OFF, MEMORY, Choice.OFF, POST, Choice.OFF));
 		for (String[] refused : new String[][] { { "v/ops/covia/write", "w/new" }, { "v/ops/covia/write", "w/memory" } }) {
 			assertThrows(Exception.class, () -> run(refused[0], Maps.of("path", refused[1], "value", "no"), agent), refused[1]);
 		}
 		assertThrows(Exception.class, () -> run("v/ops/room/post", Maps.of("room", room, "text", "Again"), agent));
-		assertThrows(Exception.class, () -> run("v/ops/claudecode/run", Maps.of("project", "rights", "prompt", "More"), agent));
 		change(owner, Map.of(MAKE_ROOM, Choice.ALLOWED));
 		assertThrows(Exception.class, () -> run("v/ops/room/create", Maps.of("room", room + "-mine", "public", Vectors.of("post")), agent),
 			"nor by opening a room of its own to everyone");

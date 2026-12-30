@@ -38,8 +38,9 @@ import covia.venue.Config;
  * shares one, and every class's principals work the same venue at the same
  * time — it is how a venue is used for real, and it costs one boot instead of
  * one per class. So what a class sets venue-wide (a god's configuration, an
- * adapter's) must be what every other class sets, be set on a venue of its
- * own, or be set in turns, under a lock such as {@link #CLAUDE_CODE}. A class also ends the work it starts: a job still running when the
+ * adapter's) must be what every other class sets, be set by that class alone
+ * (Claude Code's by {@link ClaudeCodeTest}), or be set on a venue of its own.
+ * A class also ends the work it starts: a job still running when the
  * venue closes holds the close for the venue's whole shutdown grace. With
  * {@code -Dtau.tests.sharedVenue=false} each test class launches its
  * own, closed with the class, to tell a fault of one class from a clash
@@ -52,7 +53,6 @@ import covia.venue.Config;
  */
 public final class SharedVenue implements BeforeAllCallback, AfterAllCallback {
 
-	/** One venue for the whole run, rather than one per class. */
 	/**
 	 * The model every class sets the gods up with on the shared venue: the
 	 * venue's own test model, which completes any task it is given. The gods
@@ -61,13 +61,7 @@ public final class SharedVenue implements BeforeAllCallback, AfterAllCallback {
 	 */
 	public static final String GOD_LLM = "v/test/ops/taskllm";
 
-	/**
-	 * The {@code @ResourceLock} a test holds while it sets the Claude Code
-	 * adapter's configuration: setting it replaces the whole of it, projects
-	 * included, so two tests declaring projects of their own take turns.
-	 */
-	public static final String CLAUDE_CODE = "tau.SharedVenue.claudecode";
-
+	/** One venue for the whole run, rather than one per class. */
 	static final boolean ACROSS_RUN = !"false".equals(System.getProperty("tau.tests.sharedVenue"));
 
 	private static final Namespace NAMESPACE = Namespace.create(SharedVenue.class);
