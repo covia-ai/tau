@@ -49,7 +49,9 @@ different judgement, and gives it the module's tools: `hitl` is one. `voice`
 and `speaking` hold that judgement for speech and bring the speech module's
 tools, and each names the module's own `speech` as a child for what the
 operations take and return. `claude-code` does the same above the Claude Code
-module's `claudecode`. Protocol knowledge stays close to the venue's. A skill
+module's `claudecode`, and `recovery-phrase` and `etch` say what Tau chose
+above Covia's accounts of BIP39, SLIP-0010 and storage encryption. Protocol
+knowledge stays close to the venue's. A skill
 is optional depth: an agent may never load it, or may not be Tau's. Guidance
 needed every turn belongs in context or the message; a rule that must be
 enforced belongs in the operation's authority and validation checks.
@@ -283,8 +285,9 @@ ask, [GODS.md](GODS.md)), `backups` ([SECURITY.md](SECURITY.md#backups)) and
 [DESIGN.md](DESIGN.md)). One level further down, under `backups` and under
 `convex-security`, `recovery-phrase` says what the recovery phrase, the seed
 and the vault passphrase are, how each is made (the chain in
-[SECURITY.md](SECURITY.md#key-hierarchy), in brief), which screens handle
-them and why none belongs in a chat. It sits that deep because ordinary work
+[SECURITY.md](SECURITY.md#key-hierarchy), in brief, with Covia's
+`bip39-details` and `slip10` beneath it for how the two standards work
+inside), which screens handle them and why none belongs in a chat. It sits that deep because ordinary work
 never meets one, and like any skill it is a default the owner can set aside.
 Under `interactions`, `remembering` holds the rule that memory is for
 preferences, above Covia's `memory`.

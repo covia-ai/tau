@@ -150,6 +150,7 @@ preferred reference. Where a row says what the standard assistant may do,
 | `jobs` | `jobs` | `covia-grid` | Mirror. A directory containing only a mirror is valid. |
 | `venue` | `venue` | `covia-grid` | Mirror. |
 | `admin` | `users` | `covia-grid → venue` | Venue users and administration, subject to authority. |
+| `venue` | `storage-encryption` | `covia-grid → venue`, `system → harness → etch` | How a venue encrypts what it stores. Tau's `etch` says what Tau chose, and holds where the two differ. Also in the `crypto` family. |
 | `ops-tools` | `discovery`, `provenance` | `covia-grid` | Mirror and a direct route to investigating who ran what. |
 | `adapters` | `adapters` | `covia-grid → discovery` | Inspect installed adapters and their capabilities. |
 | `data` | `workspace` | `covia-grid` | Mirror. |
@@ -170,7 +171,8 @@ preferred reference. Where a row says what the standard assistant may do,
 | `auth` | `oauth` | `security → auth` | An account connected at an OAuth provider set up on the venue. Tau's own screens don't start one yet ([CONNECTIONS.md](CONNECTIONS.md#what-your-agent-may-do-with-a-connection)). The servers Tau signs in to are in `mcp-servers`. |
 | `caps-permissions` | `capabilities` | `security` | Inspect the scope of a grant. Also revealed by `auth`. |
 | `ops-tools` | `mcp-tokens` | Variant | Keep the generic key-returning creation route out of default discovery. |
-| `crypto` | `crypto` | Installed only | Outside the current general index. Keep its address. Review a separate verification-only route before exposing any new key tools. |
+| `crypto` | `crypto`, `hashing`, `ed25519`, `ecies`, `jwt`, `bip39` | Installed only | Outside the current general index. Keep their addresses. Review a separate verification-only route before exposing any new key tools. |
+| `crypto-details` | `bip39-details`, `slip10` | `system → backups → recovery-phrase` | How BIP39 and SLIP-0010 work inside. They bring no tools. Tau's `recovery-phrase` says which choices Tau made. |
 
 ## Routes that distinguish Tau
 
