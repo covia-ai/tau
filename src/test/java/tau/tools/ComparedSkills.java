@@ -1,6 +1,10 @@
 package tau.tools;
 
+import java.io.FileDescriptor;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -37,7 +41,8 @@ import tau.SharedVenue;
  * by hand at any time, from the repository's root on the test classpath:
  * {@code ComparedSkills [--record] [folder of kept copies]}. It exits with 0
  * when every skill is as kept, and with 1 when one is not or the check could
- * not run. {@code --record} keeps Covia's text as it is now, which is the last
+ * not run. It compares with the Covia this checkout builds on, so a run by
+ * hand needs Covia's develop installed afresh, as the Platforms workflow has. {@code --record} keeps Covia's text as it is now, which is the last
  * step of comparing, never a way past it.
  * {@code docs/SKILL_DISCOVERY.md} has what to do with a change.</p>
  */
@@ -77,28 +82,38 @@ public final class ComparedSkills {
 	}
 
 	public static void main(String[] args) {
+		// Covia's text is not all ASCII, and a console or a log may not be in the platform's charset.
+		PrintStream out = new PrintStream(new FileOutputStream(FileDescriptor.out), true, StandardCharsets.UTF_8);
 		List<String> given = new ArrayList<>(Arrays.asList(args));
 		boolean record = given.remove("--record");
 		Path kept = given.isEmpty() ? KEPT : Path.of(given.get(0));
 		int code = 1;
 		try {
+			if (!Files.isDirectory(kept)) {
+				// A run from another folder would report every skill as never kept, and keeping would start a second set there.
+				throw new IllegalStateException("the kept copies are not at " + kept.toAbsolutePath()
+					+ ". Run from the repository's root; the only option is --record");
+			}
+			List<String> written = List.of();
+			List<Finding> findings;
 			Path home = Files.createTempDirectory("tau-compared-");
 			try (EmbeddedVenue venue = EmbeddedVenue.launch(SharedVenue.config(home))) {
 				Function<String, ACell> covias = address -> venue.resolve(venue.did(), address);
-				if (record) {
-					List<String> written = record(kept, covias);
-					System.out.println(written.isEmpty() ? "Nothing to keep: every skill is as it was."
-						: "Kept as Covia has them now: " + String.join(", ", written));
-				}
-				List<Finding> findings = check(kept, covias);
-				System.out.println(report(findings));
-				if (findings.isEmpty()) code = 0;
+				if (record) written = record(kept, covias);
+				findings = check(kept, covias);
 			} finally {
 				delete(home);
 			}
+			// Once the venue has closed, so that a close that fails is not reported as a pass.
+			if (record) {
+				out.println(written.isEmpty() ? "Nothing to keep: every skill is as it was."
+					: "Kept as Covia has them now: " + String.join(", ", written));
+			}
+			out.println(report(findings));
+			if (findings.isEmpty()) code = 0;
 		} catch (Throwable t) {
 			t.printStackTrace();
-			System.out.println("Covia's skills could not be compared: " + t);
+			out.println("Covia's skills could not be compared: " + t);
 		}
 		System.exit(code);
 	}
@@ -173,7 +188,11 @@ public final class ComparedSkills {
 
 	/** Whether two texts say the same, word for word: how the lines are wrapped is not a change. */
 	static boolean same(String before, String now) {
-		return Arrays.equals(before.strip().split("\\s+"), now.strip().split("\\s+"));
+		return Arrays.equals(words(before), words(now));
+	}
+
+	private static String[] words(String text) {
+		return text.isBlank() ? new String[0] : text.strip().split("\\s+");
 	}
 
 	/**
@@ -183,8 +202,8 @@ public final class ComparedSkills {
 	 * paragraph as one line, so a line that changed would not show what did.
 	 */
 	static List<String> changes(String before, String now) {
-		String[] a = before.strip().split("\\s+");
-		String[] b = now.strip().split("\\s+");
+		String[] a = words(before);
+		String[] b = words(now);
 		// The most words the two share in order, from each pair of positions onward.
 		int[][] shared = new int[a.length + 1][b.length + 1];
 		for (int i = a.length - 1; i >= 0; i--) {

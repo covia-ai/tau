@@ -111,6 +111,10 @@ class SkillLibraryTest {
 		Set<String> unwatched = new TreeSet<>(STAND_INS.keySet());
 		unwatched.removeAll(tau.tools.ComparedSkills.WATCHED.keySet());
 		assertTrue(unwatched.isEmpty(), "Tau's skill takes the place of each of these, and nothing would say when Covia "
-			+ "changes one. Add it to ComparedSkills.WATCHED and keep a copy of it: " + unwatched);
+			+ "changes one. Add it to ComparedSkills.WATCHED and keep a copy of it with ComparedSkills --record: " + unwatched);
+		Set<String> shipped = new HashSet<>();
+		for (String path : TauSkillsAdapter.SHIPPED) shipped.add(SkillLibrary.name(path));
+		tau.tools.ComparedSkills.WATCHED.forEach((covias, taus) -> assertTrue(shipped.contains(taus),
+			taus + " is no longer shipped, so " + covias + " leaves ComparedSkills.WATCHED and its kept copy goes"));
 	}
 }

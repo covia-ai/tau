@@ -65,6 +65,8 @@ class ComparedSkillsTest {
 			"… four five six seven eight ten {+eleven+}"),
 			ComparedSkills.changes("one two three four five six seven eight nine ten", "zero one two three four five six seven eight ten eleven"));
 		assertEquals(List.of(), ComparedSkills.changes("a\nb\n", "a b"));
+		assertEquals(List.of("{+a b+}"), ComparedSkills.changes("", "a b"), "an empty copy has no words");
+		assertEquals(List.of("[-a b-]"), ComparedSkills.changes("a b", "\n"));
 	}
 
 	@Test

@@ -287,7 +287,10 @@ mvn test-compile exec:java -Dexec.classpathScope=test -Dmain.class=tau.tools.Com
 ```
 
 Like the routing check below it starts a scratch venue and not the app, and
-it needs `-Dmain.class`. For each skill it lists:
+it needs `-Dmain.class`. It compares with the Covia that this checkout builds
+on, so install Covia's develop afresh first, as *Platforms* does: against an
+older Covia it can pass here and fail there, and keeping would write older
+text over newer. For each skill it lists:
 
 1. Read the change against Tau's skill, which the report names.
 2. Change Tau's skill where it should follow: a tool Covia added that Tau's

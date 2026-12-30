@@ -49,7 +49,7 @@ pushed too early, re-run the failed jobs once the checks are green.
    ```
 
    If it is refused, the last release's fixes were not merged back (step 6).
-   Before it, run the check that tells
+   Before pushing, run the check that tells
    [when Covia has changed a skill](SKILL_DISCOVERY.md#when-covia-changes-a-skill)
    that one of Tau's was written against, so that *Platforms* does not find
    the change first.
