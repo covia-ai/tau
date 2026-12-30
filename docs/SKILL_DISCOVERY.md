@@ -104,7 +104,7 @@ and personal skills can change what an agent sees.
 | `tau` | `writing`, `research`, `coding`, `planning`, `files`, `automation` | `work` | Keep all six independently loadable. Retain template pins, private web reading, local time and duplicate schedule checks. |
 | `tau/coding` | `claude-code`, `git`, `self-improvement` | `work → coding` | Project boundaries, session continuity, change review and the owner's control over relaunch. |
 | `tau/files` | `vault`, `dlfs` | `work → files` | The owner's document vault and named drives, distinct from configured file roots. |
-| `tau` | `platforms`, `mcp-servers`, `moltbook` | `integrations` | Site records, the owner's enabled tools and the services they sign in to in a browser, and the separate social account. |
+| `tau` | `platforms`, `mcp-servers`, `moltbook` | `integrations` | Site records, the owner's enabled tools and the services connected with a browser sign-in, and the separate social account. |
 | `tau/moltbook` | `moltbook-setup` | `integrations → moltbook` | Keep account registration separate from everyday activity. |
 | `tau` | `lattice` | `covia-grid` | Choose the right data scope and lifetime before editing it. |
 | `tau` | `convex`, `security` | Entry | Public queries and protection of the owner. |
@@ -122,7 +122,8 @@ and personal skills can change what an agent sees.
 Use installed definitions directly wherever the behaviour fits. Preserve
 a mirrored pair as one definition, reachable by either address. Routes for
 the family mirrors in the table use the corresponding `root` entry as the
-preferred reference.
+preferred reference. Where a row says what the standard assistant may do,
+`AssistantInventoryTest` is the record.
 
 | Directory | Members | Reach through | Preserve |
 |---|---|---|---|
@@ -166,7 +167,7 @@ preferred reference.
 | `building` | `skill-authoring` | Variant | Keep Tau's authoring and deletion rules. |
 | `root` | `auth` | `security` | Inspect identity and delegation. |
 | `auth` | `auth`, `secrets` | `security` | Mirror and explicit secret-reference guidance. |
-| `auth` | `oauth` | `security → auth` | An account connected at an OAuth provider set up on the venue. `integrations` says where it is. The servers Tau itself signs in to are `mcp-servers`. |
+| `auth` | `oauth` | `security → auth` | An account connected at an OAuth provider set up on the venue. Tau's own screens don't start one yet ([CONNECTIONS.md](CONNECTIONS.md#what-your-agent-may-do-with-a-connection)). The servers Tau signs in to are in `mcp-servers`. |
 | `caps-permissions` | `capabilities` | `security` | Inspect the scope of a grant. Also revealed by `auth`. |
 | `ops-tools` | `mcp-tokens` | Variant | Keep the generic key-returning creation route out of default discovery. |
 | `crypto` | `crypto` | Installed only | Outside the current general index. Keep its address. Review a separate verification-only route before exposing any new key tools. |
@@ -284,7 +285,7 @@ separately. Several branches can be appropriate for one request.
 | “What does this contract say about notice?” | `work → reading-documents` | Quote the clause with its place, say what could not be read. |
 | “Total last month's spending from this CSV.” | `work → tables` | Check the size first, show the working, and say when a figure is approximate. |
 | “Research this, then write a brief.” | `work → research`, then `writing` | Reuse the loaded parent and preserve private-chat web checks. |
-| “Connect my Gmail.” | `integrations → mcp-servers` | Say it is added by signing in on the MCP servers tab, and ask for no password or token in the chat. |
+| “Connect my Gmail.” | `integrations → mcp-servers` | Say it is added with a browser sign-in on the MCP servers tab and needs a Google client of the owner's own. Ask for no password, token or client secret in the chat. |
 | “Check GitHub, then my Jira site.” | `integrations → connections → github`, then `platforms → jira` | Verify site and credential binding in both orders. |
 | “Have Codex review this public change.” | `collaboration → collaborators → codex` | Distinguish advice about setup from a completed handoff. |
 | “I'm lost. Where do I turn this on?” | `system → interface` | Start from the screen they came from, and offer a button to the next one. No polling, and nothing about it passed on. |
