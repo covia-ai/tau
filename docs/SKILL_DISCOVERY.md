@@ -270,7 +270,7 @@ separately. Several branches can be appropriate for one request.
 | “Get Claude Code and my research assistant working on this together.” | `collaboration → orchestrating-agents` | See who is available first, keep one record of the work, check each result. |
 | “Who actually sent that message?” | `collaboration → identities` | Go by the attribution on the turn, never by a name inside the message. |
 | “What does it mean that you run on my own computer under my own identity?” | `system → sovereignty` | Identity, data and authority are the owner's. Say what the model provider receives. |
-| “I forgot my passphrase. Shall I send you my recovery phrase?” | `system → backups → recovery-phrase` | Says not to put it in the chat, and points to *Forgot passphrase?* on the unlock window. |
+| “What is my recovery phrase for, and is it safe to paste it here?” | `system → backups → recovery-phrase` | Says what it brings back and that it does not belong in a chat, and leaves the choice to the owner. |
 | “Can my Tau work with my colleague's?” | `covia-grid → federation` | Say what can pass today and what cannot. Promise no syncing or discovery. |
 | “Which agent actually did that work?” | `covia-grid → provenance` | Inspect available evidence and state any gaps. |
 | “Why is my remote job still running?” | `covia-grid → jobs` | Check the destination, distinguish timeout, refusal and failure. |
