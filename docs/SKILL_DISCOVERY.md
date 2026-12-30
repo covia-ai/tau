@@ -253,7 +253,10 @@ skill that was renamed or removed is noticed and not just dropped. And
 one skill may take another's place only where the test's list says so.
 That list holds every skill another replaces: today each is a venue skill
 that Tau's own skill of the same name replaces. A new pair fails until
-someone decides which the assistant should get.
+someone decides which the assistant should get. A second list beside it
+holds pairs that are known ahead and will not last. Covia is taking Tau's
+general Convex skills, six under the names Tau gave them, and until Tau
+retires its copies, Tau's skill of each name is the one listed.
 
 Keep the template and god pins at stable Tau paths. Envoys have their
 own pinned instructions and no general discovery. For setup and upgrades

@@ -53,6 +53,24 @@ class SkillLibraryTest {
 		// The owner's named access tokens: lists them and never returns a key.
 		Map.entry("v/skills/ops-tools/mcp-tokens", TauSkillsAdapter.MCP_TOKENS));
 
+	/**
+	 * Pairs that last only until Tau retires a copy of its own. Covia is
+	 * taking Tau's general Convex skills, six of them under the names Tau gave
+	 * them, into the family that its {@code covia} skill lists whole. From the
+	 * day they land there until Tau's copies go, Tau's skill of each name
+	 * takes Covia's place, as it did before. A venue from before they landed
+	 * has no skill at these addresses, and none of these pairs is expected of
+	 * it. When Tau's copy is retired its line here goes with it.
+	 */
+	static final Map<String, String> UNTIL_RETIRED = Map.of(
+		"v/skills/convex/convex-lisp", TauSkillsAdapter.CONVEX_LISP,
+		"v/skills/convex/cns", TauSkillsAdapter.CONVEX_CNS,
+		"v/skills/convex/cpos-consensus", TauSkillsAdapter.CONVEX_CPOS,
+		"v/skills/convex/cad3-data", TauSkillsAdapter.CONVEX_CAD3,
+		"v/skills/convex/protonet", TauSkillsAdapter.CONVEX_PROTONET,
+		// Listed twice in Tau's own tree: the name leads to the one shipped first.
+		"v/skills/convex/convex-lattice", TauSkillsAdapter.CONVEX_LATTICE);
+
 	private static EmbeddedVenue venue;
 
 	@BeforeAll
@@ -93,14 +111,18 @@ class SkillLibraryTest {
 	void oneSkillTakesAnothersPlaceOnlyWhereThisSaysSo() {
 		TauSkillsAdapter adapter = (TauSkillsAdapter) venue.engine().getAdapter("tauskills");
 		Map<String, String> meant = new TreeMap<>();
-		STAND_INS.forEach((named, listed) -> {
-			// A venue without the adapter that brings a skill has no such pair.
+		Map<String, String> pairs = new TreeMap<>(STAND_INS);
+		pairs.putAll(UNTIL_RETIRED);
+		assertEquals(STAND_INS.size() + UNTIL_RETIRED.size(), pairs.size(), "an address is in one list alone");
+		pairs.forEach((named, listed) -> {
+			// A venue without the adapter that brings a skill, or from before the skill was shipped, has no such pair.
 			if (venue.resolve(venue.did(), named) != null) meant.put(named, listed);
 		});
 		assertEquals(meant, new TreeMap<>(adapter.standIns()),
 			"Two skills share a name, so only one of them is listed. See STAND_INS for what to do");
-		for (String listed : STAND_INS.values()) {
-			assertTrue(TauSkillsAdapter.SHIPPED.contains(listed), listed + " is no longer shipped, so its line in STAND_INS goes");
+		for (String listed : pairs.values()) {
+			assertTrue(TauSkillsAdapter.SHIPPED.contains(listed),
+				listed + " is no longer shipped, so its line in STAND_INS or UNTIL_RETIRED goes");
 		}
 	}
 }
