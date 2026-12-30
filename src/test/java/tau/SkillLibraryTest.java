@@ -70,6 +70,8 @@ class SkillLibraryTest {
 		for (String path : TauSkillsAdapter.SHIPPED) {
 			String parent = SkillLibrary.name(path);
 			if (!parents.add(parent)) continue;
+			// A skill this venue leaves out is listed nowhere, so no assistant misses its children.
+			if (leftOut.contains(parent)) continue;
 			AVector<ACell> children = RT.ensureVector(RT.getIn(SkillShapeTest.read(parent), "skill", "skills"));
 			if (children == null) continue;
 			Set<String> names = new HashSet<>();
