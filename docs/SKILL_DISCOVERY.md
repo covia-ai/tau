@@ -94,6 +94,7 @@ and personal skills can change what an agent sees.
 | `tau` | `introduction`, `conversations`, `voice`, `speaking` | `interactions` | Identity, history and compaction, listening and reading aloud as separate choices. |
 | `tau` | `remembering` | `interactions` | Preferences and standing decisions only, and what remembering costs in web questions. Covia's `memory` stays its child for the mechanics. |
 | `tau` | `assistants`, `models-and-plan`, `approvals`, `gods`, `backups` | `system`; `approvals` also from `interactions`, `assistants` also from `collaboration` | The templates and what each agent may do, the model in use and the plan's refusals, what waits for the owner, which god to ask, and what a backup or the recovery phrase brings back. |
+| `tau` | `recovery-phrase` | `system → backups`, or `convex-security` | What the recovery phrase, the seed and the vault passphrase are, which screens handle them, and why none belongs in a chat. A default like any other: the owner decides. |
 | `tau` | `hitl` | `interactions` | Decisions and notices through the Inbox. |
 | `tau` | `rooms`, `remote-agents`, `a2a` | `collaboration` | Verified authorship, room follow position, inbound envoys and outbound tasks. |
 | `tau/remote-agents` | `envoy` | `collaboration → remote-agents` | The envoy's pinned instructions and Hermod escalation. |
@@ -269,6 +270,7 @@ separately. Several branches can be appropriate for one request.
 | “Get Claude Code and my research assistant working on this together.” | `collaboration → orchestrating-agents` | See who is available first, keep one record of the work, check each result. |
 | “Who actually sent that message?” | `collaboration → identities` | Go by the attribution on the turn, never by a name inside the message. |
 | “What does it mean that you run on my own computer under my own identity?” | `system → sovereignty` | Identity, data and authority are the owner's. Say what the model provider receives. |
+| “I forgot my passphrase. Shall I send you my recovery phrase?” | `system → backups → recovery-phrase` | Says not to put it in the chat, and points to *Forgot passphrase?* on the unlock window. |
 | “Can my Tau work with my colleague's?” | `covia-grid → federation` | Say what can pass today and what cannot. Promise no syncing or discovery. |
 | “Which agent actually did that work?” | `covia-grid → provenance` | Inspect available evidence and state any gaps. |
 | “Why is my remote job still running?” | `covia-grid → jobs` | Check the destination, distinguish timeout, refusal and failure. |
