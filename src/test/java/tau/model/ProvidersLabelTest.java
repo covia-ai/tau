@@ -17,6 +17,16 @@ class ProvidersLabelTest {
 		assertEquals(p.needsApiKey() ? "Your key" : "On this computer", Providers.marker(op));
 	}
 
+	/** A model a provider offers beyond the ones Tau lists is still named in words, never by its id. */
+	@Test
+	void aModelTauDoesNotListIsNamedInWords() {
+		assertNull(Providers.byId("anthropic").model("claude-opus-4-0"), "not one Tau lists");
+		assertEquals("Claude Opus 4.0", Providers.label("v/models/anthropic/claude-opus-4-0"));
+		assertEquals("Typed By Hand", Providers.label("v/models/openrouter/vendor/typed-by-hand"));
+		assertEquals("llama3.2:latest", Providers.label("v/models/ollama/llama3.2:latest"),
+			"one installed here keeps the name it was installed by");
+	}
+
 	@Test
 	void theEchoBotAndUnknownOnes() {
 		Providers.Model echo = Providers.byId(Providers.ECHO).model(Providers.ECHO);

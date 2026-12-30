@@ -225,7 +225,7 @@ public final class ChatPanel extends JPanel {
 	final TextArea input = new TextArea(1, 20).placeholder(composerHint(EmptyChatState.DEFAULT_NAME));
 	private final JScrollPane inputScroll;
 	private final JButton send = Buttons.primary("Send");
-	private final JButton modelChip = Buttons.toolbar();
+	private final JButton modelChip = Buttons.opens();
 	private Runnable openModels;
 	/** "Stays on this computer", beside the model chip while the agent is private. */
 	private final tau.ui.components.Chip privateChip = new tau.ui.components.Chip(tau.model.PrivateAgent.CHIP, "lock",

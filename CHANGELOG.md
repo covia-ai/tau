@@ -28,7 +28,9 @@ identity.
   and saves a key without changing any model
   ([ONBOARDING.md](docs/ONBOARDING.md#settings-afterwards)). Change model, on
   an agent's page or in its chat, changes that agent alone and says whose key
-  it uses ([IDENTITY.md](docs/IDENTITY.md#an-agents-model)).
+  it uses ([IDENTITY.md](docs/IDENTITY.md#an-agents-model)). The model's name
+  above the message box has an arrow, so it reads as something to press, and
+  every model has a name in words.
 - **What you change on an agent stays changed.** You can edit your main
   assistant's instructions on its page, as any other agent's, and under *Details* any
   agent's tools, skill libraries, always-loaded skills and context. Restarting or updating Tau

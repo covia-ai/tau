@@ -634,7 +634,11 @@ and the kept list are what you see.
 
 Tau itself names one model for each provider, its default. The rest of each
 list, and each model's name, come from Covia's catalogue, bundled with the
-venue (`adapters/langchain/model-catalog.json`).
+venue (`adapters/langchain/model-catalog.json`). A model that is in neither,
+such as one only the provider lists, is named by the provider or else by a name
+made from its id (`Providers.nameOf`), except one installed on this computer,
+which keeps the id it was installed by. The name is for the screen: what runs is
+always the id.
 
 Each user's agents resolve that user's key (`s/ANTHROPIC_API_KEY` from their
 own store), so different users on the venue can use different keys; manage

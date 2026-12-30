@@ -211,8 +211,8 @@ public final class Providers {
 
 	/**
 	 * A model operation in plain words, for the composer's model chip: the
-	 * listed model's label (the echo bot's included), else its id; any other
-	 * operation as it is.
+	 * listed model's label (the echo bot's included), else the
+	 * {@linkplain #nameOf name} its id makes; any other operation as it is.
 	 */
 	public static String label(String modelOp) {
 		if (modelOp == null) return "No model";
@@ -220,8 +220,20 @@ public final class Providers {
 		Provider p = byId(providerOf(modelOp));
 		String id = modelOf(modelOp);
 		if (p == null || id == null) return modelOp;
-		Model m = p.model(id);
-		return (m != null) ? m.label() : id;
+		return nameOf(p, id);
+	}
+
+	/**
+	 * What to call one of {@code p}'s models: its listed label, else a name
+	 * made from its id, so one the provider offers beyond Tau's list reads as
+	 * the rest do. A model installed here keeps its id, which is the name it
+	 * was installed by and tells two sizes of it apart.
+	 */
+	public static String nameOf(Provider p, String modelId) {
+		Model m = p.model(modelId);
+		if (m != null) return m.label();
+		String name = p.runsInstalled() ? "" : label(modelId, false);
+		return name.isBlank() ? modelId : name;
 	}
 
 	/** The model's name without the picker's explanation in brackets: "Echo bot", "Claude Opus 5.5". */
