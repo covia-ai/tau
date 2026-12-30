@@ -2,6 +2,7 @@ package tau;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -82,7 +83,9 @@ class SkillIndexTest {
 		load(did, "collaboration", "orchestrating-agents", "orchestration");
 		load(did, "covia-grid", "federation", "shared-data");
 		load(did, "interactions", "remembering", "memory");
-		load(did, "covia-grid", "convex-lattice", "shared-data");
+		load(did, "covia-grid", "convex-lattice", "lattice", "shared-data");
+		load(did, "convex", "convex-contracts", "convex-trust");
+		assertEquals(load(did, "convex", "treasury", "convex-accounts").id(), load(did, "convex", "convex-accounts").id());
 		assertTrue(load(did, "work", "files").toolOps().contains(Strings.create("v/ops/file/roots")),
 			"the route the context gives for files ends at the roots");
 	}
@@ -126,6 +129,43 @@ class SkillIndexTest {
 				assertEquals(here, venue.resolve(did, SkillLibrary.BRANCH + parent + "/" + name), name + " under " + parent);
 			}
 		}
+	}
+
+	/** The same for the Convex skills, five of which Covia names otherwise, and what Tau adds says who signs. */
+	@Test
+	void aConvexSkillCoviaTookOverIsCoviasWhereTauHadIt() {
+		String did = Identity.of("convex-skills-taken-over").userDID(venue.did());
+		TauSkillsAdapter.NOW_COVIAS_CONVEX.forEach((earlier, name) -> {
+			String address = TauSkillsAdapter.COVIA_CONVEX + "/" + name;
+			ACell covias = venue.resolve(did, address), here = venue.resolve(did, earlier);
+			assertEquals(Strings.create(name), RT.getIn(here, "name"), earlier);
+			assertEquals(RT.getIn(covias, "skill", "tools"), RT.getIn(here, "skill", "tools"), name + " brings the same tools");
+			String added = SkillLibrary.addedInTau(address);
+			assertEquals(RT.getIn(covias, "content", "inline") + (added == null ? "" : added), RT.getIn(here, "content", "inline").toString(), name);
+			// An address that had another beneath it holds that one too, so compare the skill's own parts.
+			String parent = "convex-trust".equals(name) ? "convex-contracts" : "convex";
+			ACell listed = venue.resolve(did, SkillLibrary.BRANCH + parent + "/" + name);
+			for (String part : List.of("name", "description", "content", "skill")) {
+				assertEquals(RT.getIn(listed, part), RT.getIn(here, part), name + " under " + parent + ": " + part);
+			}
+		});
+		// The note is on each that speaks of sending a transaction, and on no other.
+		for (String name : List.of("convex-accounts", "convex-lisp", "convex-contracts", "convex-trust", "cns", "convex-costs",
+				"protonet", "convex-lattice", "convex-peer")) {
+			assertEquals(SkillLibrary.IN_TAU_CONVEX, SkillLibrary.addedInTau(TauSkillsAdapter.COVIA_CONVEX + "/" + name), name);
+		}
+		for (String name : List.of("cpos-consensus", "cad3-data", "convex-ecosystem", "convex")) {
+			assertNull(SkillLibrary.addedInTau(TauSkillsAdapter.COVIA_CONVEX + "/" + name), name);
+		}
+		assertTrue(RT.getIn(venue.resolve(did, SkillLibrary.BRANCH + "covia/convex-peer"), "content", "inline").toString()
+			.endsWith(SkillLibrary.IN_TAU_CONVEX), "where Tau's convex is not the parent");
+		assertTrue(load(did, "convex", "treasury").toolOps().contains(Strings.create("v/ops/tau/ask-njord")),
+			"the one way to the tool that asks Njord for a transaction");
+		// Covia's account of storage encryption is written for any venue, and is listed where Tau's etch is not.
+		ACell store = venue.resolve(did, SkillLibrary.BRANCH + "venue/storage-encryption");
+		assertEquals(RT.getIn(venue.resolve(did, "v/skills/venue/storage-encryption"), "content", "inline") + SkillLibrary.IN_TAU_STORE,
+			RT.getIn(store, "content", "inline").toString());
+		assertEquals(store, venue.resolve(did, SkillLibrary.BRANCH + "etch/storage-encryption"));
 	}
 
 	private static Skills.ResolvedSkill load(String did, String... route) {

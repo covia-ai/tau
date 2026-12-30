@@ -62,8 +62,10 @@ public final class ComparedSkills {
 	 * {@code claude-code} says where a job in Tau differs from Covia's
 	 * {@code claudecode}, and Tau's {@code hitl} covers telling the owner,
 	 * which is Covia's {@code notifications}. Tau's {@code recovery-phrase}
-	 * and {@code etch} say only what Tau chose, and lean on the last three,
-	 * their children, for how the algorithms work.
+	 * and {@code etch} say only what Tau chose, and lean on the next three,
+	 * their children, for how the algorithms work. The last eleven are
+	 * beneath Tau's {@code convex}, which says in Covia's place how a
+	 * transaction is sent, and has a line on what each of them holds.
 	 */
 	public static final Map<String, String> WATCHED = watched(
 		"v/skills/agents/hitl", "hitl",
@@ -78,7 +80,18 @@ public final class ComparedSkills {
 		"v/skills/agents/notifications", "hitl",
 		"v/skills/crypto-details/bip39-details", "recovery-phrase",
 		"v/skills/crypto-details/slip10", "recovery-phrase",
-		"v/skills/venue/storage-encryption", "etch");
+		"v/skills/venue/storage-encryption", "etch",
+		"v/skills/convex/convex-accounts", "convex",
+		"v/skills/convex/convex-lisp", "convex",
+		"v/skills/convex/convex-contracts", "convex",
+		"v/skills/convex/convex-trust", "convex",
+		"v/skills/convex/cns", "convex",
+		"v/skills/convex/convex-costs", "convex",
+		"v/skills/convex/cpos-consensus", "convex",
+		"v/skills/convex/cad3-data", "convex",
+		"v/skills/convex/protonet", "convex",
+		"v/skills/convex/convex-lattice", "convex",
+		"v/skills/convex/convex-ecosystem", "convex");
 
 	/** One watched skill that is not as kept: what is wrong, and each place its text changed, if it is its text. */
 	record Finding(String address, String problem, List<String> places) {

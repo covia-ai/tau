@@ -14,7 +14,7 @@
       "v/skills/tau/rooms",
       "v/skills/data/assets",
       "v/skills/tau/shared-data",
-      "v/skills/tau/convex/convex-lattice",
+      "v/skills/convex/convex-lattice",
       "v/skills/tau/identities"
     ]
   }

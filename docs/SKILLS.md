@@ -258,7 +258,8 @@ research, writing, planning and coding; notes, reading documents and tables; aut
 administration and security; working across agents and systems; remote agents and their envoys
 ([REMOTE_AGENTS.md](REMOTE_AGENTS.md)); Convex and connected services. Tau supplies
 product-specific judgement where the venue's generic skills are insufficient.
-For example, its Convex skills route signing requests to Njord, and its token
+For example, its `convex` and `treasury` skills route signing requests to
+Njord, above Covia's skills for each part of Convex, and its token
 skill sends token creation to Settings or Odin and revoking to Thor
 ([PERMISSIONS.md](PERMISSIONS.md)). These are instructions and tool choices,
 not restrictions on all operations an owner-authorised agent could discover.
@@ -274,6 +275,18 @@ Connections, and a change waits for their word. A skill for a platform at the ow
 takes the address from Covia's `connections/status`, which reads the record the
 Connections screen writes. The cards, secrets and hosts are in
 [CONNECTIONS.md](CONNECTIONS.md).
+
+Under `convex`, Tau's own skill says how a transaction is sent: asked of
+Njord, never signed by the assistant. Its children are Covia's skills for each
+part of Convex (`convex-accounts`, `convex-lisp`, `convex-contracts` and its
+child `convex-trust`, `cns`, `convex-costs`, `cpos-consensus`, `cad3-data`,
+`protonet`, `convex-lattice` and `convex-ecosystem`), with Tau's `treasury`
+and `convex-security` beside them. `treasury` alone brings the tool that asks
+Njord. Tau ends each Covia skill that speaks of sending a transaction with a
+note that Njord signs and that the owner is the venue's operator
+(`SkillLibrary.IN_TAU_CONVEX`): eight of those eleven, and `convex-peer`. It
+ends Covia's `storage-encryption` with what Tau chose (`IN_TAU_STORE`),
+because that skill is also listed where Tau's `etch` is not.
 
 Under `system`, six skills describe the environment the assistant runs in:
 `assistants` (the templates and what each agent may do,
@@ -540,11 +553,14 @@ old parent may have to load it again through the new one.
 A change that takes a child away from a parent adds the old listing to
 `RetiredSkills.PATHS` in the same commit.
 
-When Covia ships a skill Tau had, Tau's copy goes and nothing is removed from
-an install: the address Tau used (`TauSkillsAdapter.NOW_COVIAS`) is published
-again with Covia's skill, so a pin to it still works. Where the owner has
-switched Covia's connections off, it keeps what the store holds. An older
-build started on the same store puts its own copy back there.
+When Covia ships a skill Tau had, Tau's copy goes: the address Tau used
+(`TauSkillsAdapter.NOW_COVIAS`, and `NOW_COVIAS_CONVEX` for the Convex skills)
+is published again with Covia's skill, so a pin to it still works. Where the
+owner has switched Covia's connections off, it keeps what the store holds. An
+older build started on the same store puts its own copy back there. Where
+Covia gives the skill another name, as it does for five of the Convex skills,
+the listing under the old name is retired like any other, and a copy of the
+owner's own under the old name no longer stands in for it.
 
 ## Tests
 

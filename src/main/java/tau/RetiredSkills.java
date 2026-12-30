@@ -30,13 +30,18 @@ final class RetiredSkills {
 	private static final Logger log = LoggerFactory.getLogger(RetiredSkills.class);
 
 	private static final String INTERACTIONS = SkillLibrary.BRANCH + "interactions/";
+	private static final String CONVEX = SkillLibrary.BRANCH + "convex/";
 
 	/** Each retired listing, as an agent would read it. Add to it when a child leaves a parent, and take one away only when a build lists it there again. */
 	static final List<String> PATHS = List.of(
 		// Moved to the collaboration entry point, or to remembering.
 		INTERACTIONS + "agents", INTERACTIONS + "tasks", INTERACTIONS + "delegation", INTERACTIONS + "assistants",
 		INTERACTIONS + "rooms", INTERACTIONS + "remote-agents", INTERACTIONS + "a2a", INTERACTIONS + "collaborators",
-		INTERACTIONS + "memory");
+		INTERACTIONS + "memory",
+		// Covia's Convex skills took the place of Tau's, and five have another name there. shared-data is under lattice.
+		CONVEX + "accounts", CONVEX + "smart-contracts", CONVEX + "costs", CONVEX + "ecosystem",
+		SkillLibrary.BRANCH + "smart-contracts/trust", SkillLibrary.BRANCH + "treasury/accounts",
+		SkillLibrary.BRANCH + "convex-lattice/shared-data");
 
 	private static final String VIEW = "v/";
 	/** What {@code v/} is a read-only view of, where the venue itself may write. */

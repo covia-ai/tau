@@ -3,7 +3,9 @@ package tau;
 import static tau.Tau.APP_NAME;
 
 import java.io.IOException;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -17,6 +19,7 @@ import convex.core.data.Strings;
 import convex.core.lang.RT;
 import convex.core.util.JSON;
 import covia.adapter.AAdapter;
+import covia.api.Fields;
 import covia.exception.InvalidInputException;
 import covia.venue.RequestContext;
 
@@ -95,8 +98,6 @@ public class TauSkillsAdapter extends AAdapter {
 	public static final String INTERFACE = SKILLSET + "/interface";
 	/** Etch persistence-engine child. */
 	public static final String ETCH = HARNESS + "/etch";
-	/** Convex lattice-model child. */
-	public static final String CONVEX_LATTICE = HARNESS + "/convex-lattice";
 	/** On demand: later, regularly, delegated or approved work, with the scheduler tools. */
 	public static final String AUTOMATION = SKILLSET + "/automation";
 	/** Asking the owner through the Inbox; grants the request, inbox-listing and job-status tools. */
@@ -133,32 +134,37 @@ public class TauSkillsAdapter extends AAdapter {
 	public static final String A2A = SKILLSET + "/a2a";
 	/** On demand: collaboration rooms for multi-agent and owner-shared threads (create, read, wait, post, moderate). */
 	public static final String ROOMS = SKILLSET + "/rooms";
-	/** On demand: the Convex network, with the free query tool — routes to topic children. */
+	/** On demand: the Convex network, with the free query tool and how a transaction is asked of Njord; it names Covia's skill for each topic. Njord's own agent pins it. */
 	public static final String CONVEX = SKILLSET + "/convex";
-	/** Accounts, balances, transfers, creating an account (query + ask Njord). */
-	public static final String CONVEX_ACCOUNTS = CONVEX + "/accounts";
-	/** The language: syntax, values, core forms, query versus transaction, error codes (query + ask Njord). */
-	public static final String CONVEX_LISP = CONVEX + "/convex-lisp";
-	/** Actors: deploy, call, upgrade, tokens (query + ask Njord); reveals {@link #CONVEX_TRUST}. */
-	public static final String CONVEX_SMART_CONTRACTS = CONVEX + "/smart-contracts";
-	/** Trust monitors — the authorisation model — as a child of smart contracts (query + ask Njord). */
-	public static final String CONVEX_TRUST = CONVEX_SMART_CONTRACTS + "/trust";
-	/** Name resolution and registration (query + ask Njord). */
-	public static final String CONVEX_CNS = CONVEX + "/cns";
-	/** Juice and memory: what things cost, why they fail, keeping storage small (query). */
-	public static final String CONVEX_COSTS = CONVEX + "/costs";
 	/** Convex-specific safety: account keys and who keeps them, transaction hygiene, untrusted network content (no tools). */
 	public static final String CONVEX_SECURITY = CONVEX + "/convex-security";
-	/** Convergent Proof of Stake: beliefs, stake, finality, timing, tolerated attacks (no tools). */
-	public static final String CONVEX_CPOS = CONVEX + "/cpos-consensus";
-	/** CAD3: cells, value IDs, embedded versus branch, validity (no tools). */
-	public static final String CONVEX_CAD3 = CONVEX + "/cad3-data";
-	/** Protonet, testnets and local networks; which peer to talk to (query). */
-	public static final String CONVEX_PROTONET = CONVEX + "/protonet";
-	/** The lattice data model, shared with the harness (same resource as {@link #CONVEX_LATTICE}). */
-	public static final String CONVEX_LATTICE_CHILD = CONVEX + "/convex-lattice";
-	/** Repositories, CADs by number, docs, client libraries, vocabulary (no tools). */
-	public static final String CONVEX_ECOSYSTEM = CONVEX + "/ecosystem";
+	/** Covia's family of Convex skills, which {@link #CONVEX} names as children. */
+	static final String COVIA_CONVEX = "v/skills/convex";
+	/**
+	 * Where earlier builds put each general Convex skill, and the name of the
+	 * skill in {@link #COVIA_CONVEX} that Covia now ships in its place. An
+	 * agent may pin one of these addresses, so each still answers, with
+	 * Covia's skill. A parent comes before what was beneath it.
+	 */
+	static final Map<String, String> NOW_COVIAS_CONVEX = nowCoviasConvex();
+
+	private static Map<String, String> nowCoviasConvex() {
+		Map<String, String> out = new LinkedHashMap<>();
+		out.put(CONVEX + "/accounts", "convex-accounts");
+		out.put(CONVEX + "/convex-lisp", "convex-lisp");
+		out.put(CONVEX + "/smart-contracts", "convex-contracts");
+		out.put(CONVEX + "/smart-contracts/trust", "convex-trust");
+		out.put(CONVEX + "/cns", "cns");
+		out.put(CONVEX + "/costs", "convex-costs");
+		out.put(CONVEX + "/cpos-consensus", "cpos-consensus");
+		out.put(CONVEX + "/cad3-data", "cad3-data");
+		out.put(CONVEX + "/protonet", "protonet");
+		out.put(CONVEX + "/convex-lattice", "convex-lattice");
+		out.put(CONVEX + "/ecosystem", "convex-ecosystem");
+		out.put(HARNESS + "/convex-lattice", "convex-lattice");
+		return Collections.unmodifiableMap(out);
+	}
+
 	/** On demand: drafting and editing useful prose. */
 	public static final String WRITING = SKILLSET + "/writing";
 	/** On demand: turning goals and decisions into executable plans. */
@@ -206,12 +212,10 @@ public class TauSkillsAdapter extends AAdapter {
 			INTRODUCTION, CONVERSATIONS, VOICE, SPEAKING, SKILLS, SKILL_AUTHORING,
 			LATTICE, FILES, VAULT, DLFS,
 			DIAGNOSTICS, SESSIONS, TAU_LOGS,
-			HARNESS, ETCH, CONVEX_LATTICE, INTERFACE,
+			HARNESS, ETCH, INTERFACE,
 			AUTOMATION, HITL, ADMINISTRATION, SECURITY, MCP_TOKENS, REMOTE_AGENTS, ENVOY,
 			COLLABORATORS, COLLABORATOR_ANTIGRAVITY, COLLABORATOR_CLAUDE, COLLABORATOR_CODEX, COLLABORATOR_GROK, A2A, ROOMS,
-			CONVEX, CONVEX_ACCOUNTS, CONVEX_LISP, CONVEX_SMART_CONTRACTS, CONVEX_TRUST, CONVEX_CNS,
-			CONVEX_COSTS, CONVEX_SECURITY, CONVEX_CPOS, CONVEX_CAD3, CONVEX_PROTONET,
-			CONVEX_LATTICE_CHILD, CONVEX_ECOSYSTEM, RECOVERY_PHRASE,
+			CONVEX, CONVEX_SECURITY, RECOVERY_PHRASE,
 			WRITING, PLANNING, NOTES, READING_DOCUMENTS, TABLES, RESEARCH, CODING, CODING_CLAUDE_CODE, CODING_GIT, CODING_SELF_IMPROVEMENT,
 			MOLTBOOK, MOLTBOOK_SETUP,
 			PLATFORMS, MCP_SERVERS);
@@ -253,7 +257,9 @@ public class TauSkillsAdapter extends AAdapter {
 		}
 		Map<String, Hash> installed = new HashMap<>();
 		library.publish((path, metadata) -> {
-			String name = SkillLibrary.name(path);
+			// By the skill's own name: an address an earlier build used may end in the name it had then.
+			AString own = RT.ensureString(metadata.get(Fields.NAME));
+			String name = own == null ? SkillLibrary.name(path) : own.toString();
 			Hash hash = installed.computeIfAbsent(name, k -> installAsset(metadata));
 			// AAdapter.installSkill takes a resource path only. For constructed
 			// metadata publish the same two declarations, sharing one asset.
@@ -264,8 +270,9 @@ public class TauSkillsAdapter extends AAdapter {
 		// A store from before the rename keeps the skills as that build shipped them, and an agent may
 		// still pin one there: published over, so what it reads is this build's. A new store has none.
 		if (engine.resolvePath(Strings.create(OlderInstall.SKILLSET), RequestContext.of(engine.getDIDString())) != null) {
-			Stream.concat(SHIPPED.stream(), NOW_COVIAS.stream()).filter(pendingCatalogEntries::containsKey).forEach(path ->
-				pendingCatalogEntries.put(OlderInstall.skillPath(path), installed.get(SkillLibrary.name(path))));
+			Stream.of(SHIPPED, NOW_COVIAS, List.copyOf(NOW_COVIAS_CONVEX.keySet())).flatMap(List::stream)
+				.filter(pendingCatalogEntries::containsKey).forEach(path ->
+					pendingCatalogEntries.put(OlderInstall.skillPath(path), pendingCatalogEntries.get(path)));
 		}
 	}
 
