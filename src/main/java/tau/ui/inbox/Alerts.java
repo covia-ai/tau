@@ -177,13 +177,11 @@ public final class Alerts implements InboxBinding.Arrivals {
 		Where where = delivery.where();
 		boolean inside = where == Where.INBOX || where == Where.IN_APP; // the Inbox holds nothing of a chat's
 		if (!inside && !failed && millis < QUICK_MILLIS) return;
-		if (where == Where.LOCKED) {
-			show(new Alert(tau.Tau.APP_NAME, "", null, Kind.NEWS));
-			return;
-		}
 		boolean named = inside && title != null && !delivery.isPrivate(chat.agent());
-		delivery.show(new Alert(delivery.name(chat.agent()) + (failed ? " couldn't reply" : " has replied"), named ? title : "",
-			null, Kind.NEWS, chat), inside ? Where.IN_APP : where);
+		// Pressed once Tau is unlocked, one told of while it was locked still opens its chat
+		Alert alert = (where == Where.LOCKED) ? new Alert(tau.Tau.APP_NAME, locked(Kind.NEWS), null, Kind.NEWS, chat)
+			: new Alert(delivery.name(chat.agent()) + (failed ? " couldn't reply" : " has replied"), named ? title : "", null, Kind.NEWS, chat);
+		delivery.show(alert, inside ? Where.IN_APP : where);
 	}
 
 	/** Who has news, told apart as on the notice's card: only Tau's own notice goes by Tau's name alone. */

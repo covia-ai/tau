@@ -1914,6 +1914,7 @@ public final class MainWindow extends JFrame {
 	public void openConversation(String agentId, String sessionId) {
 		if (agentId == null || sessionId == null) return;
 		nav.go(INSPECT);
+		views.select(SessionViews.View.CHAT); // not the page last looked at beside it
 		if (agentId.equals(currentAgentId)) inThisChat(() -> views.openSession(sessionId));
 		else app.switchAgent(agentId, sessionId);
 	}

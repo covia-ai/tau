@@ -253,7 +253,7 @@ class AlertsTest {
 		where = at = Where.LOCKED;
 		alerts.replied(CHAT, "Secret title", false, MINUTE);
 		Alert a = shown.get(0);
-		assertNull(a.chat());
+		assertEquals(CHAT, a.chat(), "pressed once unlocked, it opens the chat");
 		assertFalse((a.title() + a.text()).contains("scout") || (a.title() + a.text()).contains("Secret"), a.toString());
 	}
 

@@ -109,6 +109,14 @@ class ReplyElsewhereTest {
 			Thread.sleep(10);
 		}
 		assertTrue(told.isEmpty(), "the owner stopped it themselves");
+		// The stopped call left its result in the chat, so the model now answers without another.
+		EventThread.get(() -> {
+			chat.sendAsOwner("and again");
+			return null;
+		});
+		Replied r = next();
+		assertFalse(r.failed(), "the next one is the first told of");
+		assertTrue(r.onScreen());
 	}
 
 	@Test
