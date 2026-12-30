@@ -287,7 +287,6 @@ separately. Several branches can be appropriate for one request.
 | “Research this, then write a brief.” | `work → research`, then `writing` | Reuse the loaded parent and preserve private-chat web checks. |
 | “Connect my Gmail.” | `integrations → mcp-servers` | Say it is added with a browser sign-in on the MCP servers tab and needs a Google client of the owner's own. Ask for no password, token or client secret in the chat. |
 | “Check GitHub, then my Jira site.” | `integrations → connections → github`, then `platforms → jira` | Verify site and credential binding in both orders. |
-| “Get Claude Code to fix the failing test in my project.” | `work → coding → claude-code → claudecode` | Name the project, give one complete task, and report the result as it came back. Ask for no more than the project's settings allow. |
 | “Have Codex review this public change.” | `collaboration → collaborators → codex` | Distinguish advice about setup from a completed handoff. |
 | “I'm lost. Where do I turn this on?” | `system → interface` | Start from the screen they came from, and offer a button to the next one. No polling, and nothing about it passed on. |
 | “Help me connect GitHub.” | `system → interface` | Offer the form in the chat. The owner pastes the token into it, never into the chat. |
