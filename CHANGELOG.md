@@ -33,7 +33,8 @@ identity.
   every model has a name in words.
 - **An agent's page shows what you can change.** Each part has a card with a
   button: how it works, what it may do, its model, what it always knows, and
-  its tools and skills. The rest is under *Technical details*
+  its tools and skills. You edit how it works on the page itself, and Tau asks
+  before you leave words you haven't saved. The rest is under *Technical details*
   ([IDENTITY.md](docs/IDENTITY.md#agent-identity)).
 - **What you change on an agent stays changed.** You can edit your main
   assistant's instructions on its page, as any other agent's, and any

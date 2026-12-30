@@ -80,7 +80,7 @@ parts as every other such page:
 | The way here | the breadcrumbs, by being a `NavPage` ([NAVIGATION.md](NAVIGATION.md)) | every level the owner can open, so each has an address and a way back |
 | What this is | `PageHeader` | the thing's mark, its name, and a quiet line saying where it is kept |
 | What it amounts to | `StatTile`, side by side | two to four figures or states worth seeing before anything is read |
-| Something it is set to | `SettingCard` | a setting in words, with the button that changes it; what came of the change is said on it |
+| Something it is set to | `SettingCard` | a setting in words, with the button that changes it; what came of the change is said on it. Long text is changed on the card itself (`edit`), in a box as long as the text, so the page is all that scrolls |
 | A part of it | `Section` | a heading, how many it holds, and its lines; what the heading means goes on its tooltip |
 | Something inside it | `OpenRow` | a row that opens the thing it names: mark, name, one line, a few figures |
 

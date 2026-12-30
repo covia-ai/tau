@@ -42,6 +42,8 @@ public final class SettingCard extends Card {
 	private final JPanel more = new JPanel(new MigLayout("insets 0, fillx, wrap 1, gapy 0, hidemode 3", "[grow,fill]", ""));
 	private final List<PressButton> buttons = new ArrayList<>();
 	private Runnable press;
+	/** What the card shows in place of its words and buttons while the setting is being changed on it. */
+	private JComponent editor;
 	private boolean narrow;
 	/** Whether its buttons, under the words, stand one above another: side by side they would run past the card. */
 	private boolean stacked;
@@ -69,7 +71,7 @@ public final class SettingCard extends Card {
 		MouseAdapter click = new MouseAdapter() {
 			@Override
 			public void mouseClicked(MouseEvent e) {
-				if (press != null && SwingUtilities.isLeftMouseButton(e) && e.getClickCount() == 1) press.run();
+				if (press != null && editor == null && SwingUtilities.isLeftMouseButton(e) && e.getClickCount() == 1) press.run();
 			}
 		};
 		addMouseListener(click);
@@ -150,6 +152,27 @@ public final class SettingCard extends Card {
 		more.setCursor(Cursor.getDefaultCursor());
 		place();
 		return this;
+	}
+
+	/**
+	 * Changes the setting on the card itself: {@code editor} takes the place of
+	 * everything on it but its name, across its whole width, until null puts
+	 * that back.
+	 */
+	public void edit(JComponent editor) {
+		if (this.editor != null) remove(this.editor);
+		this.editor = editor;
+		boolean open = editor != null;
+		for (Component c : words.getComponents()) if (c != title) c.setVisible(!open);
+		more.setVisible(!open && more.getComponentCount() > 0);
+		actions.setVisible(!open && !buttons.isEmpty());
+		Cursor c = (open || press == null) ? null : Cursor.getPredefinedCursor(Cursor.HAND_CURSOR);
+		setCursor(c);
+		tile.setCursor(c);
+		title.setCursor(c);
+		if (open) add(editor, "cell 0 1 3 1, growx, wmin 0, w 10::");
+		revalidate();
+		repaint();
 	}
 
 	/** The buttons, in reading order. */
@@ -243,6 +266,6 @@ public final class SettingCard extends Card {
 
 	@Override
 	protected Color outline() {
-		return (over && !buttons.isEmpty()) ? Theme.fade(Theme.accent(), 0.45f) : super.outline();
+		return (over && editor == null && !buttons.isEmpty()) ? Theme.fade(Theme.accent(), 0.45f) : super.outline();
 	}
 }

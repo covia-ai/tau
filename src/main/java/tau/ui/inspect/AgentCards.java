@@ -64,7 +64,7 @@ import tau.ui.skills.SkillTree;
 final class AgentCards {
 
 	/** What the owner can change from the page, each null where it isn't offered. See {@link AgentInspector#view}. */
-	record Actions(Consumer<String> saveInstructions, AgentInspector.Choice choice, Consumer<AllowedChange> askAgain,
+	record Actions(BiConsumer<String, String> saveInstructions, AgentInspector.Choice choice, Consumer<AllowedChange> askAgain,
 			Consumer<Long> saveLimit, Runnable changeModel, Consumer<SetupDefaults.Part> restore, Consumer<Boolean> searchFreely,
 			BiConsumer<ACell, AMap<AString, ACell>> changeSetup) {
 		static final Actions NONE = new Actions(null, null, null, null, null, null, null, null);
@@ -175,9 +175,58 @@ final class AgentCards {
 			}
 		}
 		if (can.saveInstructions() != null) {
-			card.action(EDIT, "Edit how " + name + " works", () -> AgentInspector.editInstructions(card, a, can.saveInstructions()));
+			card.action(EDIT, "Edit how " + name + " works", this::edit);
 		}
 		card(AgentSetting.INSTRUCTIONS, card);
+	}
+
+	private InstructionsEditor editor;
+	/** Runs once the editor is closed without a save: the page has gone unread meanwhile. */
+	private Runnable closed;
+	/** Asks whether to leave unsaved words, by the agent's name. */
+	private java.util.function.Predicate<String> leave = n -> true;
+
+	/** Opens the instructions on their own card, to be changed there. */
+	void edit() {
+		if (editor != null) return;
+		editor = new InstructionsEditor(name, a.systemPrompt(), AgentInspector.defaultInstructions(a),
+			text -> can.saveInstructions().accept(a.systemPrompt(), text), this::stopEditing, this::close);
+		cards.get(AgentSetting.INSTRUCTIONS).edit(editor);
+		editor.start();
+	}
+
+	/** Whether the instructions are being changed: the page is then left as it is. */
+	boolean editing() {
+		return editor != null;
+	}
+
+	InstructionsEditor editor() {
+		return editor;
+	}
+
+	void whileEditing(java.util.function.Predicate<String> leave, Runnable closed) {
+		this.leave = leave;
+		this.closed = closed;
+	}
+
+	/** Closes the editor, asking first when there are unsaved words in it; false when the owner stays with them. */
+	boolean stopEditing() {
+		if (editor == null) return true;
+		if (editor.dirty() && !leave.test(name)) return false;
+		close();
+		return true;
+	}
+
+	private void close() {
+		if (editor == null) return;
+		SettingCard card = cards.get(AgentSetting.INSTRUCTIONS);
+		// Nothing has the keyboard just after a question was answered: that is where it goes back to as well.
+		java.awt.Component owner = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+		boolean focused = owner == null || javax.swing.SwingUtilities.isDescendingFrom(owner, editor);
+		card.edit(null);
+		editor = null;
+		if (focused) card.buttons().getFirst().requestFocusInWindow();
+		if (closed != null) closed.run();
 	}
 
 	// ------------------------------------------------------------------
@@ -605,6 +654,13 @@ final class AgentCards {
 
 	/** Says on {@code setting}'s own card what came of a change to it. */
 	void said(AgentSetting setting, boolean ok, String text) {
+		if (setting == AgentSetting.INSTRUCTIONS && editor != null) {
+			if (!ok) {
+				editor.failed(text);
+				return;
+			}
+			close();
+		}
 		SettingCard card = cards.get(setting);
 		if (card != null) card.said(ok, text);
 		else if (setting == AgentSetting.LIMIT && limit != null) {

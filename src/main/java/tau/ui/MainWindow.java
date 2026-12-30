@@ -395,7 +395,7 @@ public final class MainWindow extends JFrame {
 
 			@Override
 			public void askPrivateAgent(String agentId, String text) {
-				privateHandoff.ask(agentId, text, currentAgentId, app::switchAgent, chatPanel::sendAsOwner);
+				if (leaveEdits()) privateHandoff.ask(agentId, text, currentAgentId, app::switchAgent, chatPanel::sendAsOwner);
 			}
 		});
 
@@ -407,7 +407,7 @@ public final class MainWindow extends JFrame {
 			@Override
 			public void onSelectAgent(String agentId) {
 				if (stay(agentId)) chatPanel.focusInput();
-				else app.switchAgent(agentId); // which puts the cursor there once it is ready
+				else if (leaveEdits()) app.switchAgent(agentId); // which puts the cursor there once it is ready
 			}
 
 			@Override
@@ -446,8 +446,8 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
-			public void saveInstructions(String agentId, String instructions) {
-				app.setAgentInstructions(agentId, instructions);
+			public void saveInstructions(String agentId, String from, String instructions) {
+				app.setAgentInstructions(agentId, from, instructions);
 			}
 
 			@Override
@@ -830,7 +830,7 @@ public final class MainWindow extends JFrame {
 
 			@Override
 			public void quit() {
-				app.exit();
+				app.quit();
 			}
 		});
 	}
@@ -944,7 +944,8 @@ public final class MainWindow extends JFrame {
 
 			@Override
 			public void actAs(boolean operator) {
-				app.actAs(operator);
+				if (operator == app.actingAsOperator() || leaveEdits()) app.actAs(operator);
+				else refreshSettings(); // which shows who it acts as still
 			}
 		});
 	}
@@ -1536,12 +1537,13 @@ public final class MainWindow extends JFrame {
 
 				@Override
 				public void actAs(boolean operator) {
-					app.actAs(operator);
+					if (operator == app.actingAsOperator() || leaveEdits()) app.actAs(operator);
 				}
 
 				@Override
 				public void chat(boolean operator, String agentId) {
 					boolean open = operator == app.actingAsOperator() && (agentId == null || stay(agentId));
+					if (!open && !leaveEdits()) return;
 					app.chatWith(operator, agentId);
 					if (open) goHome();
 					else go(Destination.HOME);
@@ -1698,8 +1700,14 @@ public final class MainWindow extends JFrame {
 		else action.run();
 	}
 
+	/** Whether the agent on screen may be left: false when its owner stays with instructions they have not saved. Event thread. */
+	public boolean leaveEdits() {
+		return views == null || views.leaveEdits();
+	}
+
 	/** Locks Tau now, or as soon as it has started or failed to: until then there is nothing of the owner's to see. */
 	private void lock() {
+		if (!leaveEdits()) return;
 		if (start.keepLock(app::logout)) sayWhatIsNext();
 		else app.logout();
 	}
@@ -1894,6 +1902,7 @@ public final class MainWindow extends JFrame {
 
 	/** Show an agent on Sessions: the chat switches to it (if it is not the current one) and its view comes to the front. */
 	private void showAgentView(String agentId) {
+		if (agentId != null && !agentId.equals(currentAgentId) && !leaveEdits()) return;
 		nav.go(INSPECT);
 		if (agentId != null && !stay(agentId)) app.switchAgent(agentId);
 		views.setAgent(agentId);
@@ -1906,6 +1915,7 @@ public final class MainWindow extends JFrame {
 	 */
 	public void openConversation(String agentId, String sessionId) {
 		if (agentId == null || sessionId == null) return;
+		if (!agentId.equals(currentAgentId) && !leaveEdits()) return;
 		nav.go(INSPECT);
 		if (agentId.equals(currentAgentId)) inThisChat(() -> views.openSession(sessionId));
 		else app.switchAgent(agentId, sessionId);
@@ -2653,6 +2663,7 @@ public final class MainWindow extends JFrame {
 			onceStarted(this::newAgent);
 			return;
 		}
+		if (!leaveEdits()) return; // the new agent takes this one's place
 		tau.plan.PlanState plan = app.planState();
 		NewAgentPanel.Options options = NewAgentPanel.showDialog(this, app.defaultModelOp(), servedModels, ollama,
 			app::checkOllama,
@@ -3265,6 +3276,7 @@ public final class MainWindow extends JFrame {
 				goHome();
 				return;
 			}
+			if (!leaveEdits()) return;
 			app.switchAgent(agent.id());
 			MainWindow.this.go(Destination.HOME);
 		}
@@ -3291,6 +3303,7 @@ public final class MainWindow extends JFrame {
 
 		@Override
 		public void linkAgent() {
+			if (!leaveEdits()) return;
 			tau.LinkedAgents.Link link = tau.ui.agents.LinkAgentPanel.showDialog(MainWindow.this);
 			if (link == null) return;
 			tau.ui.components.Toast.show(topBar, "Linking " + link.name() + "…", "plug", tau.ui.components.Tone.ACCENT);
@@ -3955,7 +3968,7 @@ public final class MainWindow extends JFrame {
 		@Override public boolean hasTray() { return app.hasTray(); }
 		@Override public void hideToTray() { app.hideToTray(); }
 		@Override public void lock() { MainWindow.this.lock(); }
-		@Override public void quit() { app.exit(); }
+		@Override public void quit() { app.quit(); }
 		@Override public void about() { showAbout(); }
 
 		@Override

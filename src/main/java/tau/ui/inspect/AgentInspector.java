@@ -63,11 +63,11 @@ public final class AgentInspector {
 
 	/**
 	 * The agent: who and how it is in a fixed header, its document scrolling
-	 * below. {@code saveInstructions} takes edited instructions; null when they
+	 * below. {@code saveInstructions} takes the instructions as they were and as edited; null when they
 	 * cannot be edited here. {@code call} is the tool call it is in now, null
 	 * when none. {@code stop} ends what the agent is doing, offered while it runs.
 	 */
-	public static JComponent view(AgentInfo.Summary a, AgentActivity.Call call, Consumer<String> saveInstructions,
+	public static JComponent view(AgentInfo.Summary a, AgentActivity.Call call, BiConsumer<String, String> saveInstructions,
 			Runnable stop) {
 		return view(a, call, saveInstructions, stop, (Choice) null);
 	}
@@ -77,7 +77,7 @@ public final class AgentInspector {
 	 * for the main assistant, switches it to the scoped set (false) once the
 	 * owner confirms, or asks them about Unrestricted (true); null when not offered.
 	 */
-	public static JComponent view(AgentInfo.Summary a, AgentActivity.Call call, Consumer<String> saveInstructions,
+	public static JComponent view(AgentInfo.Summary a, AgentActivity.Call call, BiConsumer<String, String> saveInstructions,
 			Runnable stop, Consumer<Boolean> setUnrestricted) {
 		return view(a, call, saveInstructions, stop,
 			(setUnrestricted == null) ? null : new Choice(setUnrestricted, null));
@@ -179,7 +179,7 @@ public final class AgentInspector {
 	}
 
 	/** As above, with the permission choice in full; {@code choice} null when not offered. */
-	public static JComponent view(AgentInfo.Summary a, AgentActivity.Call call, Consumer<String> saveInstructions,
+	public static JComponent view(AgentInfo.Summary a, AgentActivity.Call call, BiConsumer<String, String> saveInstructions,
 			Runnable stop, Choice choice) {
 		return view(a, call, saveInstructions, stop, choice, null, null, null, null, null, null);
 	}
@@ -192,7 +192,7 @@ public final class AgentInspector {
 	 * asking, or has it ask again, and {@code changeSetup} takes its configuration and a change to it made in
 	 * {@link SetupEditor} (each null: not offered).
 	 */
-	public static JComponent view(AgentInfo.Summary a, AgentActivity.Call call, Consumer<String> saveInstructions,
+	public static JComponent view(AgentInfo.Summary a, AgentActivity.Call call, BiConsumer<String, String> saveInstructions,
 			Runnable stop, Choice choice, Consumer<AllowedChange> askAgain, Consumer<Long> saveLimit, Runnable changeModel,
 			Consumer<SetupDefaults.Part> restore, Consumer<Boolean> searchFreely, BiConsumer<ACell, AMap<AString, ACell>> changeSetup) {
 		JPanel view = new JPanel(new BorderLayout());
@@ -255,7 +255,23 @@ public final class AgentInspector {
 		if (view.getClientProperty(PLACE) instanceof Place p) p.cards().said(setting, ok, text);
 	}
 
-	/** The cards of an agent's {@link #view}, for tests. */
+	/** Whether an agent's {@link #view} has its instructions open to be changed. */
+	static boolean editing(java.awt.Component view) {
+		return view instanceof JComponent c && cards(c) instanceof AgentCards cards && cards.editing();
+	}
+
+	/** Puts the header of {@code now}, a new reading of the same agent, on {@code page}, whose cards stay as they are. */
+	static void refreshHeader(JComponent page, JComponent now) {
+		java.awt.Component header = ((BorderLayout) now.getLayout()).getLayoutComponent(BorderLayout.NORTH);
+		java.awt.Component old = ((BorderLayout) page.getLayout()).getLayoutComponent(BorderLayout.NORTH);
+		if (header == null) return;
+		if (old != null) page.remove(old);
+		page.add(header, BorderLayout.NORTH);
+		page.revalidate();
+		page.repaint();
+	}
+
+	/** The cards of an agent's {@link #view}; null for anything else. */
 	static AgentCards cards(JComponent view) {
 		return (view.getClientProperty(PLACE) instanceof Place p) ? p.cards() : null;
 	}
@@ -525,26 +541,6 @@ public final class AgentInspector {
 	/** The name everyday screens use: the standard agent without a configured name is the app itself. */
 	static String shownName(AgentInfo.Summary a) {
 		return (a.standard() && (a.name() == null || a.name().equals(a.id()))) ? APP_NAME : a.name();
-	}
-
-	/** Asks for new instructions, starting from the current ones, and saves them unless cancelled, blank or unchanged. */
-	static void editInstructions(JComponent parent, AgentInfo.Summary a, Consumer<String> save) {
-		TextArea area = new TextArea(16, 60);
-		area.setLineWrap(true);
-		area.setWrapStyleWord(true);
-		area.setText((a.systemPrompt() == null) ? "" : a.systemPrompt());
-		area.setCaretPosition(0);
-		JPanel form = new JPanel(new MigLayout("insets 8, fill, wrap 1", "[grow,fill]", "[grow,fill][][]"));
-		form.setOpaque(false);
-		form.add(Scrolls.vertical(area), "wmin 0, hmin 200");
-		form.add(Labels.small("They open every turn, scheduled runs included, from the next one."));
-		form.add(Buttons.action(DEFAULT_TEXT, () -> {
-			area.setText(defaultInstructions(a));
-			area.setCaretPosition(0);
-		}), "growx 0");
-		if (!Dialogs.form(parent, shownName(a) + "'s instructions", form)) return;
-		String text = area.getText().trim();
-		if (!text.isEmpty() && !text.equals(a.systemPrompt())) save.accept(text);
 	}
 
 	/** The limit in force, and the default it departs from or follows. */

@@ -4686,21 +4686,29 @@ public final class Tau {
 
 	/**
 	 * Gives one of the owner's own agents new instructions, in force from its
-	 * next turn, and reads its Agent tab again.
+	 * next message, and reads its Agent tab again. {@code from}: what they
+	 * were when the owner began; refused when they are no longer that.
 	 */
-	public void setAgentInstructions(String agentId, String instructions) {
+	public void setAgentInstructions(String agentId, String from, String instructions) {
 		Venue c = client;
-		if (c == null || !instructionsEditable(agentId) || instructions == null || instructions.isBlank()) return;
+		EmbeddedVenue v = venue;
+		String did = userDID;
 		String name = displayNameFor(agentId);
+		if (c == null || v == null || did == null || !instructionsEditable(agentId) || instructions == null || instructions.isBlank()) {
+			String why = "Couldn't save " + name + "'s instructions: they can't be changed now.";
+			settingChanged(agentId, tau.ui.inspect.AgentSetting.INSTRUCTIONS, false, why, why);
+			return;
+		}
 		String configured = agentId.equals(defaultAgentId()) ? config.systemPromptFor(name) : null;
 		Thread t = new Thread(() -> {
 			String note;
 			boolean saved = false;
 			try {
-				setAgentInstructions(c, agentId, instructions.trim(), configured);
-				log.info("Changed the instructions of agent '{}'", agentId);
-				note = "Saved " + name + "'s instructions. They apply from its next message.";
-				saved = true;
+				saved = changeInstructions(c, v, did, agentId, from, instructions.trim(), configured);
+				if (saved) log.info("Changed the instructions of agent '{}'", agentId);
+				note = saved ? "Saved " + name + "'s instructions. They apply from its next message."
+					: name + "'s instructions changed while you were writing, so yours aren't saved. Your words are still here: "
+						+ "copy them, cancel to see the change, then edit again.";
 			} catch (Exception e) {
 				log.warn("Could not change the instructions of agent {}: {}", agentId, e.toString());
 				note = "Couldn't save " + name + "'s instructions (" + rootMessage(e) + ").";
@@ -5067,6 +5075,15 @@ public final class Tau {
 	static void setAgentInstructions(Venue client, String agentId, String instructions, String configured) throws Exception {
 		invokeOp(client, "v/ops/agent/update", Maps.of("agentId", agentId, "config",
 			tau.chat.SetupDefaults.instructing(instructions, configured)));
+	}
+
+	/** The work of {@link #setAgentInstructions(String, String, String)}; false, with nothing written, when they have changed since {@code from}. */
+	static boolean changeInstructions(Venue client, EmbeddedVenue v, String did, String agentId, String from, String instructions,
+			String configured) throws Exception {
+		ACell held = convex.core.lang.RT.getIn(v.runningRecord(did, agentId), covia.api.Fields.CONFIG, "systemPrompt"); // as its page reads it
+		if (!java.util.Objects.equals(from, (held == null) ? null : held.toString())) return false;
+		setAgentInstructions(client, agentId, instructions, configured);
+		return true;
 	}
 
 	/**
@@ -5694,7 +5711,7 @@ public final class Tau {
 	 */
 	public void onWindowClosing() {
 		if (keepInTray() && tray != null) hideToTray();
-		else exit();
+		else quit();
 	}
 
 	/** Minimise: to the tray when enabled and available, otherwise the usual taskbar minimise. */
@@ -6374,6 +6391,17 @@ public final class Tau {
 			window.setVisible(false);
 		}
 		if (unlockDialog != null) unlockDialog.dispose();
+	}
+
+	/** Ends Tau at the owner's word, unless they stay with changes they have not saved. From any thread. */
+	public void quit() {
+		SwingUtilities.invokeLater(() -> {
+			if (window != null && !locked && !window.leaveEdits()) {
+				showWindow(); // where the words are
+				return;
+			}
+			exit();
+		});
 	}
 
 	/** Stops the venue (flushing its state) and ends the process. */

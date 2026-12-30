@@ -73,7 +73,7 @@ class AgentCardsTest {
 			.using(new AgentModel(MODEL, AgentModel.Source.OWN, null, null));
 	}
 
-	private static AgentInfo.Summary scout() {
+	static AgentInfo.Summary scout() {
 		return agent(false, AgentPermissions.caps(AgentTemplate.RESEARCH), setup(), PrivateAgent.State.NOT_PRIVATE);
 	}
 
@@ -87,7 +87,7 @@ class AgentCardsTest {
 
 	/** The page of an agent that is its owner's to change. */
 	private static JComponent mine(AgentInfo.Summary a) {
-		return AgentInspector.view(a, null, s -> { }, () -> { }, new AgentInspector.Choice(b -> { }, "It can post to Discord.", (w, c) -> { }),
+		return AgentInspector.view(a, null, (was, now) -> { }, () -> { }, new AgentInspector.Choice(b -> { }, "It can post to Discord.", (w, c) -> { }),
 			x -> { }, x -> { }, () -> { }, p -> { }, b -> { }, (from, c) -> { });
 	}
 
@@ -365,5 +365,110 @@ class AgentCardsTest {
 		assertNull(AgentInspector.cards(view).card(AgentSetting.MODEL));
 		AgentInspector.said(view, AgentSetting.MODEL, true, "x");
 		assertNotNull(AgentInspector.cards(view).card(AgentSetting.ACCEPTS));
+	}
+
+	private final List<String> written = new ArrayList<>();
+	private boolean leaves;
+	private int asked, reread;
+
+	private AgentCards editing() {
+		JComponent view = AgentInspector.view(scout(), null, (from, to) -> written.add(from + " > " + to), () -> { }, (AgentInspector.Choice) null);
+		AgentCards cards = AgentInspector.cards(view);
+		cards.whileEditing(n -> {
+			asked++;
+			assertEquals("Scout", n);
+			return leaves;
+		}, () -> reread++);
+		cards.edit();
+		assertTrue(AgentInspector.editing(view));
+		return cards;
+	}
+
+	@Test
+	void instructionsAreChangedOnTheirOwnCard() throws Exception {
+		AgentCards cards = editing();
+		SettingCard card = cards.card(AgentSetting.INSTRUCTIONS);
+		assertEquals(INSTRUCTIONS, cards.editor().text().getText());
+		assertTrue(cards.editor().text().getFocusTraversalKeys(java.awt.KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS)
+			.contains(java.awt.AWTKeyStroke.getAWTKeyStroke(java.awt.event.KeyEvent.VK_TAB, 0)), "Tab goes on to Save");
+		assertFalse(card.buttons().getFirst().getParent().isVisible(), "Save and Cancel are the only buttons");
+		cards.editor().text().setText("  You are Scout, and brief.  ");
+		cards.editor().saveButton().doClick();
+		assertEquals(List.of(INSTRUCTIONS + " > You are Scout, and brief."), written, "with what they were, to refuse a change made meanwhile");
+		assertFalse(cards.editor().text().isEditable(), "while it saves");
+		cards.said(AgentSetting.INSTRUCTIONS, true, "Saved.");
+		assertFalse(cards.editing());
+		assertTrue(card.buttons().getFirst().getParent().isVisible(), "Edit is back");
+		assertEquals(1, words(card, false).split("Saved\\.", -1).length - 1, "said once");
+	}
+
+	@Test
+	void aSaveThatFailsKeepsTheWords() throws Exception {
+		AgentCards cards = editing();
+		cards.editor().text().setText("New words");
+		cards.editor().saveButton().doClick();
+		cards.said(AgentSetting.INSTRUCTIONS, false, "It didn't go through.");
+		assertTrue(cards.editing());
+		assertEquals("New words", cards.editor().text().getText());
+		assertTrue(cards.editor().text().isEditable());
+		assertTrue(cards.editor().saveButton().isEnabled());
+		assertTrue(words(cards.editor(), false).contains("It didn't go through."), "why, where the words are");
+		cards.said(AgentSetting.MODEL, true, "Another setting's news.");
+		assertTrue(cards.editing());
+	}
+
+	@Test
+	void blankInstructionsAreNotSaved() throws Exception {
+		AgentCards cards = editing();
+		cards.editor().text().setText(" \n ");
+		cards.editor().saveButton().doClick();
+		assertTrue(written.isEmpty());
+		assertTrue(cards.editing());
+		assertTrue(words(cards.editor(), false).contains(InstructionsEditor.BLANK));
+	}
+
+	@Test
+	void leavingAsksOnlyAboutUnsavedWords() {
+		AgentCards cards = editing();
+		cards.editor().cancelButton().doClick();
+		assertFalse(cards.editing());
+		assertEquals(0, asked);
+		assertEquals(1, reread, "what was read meanwhile shows now");
+		SettingCard card = cards.card(AgentSetting.INSTRUCTIONS);
+		assertTrue(card.buttons().getFirst().getParent().isVisible());
+
+		cards.edit();
+		cards.editor().saveButton().doClick();
+		assertFalse(cards.editing(), "nothing to save");
+		assertTrue(written.isEmpty());
+
+		cards.edit();
+		cards.editor().text().append(" More.");
+		assertFalse(cards.stopEditing());
+		assertTrue(cards.editing(), "the owner stayed");
+		leaves = true;
+		var text = cards.editor().text();
+		assertTrue(javax.swing.SwingUtilities.processKeyBindings(new java.awt.event.KeyEvent(text, java.awt.event.KeyEvent.KEY_PRESSED, 0, 0,
+			java.awt.event.KeyEvent.VK_ESCAPE, java.awt.event.KeyEvent.CHAR_UNDEFINED)), "Escape, from the words");
+		assertFalse(cards.editing());
+		assertEquals(2, asked);
+	}
+
+	@Test
+	void theDefaultIsTypedOverTheWordsSoUndoBringsThemBack() {
+		AgentCards cards = editing();
+		for (AbstractButton b : buttonsIn(cards.editor())) if (AgentInspector.DEFAULT_TEXT.equals(b.getText())) b.doClick();
+		assertEquals(AgentInspector.defaultInstructions(scout()), cards.editor().text().getText());
+		assertTrue(cards.editor().dirty());
+		assertTrue(written.isEmpty(), "until it is saved");
+	}
+
+	private static List<AbstractButton> buttonsIn(Container in) {
+		List<AbstractButton> out = new ArrayList<>();
+		for (Component c : in.getComponents()) {
+			if (c instanceof AbstractButton b) out.add(b);
+			else if (c instanceof Container inner) out.addAll(buttonsIn(inner));
+		}
+		return out;
 	}
 }

@@ -122,7 +122,13 @@ something: its last error, and what it is set up with that is *Unavailable*.
 Then the cards:
 
 - **How it works**: the first lines of its instructions, with *Show more*, and
-  whether they are the owner's or Tau's. *Edit* changes them.
+  whether they are the owner's or Tau's. *Edit* opens them on the card itself,
+  to change there (`InstructionsEditor`). While they are open the page stays as
+  it is, whatever the agent does meanwhile, and leaving it with words not saved
+  asks first: another tab, agent or user, locking, and closing Tau. Instructions
+  that something else changed meanwhile are not written over, and a save that
+  fails keeps the words, with why. *Start from Tau's default* types the default
+  over them, which undo takes back.
 - **What it may do**: *Scoped* in green or *Unrestricted* in amber, how many
   things it does outright and how many wait for the owner's yes. *Show the
   list* has every permission, those that ask under *Asks you first*, and the

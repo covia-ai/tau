@@ -110,6 +110,14 @@ class AgentInfoTest {
 		assertEquals(List.of("v/ops/memory"), edited.tools(), "new instructions keep the rest of the configuration");
 		assertEquals(AppConfig.ECHO_LLM_OPERATION, edited.model());
 
+		assertFalse(Tau.changeInstructions(client, venue, userDID, agentId, "You are Bob.", "You are Bob, the poet.", null),
+			"changed since the owner began");
+		assertEquals("You are Bob, the editor.", AgentInfo.load(client, venue.agentRecord(userDID, agentId),
+			agentId, userDID, "Info Test", false).systemPrompt());
+		assertTrue(Tau.changeInstructions(client, venue, userDID, agentId, "You are Bob, the editor.", "You are Bob, the poet.", null));
+		assertEquals("You are Bob, the poet.", AgentInfo.load(client, venue.agentRecord(userDID, agentId),
+			agentId, userDID, "Info Test", false).systemPrompt());
+
 		Tau.deleteAgent(client, agentId);
 
 		assertNull(venue.agentRecord(userDID, agentId), "the record is removed, not merely terminated");

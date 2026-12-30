@@ -65,7 +65,7 @@ public final class TrayManager {
 			menu.add(open);
 			menu.addSeparator();
 			MenuItem exit = new MenuItem("Exit");
-			exit.addActionListener(e -> app.exit());
+			exit.addActionListener(e -> app.quit());
 			menu.add(exit);
 
 			SystemTray tray = SystemTray.getSystemTray();
