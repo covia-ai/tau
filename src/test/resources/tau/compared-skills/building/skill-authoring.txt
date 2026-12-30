@@ -1,0 +1,33 @@
+Covia's skill at v/skills/building/skill-authoring
+
+description: Build good skills: shape, body style, tool bundles, skillsets, storage, testing, sharing. Load when creating a skill, or on a 'skillset empty' message.
+tools:
+- v/ops/covia/write
+- v/ops/asset/store
+- v/ops/skills/list
+- v/ops/skills/read
+
+## Skill authoring
+A skill is an asset: ordinary metadata plus a skill facet. Minimum viable:
+```
+{"description": "One line: what it does — and when to load it",
+ "content": {"inline": "...markdown body..."},
+ "skill": {"tools": ["v/ops/..."], "skills": ["w/skills/<child>"]}}
+```
+
+Shape rules:
+- description is the compact index line: what it does and when to load it. Put documentation in content, not description.
+- Use content.inline for small bodies, store `contentText` with the asset for larger immutable bodies, or use content.dlfs for a live file (add content.sha256 to pin bytes). No content means a pure toolset or skill router.
+- skill.tools contains full resolvable operation paths. Curate the minimal operations the body actually teaches. skill.skills names child skills one by one (a skill path, an asset ref or a SKILL.md ref) and skill.skillsets names directories of skills, as in an agent's config. Children become discoverable while the parent is loaded; they are not auto-loaded. Optional skill.budget sets the advisory load budget; skill.context bundles standard context entries.
+- An asset with both operation and skill facets is self-documenting: loading the skill advertises that operation with its manual.
+- An Anthropic SKILL.md (frontmatter + Markdown body) works as a skill unchanged; skill-import covers using or importing such files.
+
+Body style:
+- Write for an LLM in the middle of a task: concise, imperative, and specific. Describe each step by capability and show its argument object or result shape; put gotchas where they apply. Aim for 1–2KB because each loaded version is appended to conversation history until compaction or reset.
+- Never hard-code provider-facing callable aliases in durable prose. They are generated presentation identifiers and may change by provider or config. Keep canonical `v/ops/...` references in skill.tools; the runtime injects each contributed operation's current name, description, and schema alongside the body.
+- Operation asset descriptions should stand alone: explain what the operation does, when to use it, when not to use it, important argument semantics, and meaningful failure modes. A provider should call only operations in its current advertised palette.
+
+Store, test, share:
+- Write a personal skill asset under `w/skills/<name>`; edits affect future reads and loads and shadow a same-named venue skill. An already-loaded copy is stable; explicitly reloading after an edit appends the newer version.
+- Store shared metadata plus optional content to obtain an immutable `a/<hash>`, then place that reference in a skills directory or load it directly.
+- Verify through the skills-management read command, load the skill by reference, inspect newly contributed sources in the load result and next index, and exercise every contributed operation using its current advertised schema. The load result reports unresolvable tool paths under unresolved.

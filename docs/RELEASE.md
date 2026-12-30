@@ -15,7 +15,7 @@ commit that was tested.
 | You push | What runs |
 |---|---|
 | `develop`, or any branch | *CI*: the image, docs, release-script and secret checks, the unit tests, and the jar's self-test, on Linux |
-| `qa` | *CI*, and *Platforms*: unit and integration tests on all six platforms, every screen drawn in dark and light, getting in and out of Tau through its own windows, and the dependency scan |
+| `qa` | *CI*, and *Platforms*: unit and integration tests on all six platforms, every screen drawn in dark and light, getting in and out of Tau through its own windows, Covia's skills against the copies Tau last compared, and the dependency scan |
 | a `v*` tag | *Installers*: the tag check, then signed installers for every platform, each installed and self-tested, and a draft release |
 
 *Platforms* and *Installers* can also be run by hand on any branch.
@@ -49,6 +49,10 @@ pushed too early, re-run the failed jobs once the checks are green.
    ```
 
    If it is refused, the last release's fixes were not merged back (step 6).
+   Before it, run the check that tells
+   [when Covia has changed a skill](SKILL_DISCOVERY.md#when-covia-changes-a-skill)
+   that one of Tau's was written against, so that *Platforms* does not find
+   the change first.
 2. **Wait for *CI* and *Platforms*** to pass, and look through the screenshots
    *Platforms* keeps. A failure is fixed on `qa` and the checks run again.
 3. **Tag a candidate**, counting from 1:

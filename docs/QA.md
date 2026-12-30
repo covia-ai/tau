@@ -28,6 +28,7 @@ stops a release. The steps of a release itself are in
 | The [self-test](LAUNCH.md#self-test) | in *CI* and *Platforms*, and on every installer | a first run with the offline echo bot through to a clean close, and a second launch that finds the first run's chat |
 | The integration tests | in *Platforms* | a store an older build wrote, the agents of an install from before the rename, a store not closed cleanly, compaction across launches, taking over a running Tau, recovery keeping its keys |
 | `tau.tools.UnlockCheck` | in *Platforms* | setup tried again after a failed start, unlocking, changing the passphrase, writing before Tau has started, taking over from a running Tau, a wrong stored passphrase, a start that fails, recovery with a damaged vault file, and setup over data already there, through the real windows |
+| `tau.tools.ComparedSkills` | in *Platforms*, on Linux | each Covia skill that one of Tau's was written against is as it stood when the two were [last compared](SKILL_DISCOVERY.md#when-covia-changes-a-skill) |
 | The [soak report](LAUNCH.md#soak-recording) | by hand, on a week's recording | no freeze, store repair or fork, and a clean close |
 
 None of these shows a window on a real desktop, a system's warning about an

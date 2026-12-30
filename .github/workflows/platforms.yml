@@ -2,7 +2,8 @@ name: Platforms
 
 # The heavier checks on a release under test: build and test on every
 # platform and architecture, with the process- and store-level integration
-# tests that CI leaves out, the screenshot harness on each, and the shipped
+# tests that CI leaves out, the screenshot harness on each, Covia's skills
+# against the copies Tau last compared its own with, and the shipped
 # dependencies scanned for known vulnerabilities. A push to qa runs them, or
 # Run workflow by hand; any other push runs only CI. A release
 # tag runs the Installers workflow, which refuses a commit these have not
@@ -178,6 +179,19 @@ jobs:
           name: tau-jar
           path: target/tau.jar
           retention-days: 14
+
+      # Each Covia skill that one of Tau's was written against, read from a
+      # scratch venue and held against the copy kept from when the two were
+      # last compared (docs/SKILL_DISCOVERY.md, "When Covia changes a skill").
+      # The skills are the same on every platform, so one runs it. It is the
+      # last step, so that a change in Covia hides no other result.
+      - name: Covia's skills are as Tau last compared them
+        if: matrix.name == 'linux-x64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp="target/test-classes:target/classes:$(cat target/cp.txt)"
+          java -Djava.awt.headless=true --enable-native-access=ALL-UNNAMED -cp "$cp" tau.tools.ComparedSkills
 
   # Builds its own jar rather than waiting for the build matrix, so a test
   # failure or a runner shortage on one platform does not skip the scan.
