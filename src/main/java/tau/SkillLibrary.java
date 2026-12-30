@@ -11,6 +11,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.BiConsumer;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import convex.core.data.ACell;
 import convex.core.data.AMap;
@@ -49,6 +51,34 @@ final class SkillLibrary {
 		## In Tau
 		- The owner connects this service in Settings → Connections, which asks for their site where it needs one. Send them there: don't have them write the credential or a site record by hand. What its form doesn't ask for, Tau can't use yet.
 		- Before anything that creates, changes, sends, deploys, refunds or deletes, say exactly what will change and wait for the owner's word, unless they have already asked for exactly that. A stricter rule above still holds.
+		""";
+
+	/**
+	 * What Covia's Convex skills leave to the venue: who signs. Tau's
+	 * {@code convex} is the skill they point to, and it sends every transaction
+	 * through Njord.
+	 */
+	static final String IN_TAU_CONVEX = """
+
+		## In Tau
+		Only Njord, the treasurer, signs: he holds the owner's keys, and signs and pays within the owner's limits. Every other agent holds no Convex key, and where this calls for a transaction asks him. Tau's convex skill has how, and treasury has the tool and what to tell him.
+		""";
+	/** Covia's Convex skills that have the reader send a transaction. */
+	private static final Set<String> SENDS_TRANSACTIONS = Stream.of("convex-accounts", "convex-lisp", "convex-contracts",
+		"convex-trust", "cns", "convex-costs", "protonet").map(name -> TauSkillsAdapter.COVIA_CONVEX + "/" + name)
+		.collect(Collectors.toUnmodifiableSet());
+
+	/**
+	 * What Covia's skill on storage encryption can't know of a venue: that Tau
+	 * set this one up, and how. Tau's {@code etch} has the rest, and is not
+	 * on every route to that skill.
+	 */
+	static final String IN_TAU_STORE = """
+
+		## In Tau
+		- Tau itself turns the store's encryption on, at every start, with Etch v3 and ChaCha20, and has no setting that turns it off. So what this says of a default, and of asking the operator, does not hold here: you can tell the owner that Tau encrypts the store. Tau does not encrypt the index.
+		- The store's key is made from the owner's seed at each start and kept in no file. The seed is on the same disk, wrapped under the vault passphrase.
+		- Tau's etch skill has the rest: system, then harness or backups.
 		""";
 
 	private final Map<String, AMap<AString, ACell>> sources = new LinkedHashMap<>();
@@ -112,11 +142,25 @@ final class SkillLibrary {
 		preferred.putIfAbsent(name(path), path);
 	}
 
-	/** Covia's {@code skill} for a service with {@link #IN_TAU} at its end; any other skill as it is. */
+	/** Covia's {@code skill} with what Tau adds at its end ({@link #addedInTau}); any other skill as it is. */
 	private static AMap<AString, ACell> inTau(String path, AMap<AString, ACell> skill) {
-		if (!path.startsWith(TauSkillsAdapter.COVIA_CONNECTIONS + "/")) return skill;
-		AMap<AString, ACell> content = RT.ensureMap(skill.get(Fields.CONTENT));
-		return skill.assoc(Fields.CONTENT, content.assoc(K_INLINE, Strings.create(content.get(K_INLINE) + IN_TAU)));
+		String added = addedInTau(path);
+		AMap<AString, ACell> content = added == null ? null : RT.ensureMap(skill.get(Fields.CONTENT));
+		if (content == null) return skill;
+		return skill.assoc(Fields.CONTENT, content.assoc(K_INLINE, Strings.create(content.get(K_INLINE) + added)));
+	}
+
+	/**
+	 * The section Tau puts at the end of Covia's skill at {@code path}, or
+	 * null: {@link #IN_TAU} for a service, {@link #IN_TAU_CONVEX} where a
+	 * Convex skill has the reader send a transaction, and {@link #IN_TAU_STORE}
+	 * for storage encryption at either of its addresses.
+	 */
+	static String addedInTau(String path) {
+		if (path.startsWith(TauSkillsAdapter.COVIA_CONNECTIONS + "/")) return IN_TAU;
+		if (SENDS_TRANSACTIONS.contains(path)) return IN_TAU_CONVEX;
+		if (path.equals("v/skills/venue/storage-encryption") || path.equals("v/skills/crypto/storage-encryption")) return IN_TAU_STORE;
+		return null;
 	}
 
 	static String name(String path) {
@@ -144,6 +188,13 @@ final class SkillLibrary {
 			if (!compiled.containsKey(name(path))) compile(covias, publish);
 			publish.accept(path, compiled.get(name(path)));
 		}
+		// Likewise for the Convex skills, each under the name Covia gives it.
+		TauSkillsAdapter.NOW_COVIAS_CONVEX.forEach((path, name) -> {
+			String covias = TauSkillsAdapter.COVIA_CONVEX + "/" + name;
+			if (!sources.containsKey(covias)) return;
+			if (!compiled.containsKey(name)) compile(covias, publish);
+			publish.accept(path, compiled.get(name));
+		});
 		for (String path : TauSkillsAdapter.ENTRIES) {
 			publish.accept(TauSkillsAdapter.ROOT + "/" + name(path), compiled.get(name(path)));
 		}

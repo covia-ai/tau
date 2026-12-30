@@ -1,0 +1,64 @@
+Covia's skill at v/skills/convex/convex-lisp
+
+description: Convex Lisp: values, core forms, library calls and error codes. Load before writing, reading or debugging Convex source.
+tools:
+- v/ops/convex/query
+
+# Convex Lisp
+
+The language of the Convex Virtual Machine (CVM): a small functional Lisp, close to Clojure. All values are immutable, and every peer computes the same result.
+
+## Values
+
+`nil`, `true`, integers of any size, doubles, strings `"…"`, characters `\a`, keywords `:mint`, symbols `foo`, blobs `0xabcd`, addresses `#13`, vectors `[1 2]`, maps `{:a 1}`, sets `#{1 2}`, lists `'(f x)`. `;` starts a comment. Only `nil` and `false` count as false.
+
+## Forms
+
+```clojure
+(def rate 5)
+(defn fee [amount & more] (quot (* amount rate) 100))
+(let [[a b] [100 200]
+      total (+ a b)]
+  (cond (> total 1000) :large
+        (zero? total) :none
+        (fee total)))
+(loop [i 0 acc []]
+  (if (< i 3) (recur (inc i) (conj acc i)) acc))
+(reduce + 0 (map inc [1 2 3]))
+(get-in (assoc {:a {:b 1}} :c 2) [:a :b])
+```
+
+- `def` and `defn` write to the account's environment and persist, `let` is local. `set!` changes an existing `def` or `let` binding.
+- `cond` takes pairs and a final default. `(if-let [x …] …)`, `when`, `and`, `or` and `dotimes` work as in Clojure. `for` takes one binding only, `(for [x [1 2 3]] (inc x))`, and gives a vector.
+- `quot` and `mod` divide integers; `/` gives a double. `==` compares numbers by value, `=` is strict: `(= 1 1.0)` is false.
+- `(fail :CODE "message")` stops with an error; `(assert condition)` fails unless it holds.
+- `'(…)` is code as data, as `deploy` takes it.
+- Not there: `->`, `partial`, `comment`, `println`, `format`, `sort`, `some?`, taking a map apart in `let`. Keep `update` to one extra argument.
+
+What runs: `*address*` this account, `*caller*` who called this actor, `*origin*` who signed, `*balance*`, `*offer*` coins offered with the call, `*timestamp*` in milliseconds, `*juice-price*`, `*registry*` the name registry.
+
+## Libraries
+
+`@convex.fungible/balance` looks the name up when the code runs, on whatever network it runs on. Use it instead of an address. `import` writes to the environment, so keep it out of queries and transactions.
+
+`(doc transfer)` and `(doc @convex.fungible/transfer)` describe a function. Look before guessing a name.
+
+## Errors
+
+| Code | Meaning |
+|---|---|
+| `:UNDECLARED` | no such symbol; often a wrong function name |
+| `:CAST` | wrong type; also a call through a CNS name that isn't registered, which is `nil` |
+| `:ARGUMENT` `:BOUNDS` | right type, bad value or index |
+| `:ARITY` | wrong number of arguments |
+| `:STATE` | not possible now, for example the actor doesn't export that function |
+| `:TRUST` | not allowed to |
+| `:ASSERT` | an `assert` failed |
+| `:FUNDS` `:NOBODY` | too few coins, no such account (convex-accounts) |
+| `:JUICE` `:MEMORY` | out of compute or storage (convex-costs) |
+| `:COMPILE` `:SYNTAX` | the source isn't valid |
+| `:SEQUENCE` `:SIGNATURE` | the transaction wasn't accepted: its number or its key is wrong |
+
+An actor can fail with codes of its own, so read the message too.
+
+Try any form as a query first: it is free and changes nothing.

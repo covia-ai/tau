@@ -14,7 +14,7 @@
     ],
     "skills": [
       "v/skills/tau/harness/etch",
-      "v/skills/tau/harness/convex-lattice"
+      "v/skills/convex/convex-lattice"
     ]
   }
 }

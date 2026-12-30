@@ -1,0 +1,43 @@
+Covia's skill at v/skills/convex/convex-costs
+
+description: Juice and memory on Convex. Load to estimate a transaction's cost, explain :JUICE or :MEMORY, or keep a contract cheap.
+tools:
+- v/ops/convex/query
+
+# What Convex costs
+
+Queries are free. A transaction pays for two things in coins: **juice**, for computing, and **memory**, for what it adds to the network's state. The account that signs pays both, whatever actors it calls.
+
+## Juice
+
+fee = juice × juice price. Juice = the cost of every operation run, plus 20 for each byte the transaction would take up in storage, plus 500. The price, `*juice-price*`, has been 10 copper since the network began; read it, don't assume it. A plain coin transfer costs about 0.00002 CVM.
+
+A transaction can use at most 10,000,000 juice, or less if the balance can't pay for it. Going over is `:JUICE`: everything is rolled back and all of that juice is charged, 0.1 CVM at a price of 10. Any other error rolls back too, and charges only what was used.
+
+## Memory
+
+State is charged by the byte, once, when it grows. Each value stored on its own costs its encoded size plus 64 bytes; values of up to 140 bytes are stored inside the one that holds them and add only their own bytes (cad3-data).
+
+- Growth is taken from the account's memory allowance, `*memory*`, in bytes. If that runs out, the rest is bought automatically with coins from the balance, on top of the juice fee. If the balance can't pay, the result is `:MEMORY`: rolled back, juice still charged.
+- When state shrinks, the freed bytes go to the allowance of whoever signed.
+- `*memory-price*` is copper per byte now. It comes from a pool, so it rises as people buy, and falls as they sell and as the pool grows by 40,000 bytes an hour. `(set-memory BYTES)` buys or sells to reach that allowance, and `(transfer-memory #13 BYTES)` gives some away.
+
+## Estimate, with a query
+
+```clojure
+(let [before *juice*]
+  (reduce + 0 [1 2 3])
+  (- *juice* before))
+```
+
+Put the form in place of the `reduce`, with the `address` that would send it. Multiply by `*juice-price*`, and add 20 × the transaction's size and 500. For memory, estimate the bytes added and multiply by `*memory-price*`. Say it is an estimate, in CVM.
+
+## Spend less
+
+- Keep source short: its size is charged each time.
+- Store only what everyone must agree on. For the rest a hash is often enough.
+- Few larger values cost less than many small ones over 140 bytes.
+- Delete what is no longer needed: `(undef name)`, or `dissoc` from a map. Whoever deletes gets the bytes, so give an actor a function that clears finished or expired entries.
+- Never loop over data that others can add to: it may one day cost more juice than a transaction can have.
+
+Specifications: CAD007 (juice), CAD006 (memory).

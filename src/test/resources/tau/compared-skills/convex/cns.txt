@@ -1,0 +1,45 @@
+Covia's skill at v/skills/convex/cns
+
+description: The Convex Name System. Load to find what a name such as convex.fungible stands for, or to register or change one.
+tools:
+- v/ops/convex/query
+
+# Convex Name System
+
+CNS maps names such as `convex.fungible` to a value, normally the address of an actor.
+
+## Look up, with a query
+
+- In code, `@convex.fungible` is the address, and `(@convex.fungible/balance #TOKEN #HOLDER)` calls a function there. Prefer this to a fixed address, which may differ on another network.
+- `(*registry*/resolve 'convex.fungible)` gives the value, or `nil` if the name isn't registered. `@` gives `nil` for such a name too, without an error, so check a name you haven't used before.
+- `(*registry*/read 'convex.fungible)` gives the whole record: value, controller, metadata, child node.
+
+A name shows only what its controller chose. Whoever owns the namespace above it can delete it. Before trusting an unfamiliar name, look at who controls it and its parent.
+
+## Standard names
+
+| Name | What it does |
+|---|---|
+| `convex.fungible` | fungible tokens |
+| `convex.asset` | any kind of asset: transfer, balance, offer |
+| `convex.trust`, `convex.trust.monitors` | access rules (convex-trust) |
+| `asset.nft.simple`, `asset.multi-token` | single items; many tokens in one actor |
+| `torus.exchange` | the Torus decentralised exchange |
+
+`(doc @convex.asset/offer)` describes a function in any of them.
+
+## Register and change, with a transaction
+
+- New: `(*registry*/create 'parent.name #TARGET)`. You control it unless you name another controller after the target.
+- New target: `(*registry*/update 'parent.name #TARGET)`
+- New controller: `(*registry*/control 'parent.name #CONTROLLER)`
+
+You need rights over the parent, otherwise `:TRUST`. Missing levels are made for you if you own the namespace they go in. Being given a name doesn't always let you create names under it: `control` hands over the name's record, and the namespace beneath it, once there is one, is handed over separately with `(@convex.trust/change-control [*registry* ["parent" "name"]] #NEW)`.
+
+Look a name up before using `create`: if it exists and you control it, its target is replaced without an error. `update` and `control` need it to exist, otherwise `:STATE`.
+
+The top-level names, such as `convex` and `asset`, belong to the network's governance, so an ordinary account can't simply claim one: it needs a parent that someone has given it. Try the `create` as a query with your address first, which shows whether it is allowed.
+
+`(call *registry* (register {:name "…"}))` is something else: it describes your own account and registers no name.
+
+Specification: CAD014.

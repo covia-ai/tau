@@ -1,0 +1,44 @@
+Covia's skill at v/skills/convex/convex-ecosystem
+
+description: Where to read more on Convex: documentation, specifications (CADs) by number, client libraries, and the right words.
+
+# The Convex ecosystem
+
+| What | Where |
+|---|---|
+| Documentation, tutorials, glossary | https://docs.convex.world |
+| Specifications (CADs) | https://github.com/Convex-Dev/design, under `docs/cad/` |
+| Reference implementation: virtual machine, consensus, peer, command line, desktop app, REST server | https://github.com/Convex-Dev/convex |
+| Java client | `world.convex:convex-java`, from that repository |
+| TypeScript client | https://github.com/Convex-Dev/convex.ts |
+| Python client | https://github.com/Convex-Dev/convex-api-py |
+| Clojure client | https://github.com/Convex-Dev/convex.cljc |
+| Covia, agents and operations built on Convex | https://docs.covia.ai |
+
+A peer can also offer a REST API, as `peer.convex.live` does, and an MCP server.
+
+A CAD says what Convex should do, and the implementation is what it does. If they disagree, test on a network and report the difference with the CAD's number.
+
+## CADs by number
+
+- Foundations: 000 principles, 001 architecture, 002 values, 003 encoding (cad3-data), 004 accounts, 005 execution, 033 types.
+- Costs: 006 memory, 007 juice (convex-costs), 020 tokenomics.
+- Language: 026 Convex Lisp (convex-lisp), 008 compiler, 009 expanders, 011 errors, 012 numbers, 032 reader.
+- Consensus: 051 CPoS (cpos-consensus), 010 transactions, 015 peer communication, 016 stake, 017 peer operation, 018 scheduling, 050 network upgrades.
+- Assets: 019 assets, 029 fungible tokens (convex-contracts), 031 NFT metadata, 030 Torus exchange.
+- Trust and identity: 022 trust monitors (convex-trust), 014 names (cns), 023 key storage, 025 wallets, 043 DIDs, 038 lattice authentication.
+- Lattice and storage: 024 data lattice (convex-lattice), 028 DLFS, 035 cursors, 036 lattice nodes, 044 JSON, 047 Etch, 048 stores.
+- Integration: 041 MCP, 042 x402 payments.
+
+## Words
+
+Convex has its own terms, and borrowed ones mislead. Say:
+
+- CVM coin and copper, not ether, wei or satoshi.
+- Juice, not gas.
+- Peer, for one that takes part in consensus, not miner or validator. A lattice node is something else (CAD036).
+- Actor or smart contract.
+- Lattice, block ordering or global state, not blockchain or chain: Convex isn't one.
+- Protonet, not mainnet.
+
+What exists changes, so check the documentation for current projects, wallets and versions instead of relying on memory.
