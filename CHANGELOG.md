@@ -63,8 +63,7 @@ identity.
   ([NAVIGATION.md](docs/NAVIGATION.md#addresses)). Your own skills can be
   edited there, a new one made, and one of Tau's copied to change. What a
   skill says is a default: ask for something done another way and your
-  assistant does it your way, warning you once where the skill does, your
-  recovery phrase and passphrase apart
+  assistant does it your way, warning you once where the skill does
   ([SKILLS.md](docs/SKILLS.md#the-owners-wishes-come-first)).
 - **Chat with an assistant that learns.** Use a model from a provider you
   choose, or one running on your computer through Ollama. The assistant keeps

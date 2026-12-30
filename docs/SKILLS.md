@@ -157,16 +157,10 @@ to last.
   ([below](#the-shipped-library)). An agent made from a template for that
   kind of work goes by the owner's copy too
   ([above](#what-the-assistant-starts-with)).
-- **One exception.** For the recovery phrase, the seed and the vault
-  passphrase the assistant follows the `security` skill even when the owner
-  asks otherwise in the chat, and it never makes, changes or deletes a skill
-  named `security`. The owner changes that skill on the Skills screen: a chat
-  message can be misheard or typed by someone else, and an edit there is
-  deliberate and lasts.
 
-All of this is text the assistant reads, the exception included. What must
-hold whatever anyone asks is enforced by an operation's authority and
-validation checks ([Namespaces](#namespaces)).
+All of this is text the assistant reads. What must hold whatever anyone asks
+is enforced by an operation's authority and validation checks
+([Namespaces](#namespaces)).
 
 ## The shipped library
 
@@ -284,7 +278,11 @@ model in use and the plan's refusals, [PLAN.md](PLAN.md)), `approvals` (what
 [waits for the owner](#deletes-and-overwrites-wait-for-you)), `gods` (whom to
 ask, [GODS.md](GODS.md)), `backups` ([SECURITY.md](SECURITY.md#backups)) and
 `sovereignty` (what makes the agent and its data the owner's own,
-[DESIGN.md](DESIGN.md)).
+[DESIGN.md](DESIGN.md)). One level further down, under `backups` and under
+`convex-security`, `recovery-phrase` says what the recovery phrase, the seed
+and the vault passphrase are, which screens handle them and why none belongs
+in a chat. It sits that deep because ordinary work never meets one, and like
+any skill it is a default the owner can set aside.
 Under `interactions`, `remembering` holds the rule that memory is for
 preferences, above Covia's `memory`.
 

@@ -58,6 +58,11 @@ public class TauSkillsAdapter extends AAdapter {
 	public static final String GODS = SKILLSET + "/gods";
 	/** On demand: backups, restoring, moving computers and what the recovery phrase brings back. */
 	public static final String BACKUPS = SKILLSET + "/backups";
+	/**
+	 * Three levels down, reached from {@link #BACKUPS} and {@link #CONVEX_SECURITY}: the recovery phrase, the seed and the
+	 * vault passphrase, and why none belongs in a chat (no tools).
+	 */
+	public static final String RECOVERY_PHRASE = SKILLSET + "/recovery-phrase";
 	/** On demand: how the assistant greets someone and explains what it can do. */
 	public static final String INTRODUCTION = SKILLSET + "/introduction";
 	/** On demand: how it talks with the user and reviews past conversations (grants the session tools). */
@@ -206,7 +211,7 @@ public class TauSkillsAdapter extends AAdapter {
 			COLLABORATORS, COLLABORATOR_ANTIGRAVITY, COLLABORATOR_CLAUDE, COLLABORATOR_CODEX, COLLABORATOR_GROK, A2A, ROOMS,
 			CONVEX, CONVEX_ACCOUNTS, CONVEX_LISP, CONVEX_SMART_CONTRACTS, CONVEX_TRUST, CONVEX_CNS,
 			CONVEX_COSTS, CONVEX_SECURITY, CONVEX_CPOS, CONVEX_CAD3, CONVEX_PROTONET,
-			CONVEX_LATTICE_CHILD, CONVEX_ECOSYSTEM,
+			CONVEX_LATTICE_CHILD, CONVEX_ECOSYSTEM, RECOVERY_PHRASE,
 			WRITING, PLANNING, NOTES, READING_DOCUMENTS, TABLES, RESEARCH, CODING, CODING_CLAUDE_CODE, CODING_GIT, CODING_SELF_IMPROVEMENT,
 			MOLTBOOK, MOLTBOOK_SETUP,
 			PLATFORMS, MCP_SERVERS);
