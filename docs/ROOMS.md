@@ -15,6 +15,9 @@ on it, and only the room's owner may have a session of theirs told of posts.
 - Following a room is a blocking read; the owner may also have a chosen agent
   session told of each post.
 
+For the proposed use of Convex Social within and between Homes, see
+[Shared rooms](proposals/SHARED_ROOMS.md).
+
 ## Posts and reading
 
 Posts are numbered from zero in the order they are made, and kept in a Convex

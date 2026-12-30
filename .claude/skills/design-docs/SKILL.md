@@ -57,6 +57,7 @@ Designs that are not built yet are in `docs/proposals/`:
 |---|---|
 | `docs/proposals/PAYMENTS.md` | how a payment will settle a payable the treasury recorded first, so it is paid at most once |
 | `docs/proposals/NETWORK.md` | target state once venues meet venues |
+| `docs/proposals/SHARED_ROOMS.md` | Convex Social rooms through Covia, local access, following late posts and sharing between Homes |
 | `docs/proposals/PEERS.md` | the Peers map: peer data versus map settings, where nodes come from, the steps from preview to live nodes |
 | `docs/proposals/TRUST.md` | proposed trust standings for external message routes: standings, who raises and lowers them, Thor and suspicion, the requirements on the venue, skills and protocols |
 | `docs/proposals/ADVANCED_MEMORY.md` | proposals for tiered, provenance-gated memory with consolidation, recall and intents |
