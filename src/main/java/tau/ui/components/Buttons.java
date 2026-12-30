@@ -226,7 +226,7 @@ public final class Buttons {
 
 	/**
 	 * An action inside the app: a small outlined button that acts on the
-	 * press, like the app's other navigation (Change permissions, Open
+	 * press, like the app's other navigation (Change tools, Open
 	 * Connections, Replace token…, Show in Jobs).
 	 */
 	public static PressButton action(String text, Runnable action) {

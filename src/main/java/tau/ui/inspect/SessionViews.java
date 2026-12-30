@@ -709,6 +709,7 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 			if (page != View.CHAT) inspected = page;
 		}
 		View v = current();
+		if (v != View.AGENT && !rebuilding) outcome = null;
 		if (v == View.AGENT) readAgent();
 		else if (v.perSession()) readSession();
 	}
@@ -738,6 +739,7 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		this.agentId = agentId;
 		if (agentId != null && !agentId.equals(toPermissions)) toPermissions = null; // asked of another agent
 		agentVersion++;
+		outcome = null;
 		noteAgent((agentId == null) ? SessionViews::noAgent : SessionViews::reading);
 		if (current() == View.AGENT) readAgent();
 	}
@@ -746,6 +748,27 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 	public void agentChanged() {
 		agentVersion++;
 		if (current() == View.AGENT) readAgent();
+	}
+
+	/** What came of the owner's last change on the agent's page. */
+	private record Outcome(AgentSetting setting, boolean saved, String text) {
+	}
+
+	/** Said beside its setting on every reading, until the next change, another agent or another tab. */
+	private Outcome outcome;
+
+	/** The owner changed {@code setting} of an agent, or couldn't: its page says {@code text} beside it, now and when read again. */
+	public void settingChanged(String agentId, AgentSetting setting, boolean saved, String text) {
+		if (!Objects.equals(agentId, this.agentId) || current() != View.AGENT) return;
+		outcome = new Outcome(setting, saved, text);
+		sayOutcome();
+	}
+
+	private void sayOutcome() {
+		JPanel slot = slots.get(View.AGENT);
+		if (outcome != null && slot.getComponentCount() > 0 && slot.getComponent(0) instanceof JComponent page) {
+			AgentInspector.said(page, outcome.setting(), outcome.saved(), outcome.text());
+		}
 	}
 
 	private void readSession() {
@@ -821,6 +844,7 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 				part -> host.restorePart(agentId, part), free -> host.searchFreely(agentId, free),
 				editable ? (from, change) -> host.changeSetup(agentId, from, change) : null);
 			fill(slot, now);
+			sayOutcome();
 			AgentInspector.keepPlace(before, now);
 		}
 		// Answered either way: a reading that couldn't be made leaves no scroll for a later opening.

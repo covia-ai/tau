@@ -2329,6 +2329,12 @@ public final class MainWindow extends JFrame {
 		settingsScreen.get().integrations().mcp().reload();
 	}
 
+	/** As above, after {@code setting} of {@code agentId} was changed, or wasn't: its page says so beside it, in {@code text}. */
+	public void agentChanged(String agentId, tau.ui.inspect.AgentSetting setting, boolean saved, String text) {
+		views.settingChanged(agentId, setting, saved, text);
+		agentChanged();
+	}
+
 	/** Replace the Skills screen's tree: {@code agentName}'s skillsets (the roots, in search order) over what they reach. */
 	public void setSkills(String agentName, List<String> skillsets, List<tau.SkillIndex.Skill> index,
 			java.util.Map<String, tau.SkillIndex.Tool> tools, java.util.Map<String, List<String>> users) {

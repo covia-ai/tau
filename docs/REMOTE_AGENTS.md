@@ -156,13 +156,15 @@ offer, and Tau adds no operation of its own.
 
 ### A linked agent's page and chat
 
-*Agent info* on a linked agent shows the link in place of permissions, which
-it does not hold here (`AgentInspector.linkedView`): the address its messages
-go to, the name of the secret that keeps its key, and who may message it.
+*Agent info* on a linked agent has cards for the link in place of permissions,
+which it does not hold here (`AgentInspector.linkedView`): the address its
+messages go to, the name of the secret that keeps its key, and who may message
+it.
 
-- *Change to* sets who may message it, through Covia's `agent:update` on
-  `accepts`, as the owner in person.
-- *Replace key…* gives the secret the agent's record names a new value, which
+- *Change*, on *Who may message it*, offers the three choices with what each
+  means, and sets one through Covia's `agent:update` on `accepts`, as the
+  owner in person.
+- *Replace*, on *Key*, gives the secret the agent's record names a new value, which
   Covia sends from the next message. A link made without a key cannot be
   given one: link the agent again.
 
@@ -187,7 +189,7 @@ the agent may have the message, and may only have been too slow to answer, so
 the owner is told to ask it first.
 
 A failure at the other end is said as the other end's (`Problems`, kind
-`LINKED_AGENT`): a refused key points to *Replace key* on the agent's page, and
+`LINKED_AGENT`): a refused key points to *Replace* on the *Key* card of the agent's page, and
 a reply the far agent gave up on is not blamed on this computer's settings. A
 key is not checked when a link is made, since an agent's card is public, so a
 wrong one shows on the first message. After a key is replaced, a chat begun

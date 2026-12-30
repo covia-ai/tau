@@ -158,6 +158,41 @@ public final class SetupDefaults {
 		return List.of(CVMBool.TRUE.equals(value) ? "On" : "Off");
 	}
 
+	/** What a tool Tau gives its agents is for, in plain words for the page, or null for any other tool. */
+	public static String plainTool(String tool) {
+		if (tool == null) return null;
+		return switch (tool) {
+			case ChatSession.INSPECT_OP -> "Look closely at something in your workspace";
+			case ChatSession.MEMORY_OP -> "Read and update its memory";
+			case ChatSession.SKILL_FEEDBACK_OP, "v/ops/brightside/report-skill-feedback" -> "Note when a skill falls short";
+			case ChatSession.COMPACT_TOOL -> "Shorten a long chat to its main points";
+			default -> null;
+		};
+	}
+
+	/**
+	 * What {@code entry} of an agent's context gives it, in plain words for the
+	 * page, or null for one that isn't Tau's. The words kept in the entry are
+	 * the agent's to read, and stay as they are.
+	 */
+	public static String plainContext(ACell entry) {
+		ACell op = RT.getIn(entry, K_OP);
+		if (op == null) return null;
+		if (op.toString().equals(tau.connections.McpServersAdapter.LIST_OP)) return "The tool servers you have connected";
+		if (!op.toString().equals(ChatSession.MEMORY_RECALL_OP)) return null;
+		return switch (String.valueOf(RT.getIn(entry, K_INPUT, K_PATH))) {
+			case ChatSession.SHARED_MEMORY_PATH -> "What your agents have learned about you, shared between them";
+			case ChatSession.MEMORY_PATH -> "Its own memory";
+			default -> null;
+		};
+	}
+
+	/** What the load kept as {@code key} gives an agent, in plain words for the page, or null for one that isn't Tau's. */
+	public static String plainLoad(String key) {
+		return (ChatSession.CONTEXT_LOAD_KEY.equals(key) || OlderInstall.CONTEXT_LOAD_KEY.toString().equals(key))
+			? "Its name and model, who you are, and today's date" : null;
+	}
+
 	/** The parts of the agent configured as {@code held} that were changed from what Tau gave it. */
 	public static List<Part> changed(ACell held) {
 		List<Part> changed = new ArrayList<>();

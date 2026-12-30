@@ -31,8 +31,12 @@ identity.
   it uses ([IDENTITY.md](docs/IDENTITY.md#an-agents-model)). The model's name
   above the message box has an arrow, so it reads as something to press, and
   every model has a name in words.
+- **An agent's page shows what you can change.** Each part has a card with a
+  button: how it works, what it may do, its model, what it always knows, and
+  its tools and skills. The rest is under *Technical details*
+  ([IDENTITY.md](docs/IDENTITY.md#agent-identity)).
 - **What you change on an agent stays changed.** You can edit your main
-  assistant's instructions on its page, as any other agent's, and under *Details* any
+  assistant's instructions on its page, as any other agent's, and any
   agent's tools, skill libraries, always-loaded skills and context. Restarting or updating Tau
   no longer puts back the tools, libraries or context you changed; the agent's
   page names them and offers Tau's default again. An agent made for one kind of
