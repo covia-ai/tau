@@ -108,6 +108,11 @@ Covia/Convex runtime. Versions are in `pom.xml`. The SHA-256 derivation is
 used only with a uniformly random seed and is not a password KDF; Etch then
 performs its own domain-separated HKDF derivations.
 
+Assistants read this chain in brief from the `recovery-phrase` skill
+([SKILLS.md](SKILLS.md#the-shipped-library)), and the store's part of it from
+`etch`. A change to a construction or a parameter here changes those skills in
+the same commit.
+
 ### Etch confidentiality and integrity boundary
 
 Tau requests Etch v3 with the ChaCha20 cipher and does not encrypt the
