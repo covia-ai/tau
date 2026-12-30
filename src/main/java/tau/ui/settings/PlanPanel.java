@@ -215,6 +215,8 @@ public final class PlanPanel extends JPanel {
 		if (s.monthPercent() >= 100) form.add(note("This month's included usage is used up."), "wmin 0, w 10::");
 		else if (s.monthPercent() >= 80) form.add(note("Most of this month's usage is used."), "wmin 0, w 10::");
 		form.add(Labels.text("Today: " + s.dayPercent() + "% of your daily limit"), "wmin 0, gaptop 6");
+		String checking = checking(s);
+		if (checking != null) form.add(note(checking), "wmin 0, w 10::");
 
 		form.add(Styles.classes(Labels.text("Daily limit"), Styles.STRONG), "gaptop 12");
 		JPanel steps = new JPanel(new MigLayout("insets 0, gap 6", "", ""));
@@ -308,6 +310,15 @@ public final class PlanPanel extends JPanel {
 			return "Included models are paused. Check billing, or use one of your own keys.";
 		}
 		return "Included models are paused: " + reason + ".";
+	}
+
+	/** What is held for calls whose cost isn't known yet, which counts beside the usage shown; null when it is under 1%. */
+	static String checking(PlanStatus s) {
+		String month = s.monthChecking() > 0 ? s.monthChecking() + "% of this month's usage" : null;
+		String day = s.dayChecking() > 0 ? s.dayChecking() + "% of today's limit" : null;
+		if (month == null && day == null) return null;
+		return "Also set aside: " + (month == null ? day : day == null ? month : month + " and " + day)
+			+ ", for calls whose cost isn't known yet. What they didn't cost comes back once it is.";
 	}
 
 	/** Whether a past-due plan is beyond its grace, or has no date to keep working until. */

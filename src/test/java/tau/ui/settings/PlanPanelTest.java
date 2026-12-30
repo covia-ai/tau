@@ -60,6 +60,20 @@ class PlanPanelTest {
 	}
 
 	@Test
+	void whatIsSetAsideForCallsBeingCheckedIsShown() {
+		String s = PlanStub.status("active", 62);
+		assertFalse(new PlanPanel(state(linked(s)), "a", u -> { }, ZoneOffset.UTC).text().contains("set aside"), "an older service doesn't say");
+		String both = s.replace("\"dailyLimitPercent\":100", "\"dailyLimitPercent\":100,\"monthCheckingPercent\":2,\"dayCheckingPercent\":8");
+		String text = new PlanPanel(state(linked(both)), "a", u -> { }, ZoneOffset.UTC).text();
+		assertTrue(text.contains("Also set aside: 2% of this month's usage and 8% of today's limit"), text);
+		assertTrue(text.contains("62% of this month's included usage"), "beside what is used, not in it");
+		assertTrue(PlanPanel.checking(tau.plan.PlanStatus.parse(both.replace("dayCheckingPercent\":8", "dayCheckingPercent\":0")))
+			.startsWith("Also set aside: 2% of this month's usage, for"));
+		assertTrue(PlanPanel.checking(tau.plan.PlanStatus.parse(both.replace("monthCheckingPercent\":2", "monthCheckingPercent\":0")))
+			.startsWith("Also set aside: 8% of today's limit, for"));
+	}
+
+	@Test
 	void eachOtherStateHasItsOwnPage() {
 		String pastDue = PlanStub.status("past_due", 10).replace("\"graceUntil\":null", "\"graceUntil\":\"2027-01-17T00:00:00Z\"");
 		assertTrue(new PlanPanel(state(linked(pastDue)), "a", u -> { }, ZoneOffset.UTC).text().contains("Update card"));
