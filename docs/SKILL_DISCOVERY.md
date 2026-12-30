@@ -259,6 +259,52 @@ Keep the template and god pins at stable Tau paths. Envoys have their
 own pinned instructions and no general discovery. For setup and upgrades
 see [what the assistant starts with](SKILLS.md#what-the-assistant-starts-with).
 
+### When Covia changes a skill
+
+Tau's own skill takes the place of some of Covia's, and `claude-code` and
+`hitl` each cover ground that a Covia skill covers too. Each was written with
+Covia's text beside it. When Covia later gives its skill a tool or corrects a
+fact in it, nothing in Tau's skill shows that, and the assistant goes on
+getting Tau's older account.
+
+`tau.tools.ComparedSkills` (test code) is the check for that. It keeps
+Covia's text of each watched skill under
+`src/test/resources/tau/compared-skills`, as it stood when Tau's skill was
+last compared with it: the description, the tools and children, and the
+body. It starts a scratch venue, reads the same skills there, and lists each
+one whose words have changed, with the words that went and the words that
+came. How the lines are wrapped is not a change. A watched skill that the
+venue no longer has is listed too.
+
+It is not one of the tests. They build on Covia's develop branch, where a
+change of wording must not fail every pull request here. *Platforms* runs it
+on a release under test, and a change fails that run
+([RELEASE.md](RELEASE.md#what-runs-when)). Run it by hand before a commit
+goes to `qa`, and at any time Covia has moved, from the repository's root:
+
+```
+mvn test-compile exec:java -Dexec.classpathScope=test -Dmain.class=tau.tools.ComparedSkills
+```
+
+Like the routing check below it starts a scratch venue and not the app, and
+it needs `-Dmain.class`. It compares with the Covia that this checkout builds
+on, so install Covia's develop afresh first, as *Platforms* does: against an
+older Covia it can pass here and fail there, and keeping would write older
+text over newer. For each skill it lists:
+
+1. Read the change against Tau's skill, which the report names.
+2. Change Tau's skill where it should follow: a tool Covia added that Tau's
+   assistant may use, or a fact Covia corrected. Leave it where Tau differs
+   on purpose.
+3. Keep Covia's text as it is now, with the same command and
+   `-Dexec.args=--record`, and commit the kept copies with the change to
+   Tau's skill.
+
+Keeping the new text is the last step of comparing, never a way past the
+check. The watched skills are `ComparedSkills.WATCHED`. `SkillLibraryTest`
+fails when Tau's skill takes the place of one that is not watched, and
+`ComparedSkillsTest` when a watched skill has no kept copy.
+
 ## Acceptance checks
 
 Count one successful skill load as one hop. Measure the shortest useful

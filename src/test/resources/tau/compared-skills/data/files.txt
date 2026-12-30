@@ -1,0 +1,47 @@
+Covia's skill at v/skills/data/files
+
+description: File-style storage: root-jailed host/temp filesystems and per-user DLFS drives (decentralised, signed, WebDAV-mountable). Load for reading or writing file content rather than structured lattice values.
+tools:
+- v/ops/file/roots
+- v/ops/file/list
+- v/ops/file/tree
+- v/ops/file/read
+- v/ops/file/create
+- v/ops/file/write
+- v/ops/file/append
+- v/ops/file/move
+- v/ops/file/copy
+- v/ops/file/mkdir
+- v/ops/file/delete
+- v/ops/file/stat
+- v/ops/dlfs/list-drives
+- v/ops/dlfs/create-drive
+- v/ops/dlfs/delete-drive
+- v/ops/dlfs/rename-drive
+- v/ops/dlfs/list
+- v/ops/dlfs/tree
+- v/ops/dlfs/read
+- v/ops/dlfs/create
+- v/ops/dlfs/write
+- v/ops/dlfs/append
+- v/ops/dlfs/mkdir
+- v/ops/dlfs/delete
+- v/ops/dlfs/stat
+
+## Files
+Two mechanisms; pick by need:
+
+**file** — venue-configured roots (host directories, temp scratch, or DLFS-backed drives), root-jailed:
+- roots lists what this venue offers; list/tree `{root, path}` browse; read `{root, path}` reads. create `{root, path}` makes an empty file, or add `content: {inline|ref|sha256, contentType?, fileName?}`; it never replaces. path may come from content.fileName. write retains the compact legacy input and explicitly creates-or-overwrites. mkdir creates directories.
+- move `{root?, toRoot?, from, to}` renames or relocates; copy uses the same shape. A qualified endpoint `file://<root>/<path>` supplies its own root, so `root` can be omitted; an unqualified `to` defaults to the source root. Conflicting explicit and qualified roots fail.
+- Both refuse replacement and dispatch directly through Java NIO. Same-provider operations retain its native fast path; cross-provider efficiency and atomicity depend on those providers. Covia never routes the bytes through model context.
+- Also under `v/ops/file/`: append, delete, stat.
+
+**dlfs** — YOUR decentralised drives: per-user, signed, replicated lattice filesystems (also mountable over WebDAV when the venue enables it — mount URL and Windows UNC path at `v/info/adapters/dlfs/webdav`):
+- list-drives shows yours; create-drive `{drive}` makes one, and every other operation needs the drive to exist. create works the same way as file:create and uses the same optional content descriptor as assets; read/write transfer file content. Also under `v/ops/dlfs/`: list, tree, mkdir, append, delete, stat, delete-drive, rename-drive `{drive, to}`.
+
+Choosing storage:
+- Structured queryable state -> workspace (`w/`). Immutable shared values -> assets. File-shaped content, external tools, WebDAV access -> dlfs. Host-machine file exchange -> file roots.
+- Standard content descriptors use `content.ref` for any resolvable source; `content.dlfs` remains compatible for existing metadata. Add sha256 to pin and verify referenced bytes.
+- File ops act on the caller's authority: `file://` roots need explicit capability grants; move needs `crud/read` and `crud/delete` on the source, while copy needs `crud/read` on the source. Both need `crud/write` on the destination's directory, since creating a file, like any new entry, needs write on the directory that holds it. A copy source may be read-only; move requires both roots writable. Loading this skill grants neither.
+- PDF and Office documents (docx, xlsx, pptx, doc, xls, ppt): read with `mode: "extract"` for their text — pages are marked, `pages` selects a range ("3-5") and `maxChars` caps the text (`truncated` says if it did). Needs the documents module; `v/info/adapters/documents` lists the supported types when it is loaded.

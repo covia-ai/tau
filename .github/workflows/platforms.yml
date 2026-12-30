@@ -2,7 +2,8 @@ name: Platforms
 
 # The heavier checks on a release under test: build and test on every
 # platform and architecture, with the process- and store-level integration
-# tests that CI leaves out, the screenshot harness on each, and the shipped
+# tests that CI leaves out, the screenshot harness on each, Covia's skills
+# against the copies Tau last compared its own with, and the shipped
 # dependencies scanned for known vulnerabilities. A push to qa runs them, or
 # Run workflow by hand; any other push runs only CI. A release
 # tag runs the Installers workflow, which refuses a commit these have not
@@ -178,6 +179,48 @@ jobs:
           name: tau-jar
           path: target/tau.jar
           retention-days: 14
+
+  # Each Covia skill that one of Tau's was written against, read from a
+  # scratch venue and held against the copy kept from when the two were last
+  # compared (docs/SKILL_DISCOVERY.md, "When Covia changes a skill"). A job of
+  # its own, so that a change of wording in Covia fails the run without
+  # showing as a build that failed. The skills are the same on every
+  # platform, so Linux alone runs it.
+  compared-skills:
+    name: Covia's skills are as Tau last compared them
+    needs: tested
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 25
+        uses: ./.github/actions/setup-jdk
+        with:
+          cache: maven
+
+      - name: Install Covia
+        uses: ./.github/actions/install-covia
+        with:
+          covia-ref: ${{ needs.tested.outputs.covia }}
+
+      # The command a run by hand uses. Its report goes to the run's summary
+      # as well as the log.
+      - name: Compare
+        shell: bash
+        run: |
+          set -euo pipefail
+          status=0
+          mvn -B -ntp -q test-compile exec:java -Dexec.classpathScope=test -Dmain.class=tau.tools.ComparedSkills \
+            | tee "$RUNNER_TEMP/compared-skills.txt" || status=$?
+          {
+            echo '```'
+            sed -n "/^Covia's skills /,\$p" "$RUNNER_TEMP/compared-skills.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
 
   # Builds its own jar rather than waiting for the build matrix, so a test
   # failure or a runner shortage on one platform does not skip the scan.
