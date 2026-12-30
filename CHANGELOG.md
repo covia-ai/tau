@@ -43,10 +43,14 @@ identity.
   permissions: allowed, ask me first, or off. You can have it ask before it
   posts in a room or runs Claude Code, or stop asking before it replaces a file
   ([IDENTITY.md](docs/IDENTITY.md#what-an-agent-may-do)).
+- **Told when a reply is ready.** Ask for something long and get on with
+  something else: Tau tells you when the reply comes, or fails, in a chat you
+  aren't looking at, and a click opens that chat
+  ([NOTIFICATIONS.md](docs/NOTIFICATIONS.md#telling-the-owner)).
 - **Choose what alerts you.** Settings → General → Alerts turns each kind on or
-  off: requests, things to fix, news, security notices, room posts and the
-  summary when you unlock. What you turn off still waits in the Inbox or its
-  room
+  off: requests, things to fix, news, security notices, room posts, replies in
+  other chats and the summary when you unlock. What you turn off still waits in
+  the Inbox, its room or its chat
   ([NOTIFICATIONS.md](docs/NOTIFICATIONS.md#telling-the-owner)).
 - **Switch off a skill you don't want.** On the
   Skills screen you can switch off a skill Tau came with, and on again, delete

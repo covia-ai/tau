@@ -104,6 +104,7 @@ public final class Tau {
 	private volatile StoreSpace storeSpace;
 	private volatile ChatSession chat;
 	private volatile InboxBinding inboxBinding; // replaced with the venue or acting principal
+	private Alerts alerts; // the binding's; event thread
 	/** Follows the acting principal's own versions of the templates' skills ({@link SkillPins}). Event thread. */
 	private tau.ui.binding.Watcher.Watch<?> ownSkills;
 	private volatile Identity identity;
@@ -5231,7 +5232,7 @@ public final class Tau {
 		inboxBinding = new InboxBinding(v.inboxes(did), notices, (requests, told) -> {
 			window.setInbox(requests, told);
 			if (tray != null) tray.setPending(Inbox.pending(requests) > 0);
-		}, new Alerts(new Telling(v, did), System::currentTimeMillis, greet));
+		}, alerts = new Alerts(new Telling(v, did), System::currentTimeMillis, greet));
 		inboxBinding.start();
 		Thread t = new Thread(() -> notices.tidy(System.currentTimeMillis()), "tau-notices-tidy");
 		t.setDaemon(true);
@@ -5258,7 +5259,7 @@ public final class Tau {
 	private void watchInboxWhileLocked(EmbeddedVenue v, String did) {
 		if (v == null || did == null || !locked || inboxBinding != null) return;
 		inboxBinding = new InboxBinding(v.inboxes(did), v.notices(did), (requests, told) -> {
-		}, new Alerts(new Telling(v, did), System::currentTimeMillis, false));
+		}, alerts = new Alerts(new Telling(v, did), System::currentTimeMillis, false));
 		inboxBinding.start();
 	}
 
@@ -5299,21 +5300,42 @@ public final class Tau {
 			if (where == Alerts.Where.IN_APP) {
 				String text = alert.text().isEmpty() ? alert.title()
 					: APP_NAME.equals(alert.title()) ? alert.text() : alert.title() + ": " + alert.text();
-				window.showAlert(text, urgent, alert.item());
+				window.showAlert(text, urgent, alert);
 			} else if (tray != null) {
-				tray.notify(alert.title(), alert.text(), () -> openFromAlert(alert.item()));
+				// Some desktops show no notification without text
+				tray.notify(alert.title(), alert.text().isEmpty() && alert.chat() != null ? "Click to open the chat" : alert.text(),
+					() -> openFromAlert(alert));
 			} else {
 				window.askForAttention(urgent);
 			}
 		}
 	}
 
-	/** Brings the window back on the Inbox item an alert told of; while locked, the unlock dialog. */
-	private void openFromAlert(String item) {
+	/** Brings the window back on the Inbox item or the chat an alert told of; while locked, the unlock dialog. */
+	private void openFromAlert(Alerts.Alert alert) {
 		showWindow();
 		SwingUtilities.invokeLater(() -> {
-			if (!locked && unlockDialog == null) window.showInbox(item);
+			if (!locked && unlockDialog == null) window.open(alert);
 		});
+	}
+
+	/**
+	 * A reply to a message sent from the window, or its failure, has come in a
+	 * chat the owner isn't looking at: {@link Alerts} decides how they are told.
+	 * Not for a chat the acting principal doesn't have, as after switching to
+	 * another, nor for a reply cut short by Tau's own restart or exit. Event
+	 * thread.
+	 */
+	public void repliedElsewhere(String agent, String session, boolean failed, long millis) {
+		if (inboxBinding == null || exiting.get() || session == null) return;
+		String title = null;
+		if (!locked) {
+			ACell record = agentRecord(agent);
+			title = (record == null) ? null : SessionHistory.sessionsOf(record).stream()
+				.filter(s -> session.equals(s.sessionId())).map(SessionHistory.Session::title).findFirst().orElse(null);
+			if (title == null) return;
+		}
+		alerts.replied(new Alerts.Chat(agent, session), title, failed, millis);
 	}
 
 	/** The owner has seen these: marked as read in their name, off the event thread. */

@@ -29,6 +29,8 @@ class AlertsTest {
 
 	private long now = 100 * DAY;
 	private Where where = Where.AWAY;
+	/** Where an alert is to show, when that isn't {@link #where}. */
+	private Where at;
 	private final List<Alert> shown = new ArrayList<>();
 	private final Set<Alerts.About> off = java.util.EnumSet.noneOf(Alerts.About.class);
 	private final Alerts.Delivery delivery = new Alerts.Delivery() {
@@ -53,8 +55,8 @@ class AlertsTest {
 		}
 
 		@Override
-		public void show(Alert alert, Where at) {
-			assertEquals(where, at);
+		public void show(Alert alert, Where in) {
+			assertEquals(at != null ? at : where, in);
 			shown.add(alert);
 		}
 	};
@@ -210,6 +212,49 @@ class AlertsTest {
 			assertEquals(items.entrySet().stream().filter(e -> e.getKey() != about).map(e -> OWNER + "/" + e.getValue()).collect(java.util.stream.Collectors.toSet()),
 				new java.util.HashSet<>(shown.stream().map(Alert::item).toList()), about.name());
 		}
+	}
+
+	private static final Alerts.Chat CHAT = new Alerts.Chat("scout", "5e55");
+
+	@Test
+	void aReplyInAnotherChatIsNamedInTheWindowAndNotOnTheDesktop() {
+		for (Where in : List.of(Where.IN_APP, Where.INBOX, Where.AWAY)) {
+			shown.clear();
+			where = in;
+			at = (in == Where.INBOX) ? Where.IN_APP : in; // the Inbox doesn't show it, so looking there is being elsewhere
+			alerts.replied(CHAT, "Secret title", false, MINUTE);
+			alerts.replied(CHAT, "Secret title", true, MINUTE);
+			assertEquals(List.of(CHAT, CHAT), shown.stream().map(Alert::chat).toList(), "each told of, and each opens the chat");
+			assertNotEquals(shown.get(0).title(), shown.get(1).title(), "a failure is not told of as a reply");
+			for (Alert a : shown) assertEquals(in != Where.AWAY, (a.title() + a.text()).contains("Secret"), in + ": " + a);
+		}
+		shown.clear();
+		where = at = Where.IN_APP;
+		alerts.replied(new Alerts.Chat("private", "5e55"), "Secret title", false, MINUTE);
+		assertFalse((shown.get(0).title() + shown.get(0).text()).contains("Secret"), "a private agent's stays in its chat");
+	}
+
+	@Test
+	void aQuickReplyIsNotWorthADesktopNotificationButAFailureIs() {
+		alerts.replied(CHAT, "t", false, Alerts.QUICK_MILLIS - 1);
+		assertEquals(0, shown.size());
+		alerts.replied(CHAT, "t", true, 1);
+		assertEquals(1, shown.size());
+		where = at = Where.IN_APP;
+		alerts.replied(CHAT, "t", false, 1);
+		assertEquals(2, shown.size(), "in the window it costs nothing");
+		off.add(Alerts.About.CHATS);
+		alerts.replied(CHAT, "t", true, MINUTE);
+		assertEquals(2, shown.size(), "turned off");
+	}
+
+	@Test
+	void aLockedTauSaysNothingOfWhichChatReplied() {
+		where = at = Where.LOCKED;
+		alerts.replied(CHAT, "Secret title", false, MINUTE);
+		Alert a = shown.get(0);
+		assertNull(a.chat());
+		assertFalse((a.title() + a.text()).contains("scout") || (a.title() + a.text()).contains("Secret"), a.toString());
 	}
 
 	@Test

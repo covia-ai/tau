@@ -307,7 +307,7 @@ open), `tray.keepOpen`, `startup.takeOver`, `startup.unlock` and
 [INBOX.md](INBOX.md#a-new-version-of-tau)) with `updates.lastCheck` and
 `updates.told`, when Tau last looked and the version you have been told of,
 `alerts.requests`, `alerts.fixes`, `alerts.news`, `alerts.security`,
-`alerts.rooms` and `alerts.summary` (`true`, the default, or `false`:
+`alerts.rooms`, `alerts.chats` and `alerts.summary` (`true`, the default, or `false`:
 *Settings → General → Alerts*;
 [NOTIFICATIONS.md](NOTIFICATIONS.md#telling-the-owner)), and
 `plan.linked`, `plan.status`,

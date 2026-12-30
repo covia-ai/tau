@@ -270,6 +270,12 @@ public final class MainWindow extends JFrame {
 		chatPanel.orbitFor(app::actingPrincipal, () -> currentAgentId, this::openOrbitNode);
 		// A linked agent runs elsewhere: when it is slow the chat says what that may mean.
 		chatPanel.noteSlowReplies(agent -> tau.model.LinkedAgent.of(app.agentRecord(agent)) != null);
+		// A reply that comes while the owner isn't looking at its chat is told of.
+		chatPanel.onReplied(r -> {
+			boolean open = r.onScreen() || (r.agent().equals(currentAgentId) && views.shows(r.session()));
+			boolean inTau = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow() != null; // a dialog of Tau's too
+			if (!(open && inTau && chatPanel.isShowing())) app.repliedElsewhere(r.agent(), r.session(), r.failed(), r.millis());
+		});
 		chatPanel.onAsking(ids -> {
 			lastAsking = ids;
 			showAgentsActivity();
@@ -2418,11 +2424,18 @@ public final class MainWindow extends JFrame {
 		}
 	}
 
-	/** A short message beside the Inbox, which goes by itself; a click on it opens the Inbox on {@code item}. */
-	public void showAlert(String text, boolean urgent, String item) {
-		JComponent near = (rail != null && rail.isShowing()) ? rail.item(Destination.INBOX) : navBar;
-		tau.ui.components.Toast.tell(near, text, urgent ? "circle-alert" : "inbox",
-			urgent ? tau.ui.components.Tone.ERROR : tau.ui.components.Tone.ACCENT, () -> showInbox(item));
+	/** A short message beside the Inbox, or beside Home for a chat's, which goes by itself; a click on it opens what {@code alert} tells of. */
+	public void showAlert(String text, boolean urgent, tau.ui.inbox.Alerts.Alert alert) {
+		Destination from = (alert.chat() == null) ? Destination.INBOX : Destination.HOME;
+		JComponent near = (rail != null && rail.isShowing()) ? rail.item(from) : navBar;
+		tau.ui.components.Toast.tell(near, text, urgent ? "circle-alert" : from.icon,
+			urgent ? tau.ui.components.Tone.ERROR : tau.ui.components.Tone.ACCENT, () -> open(alert));
+	}
+
+	/** Opens what {@code alert} tells of: a chat, an Inbox item, or the Inbox alone. */
+	public void open(tau.ui.inbox.Alerts.Alert alert) {
+		if (alert.chat() != null) openConversation(alert.chat().agent(), alert.chat().session());
+		else showInbox(alert.item());
 	}
 
 	/** The name screen for an owner whose setup stopped before a name was saved. */

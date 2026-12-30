@@ -936,6 +936,26 @@ public final class ChatPanel extends JPanel {
 		readAloud.stop();
 	}
 
+	/**
+	 * The end of a wait for a reply to a message sent here: the reply, or its
+	 * failure, with how long it took. {@code onScreen} is whether the panel
+	 * still shows the chat as it was sent from.
+	 */
+	public record Replied(String agent, String session, boolean failed, long millis, boolean onScreen) {
+	}
+
+	private Consumer<Replied> replied = r -> {
+	};
+
+	/**
+	 * Has {@code listener} told, on the event thread, of each reply to a message
+	 * sent here and of each that failed, whichever chat is on screen by then. A
+	 * reply the owner stopped, or stopped waiting for, is not told of.
+	 */
+	public void onReplied(Consumer<Replied> listener) {
+		replied = listener;
+	}
+
 	/** Called after a successful send has committed and returned its session id. */
 	public void setConversationCommittedListener(Consumer<String> listener) {
 		conversationCommitted = (listener != null) ? listener : ignored -> {
@@ -1684,7 +1704,7 @@ public final class ChatPanel extends JPanel {
 	private void deliver(String text, ACell message) {
 		ChatSession s = session;
 		if (s == null) return;
-		long version = bindingVersion;
+		long version = bindingVersion, sent = System.nanoTime();
 		// Sent mid-reply, it waits in the venue's queue until the turn in progress ends.
 		SessionHistory.Message shown = new SessionHistory.Message("user", text, SessionHistory.originOf(message), busy);
 		addMessage(shown);
@@ -1728,7 +1748,13 @@ public final class ChatPanel extends JPanel {
 					failure = e;
 				}
 				if (failure != null) accepted.completeExceptionally(failure);
-				if (session != s || bindingVersion != version) return;
+				boolean onScreen = session == s && bindingVersion == version;
+				if (!(failure instanceof CancellationException)) {
+					String sid = (reply != null) ? reply.sessionId() : accepted.isCompletedExceptionally() ? null : accepted.getNow(null);
+					replied.accept(new Replied(s.config().agentId(), sid, failure != null,
+						java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - sent), onScreen));
+				}
+				if (!onScreen) return;
 				endSlowReplyWatch();
 				busy = false;
 				acceptedSession = null;

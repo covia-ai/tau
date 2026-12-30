@@ -48,6 +48,8 @@ public final class Alerts implements InboxBinding.Arrivals {
 		SECURITY("alerts.security"),
 		/** New posts in a room, which are told of from the room and never reach the Inbox. */
 		ROOMS("alerts.rooms"),
+		/** A reply in a chat the owner isn't looking at, whose record is the chat and never the Inbox. */
+		CHATS("alerts.chats"),
 		/** The one summary of what waits, on unlocking. */
 		SUMMARY("alerts.summary");
 
@@ -70,8 +72,19 @@ public final class Alerts implements InboxBinding.Arrivals {
 		}
 	}
 
-	/** One alert: who or what it is from, what it says, and the item it opens ({@code owner/id}), or null for the Inbox itself. */
-	public record Alert(String title, String text, String item, Kind kind) {
+	/**
+	 * One alert: who or what it is from, what it says, and what it opens: the
+	 * {@code chat} it names, else the {@code item} ({@code owner/id}), or the
+	 * Inbox itself where both are null.
+	 */
+	public record Alert(String title, String text, String item, Kind kind, Chat chat) {
+		Alert(String title, String text, String item, Kind kind) {
+			this(title, text, item, kind, null);
+		}
+	}
+
+	/** One of the owner's chats. */
+	public record Chat(String agent, String session) {
 	}
 
 	/** The app's side: where the owner is, how agents are named, and showing an alert there. */
@@ -148,6 +161,29 @@ public final class Alerts implements InboxBinding.Arrivals {
 			InboxBinding.key(notice), notice.kind());
 		if (notice.kind() == Kind.SECURITY) show(alert); // never held back
 		else tell(notice.owner() + "/" + notice.from(), alert);
+	}
+
+	/** A reply that took less than this gives no desktop notification: the owner has hardly looked away. */
+	static final long QUICK_MILLIS = 15_000;
+
+	/**
+	 * A reply to a message the owner sent from the window, or its failure, in a
+	 * chat they aren't looking at. Told once for each and never grouped, since
+	 * each answers one message of theirs and opens its own chat. The chat's
+	 * {@code title}, which may be the owner's own words, stays in the window.
+	 */
+	public void replied(Chat chat, String title, boolean failed, long millis) {
+		if (!delivery.wants(About.CHATS)) return;
+		Where where = delivery.where();
+		boolean inside = where == Where.INBOX || where == Where.IN_APP; // the Inbox holds nothing of a chat's
+		if (!inside && !failed && millis < QUICK_MILLIS) return;
+		if (where == Where.LOCKED) {
+			show(new Alert(tau.Tau.APP_NAME, "", null, Kind.NEWS));
+			return;
+		}
+		boolean named = inside && title != null && !delivery.isPrivate(chat.agent());
+		delivery.show(new Alert(delivery.name(chat.agent()) + (failed ? " couldn't reply" : " has replied"), named ? title : "",
+			null, Kind.NEWS, chat), inside ? Where.IN_APP : where);
 	}
 
 	/** Who has news, told apart as on the notice's card: only Tau's own notice goes by Tau's name alone. */

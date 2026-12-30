@@ -98,7 +98,9 @@ Do these in order on each machine. Time the first one.
    opens that item, and answering it lets the work go on. Lock Tau and repeat:
    the alert says nothing of what it is about. With Tau in front the request
    shows in the window instead
-   ([NOTIFICATIONS.md](NOTIFICATIONS.md)).
+   ([NOTIFICATIONS.md](NOTIFICATIONS.md)). Then ask for something that takes
+   more than 15 seconds and switch application again: the alert names the agent
+   and not the chat, and pressing it opens the chat with the reply.
 8. Turn on the tray options under *Settings → General*. Minimise, close, hide
    and bring Tau back from the tray icon; *Exit* in its menu quits.
 9. Start a second Tau while the first is running. It offers to take over, and

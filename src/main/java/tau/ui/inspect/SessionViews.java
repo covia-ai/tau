@@ -427,6 +427,11 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		if (feed != null) feed.refresh();
 	}
 
+	/** Whether conversation {@code id} is the one open. */
+	public boolean shows(String id) {
+		return id != null && id.equals(sessionId);
+	}
+
 	/** Select immediately, invalidating the previous transcript's pending work. */
 	public void openSession(String id) {
 		if (session == null || id == null || Objects.equals(id, sessionId)) return;

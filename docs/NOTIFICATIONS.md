@@ -167,7 +167,8 @@ item as urgent.
 | Something is stopped until the owner fixes it | notice, until fixed | once, when it starts |
 | An agent has news, such as a finished task | notice | once, grouped by agent |
 | Something small was skipped, such as a page in a run with nobody there | notice | none; it waits in the Inbox |
-| A room has new posts, or a chat finished in the background | none; the room or chat is the record | once, grouped |
+| A room has new posts | none; the room is the record | once, grouped |
+| A reply comes, or fails, in a chat the owner isn't looking at | none; the chat is the record | once for each message sent from Tau's window |
 
 How the alert appears depends on where the owner is:
 
@@ -180,12 +181,19 @@ How the alert appears depends on where the owner is:
 - **Tau was closed, or the owner was away:** one summary on unlocking, such as
   "2 waiting for you, 1 expired, 3 notices".
 
+An alert of a reply opens its chat. In the window it names the agent and the
+chat; on the desktop only the agent, since a chat's title may be the owner's own
+words, and only for a failure or a reply that took 15 seconds or more. None
+comes for a reply the owner stopped, for work a schedule or an outside tool
+started, or for a message sent while the agent was still answering the one
+before it.
+
 The owner turns each kind of alert on or off in *Settings → General → Alerts*:
-requests, things to fix, news, security notices, new posts in rooms, and the
-summary on unlocking. All are on to begin with. Off means no alert on the
+requests, things to fix, news, security notices, new posts in rooms, replies in
+other chats, and the summary on unlocking. All are on to begin with. Off means no alert on the
 desktop or in the window: for requests, neither on arrival nor before one
 lapses, and the summary leaves out the kinds that are off. The item itself still waits in
-the Inbox, or in its room, and still counts there. None of Tau's operations
+the Inbox, its room or its chat, and still counts there. None of Tau's operations
 changes these.
 
 Quiet hours are the computer's own do-not-disturb setting; Tau adds none. An
