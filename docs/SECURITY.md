@@ -109,10 +109,12 @@ Covia/Convex runtime. Versions are in `pom.xml`. The SHA-256 derivation is
 used only with a uniformly random seed and is not a password KDF; Etch then
 performs its own domain-separated HKDF derivations.
 
-Assistants read this chain in brief from the `recovery-phrase` skill
+Assistants read Tau's part of this chain from the `recovery-phrase` skill
 ([SKILLS.md](SKILLS.md#the-shipped-library)), and the store's part of it from
-`etch`. A change to a construction or a parameter here changes those skills in
-the same commit.
+`etch`. How BIP39, SLIP-0010 and a venue's storage encryption work inside is in
+Covia's `bip39-details`, `slip10` and `storage-encryption`, which those two
+name as children. A change here to something Tau chose changes Tau's two
+skills in the same commit.
 
 ### Etch confidentiality and integrity boundary
 
