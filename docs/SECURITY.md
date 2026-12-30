@@ -74,8 +74,8 @@ login passphrase + vault.salt
 New installations generate twelve words; import and recovery also accept
 the other standard lengths, up to twenty-four; a phrase entered where a store
 already exists must open it before the identity is saved, and there a
-shorter BIP39 phrase is taken too. The BIP39 passphrase is empty, so there is
-no "25th word". The recovery phrase is a bearer-equivalent master secret and
+shorter phrase of three, six or nine words, made the same way, is taken too.
+The BIP39 passphrase is empty, so there is no "25th word". The recovery phrase is a bearer-equivalent master secret and
 belongs offline. The raw seed can be revealed under *Settings → Identity*
 behind the vault passphrase; it reproduces the identity and the store key but
 cannot be turned back into the phrase. A passphrase remembered in plaintext
