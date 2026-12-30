@@ -42,9 +42,10 @@ import tau.SharedVenue;
  * {@code ComparedSkills [--record] [folder of kept copies]}. It exits with 0
  * when every skill is as kept, and with 1 when one is not or the check could
  * not run. It compares with the Covia this checkout builds on, so a run by
- * hand needs Covia's develop installed afresh, as the Platforms workflow has. {@code --record} keeps Covia's text as it is now, which is the last
- * step of comparing, never a way past it.
- * {@code docs/SKILL_DISCOVERY.md} has what to do with a change.</p>
+ * hand needs Covia's develop installed afresh, as the Platforms workflow has.
+ * {@code --record} keeps Covia's text as it is now, which is the last step of
+ * comparing, never a way past it. {@code docs/SKILL_DISCOVERY.md} has what to
+ * do with a change.</p>
  */
 public final class ComparedSkills {
 
