@@ -103,7 +103,7 @@ public final class OrbitPainter {
 	 * @param access    how it acts, in words ("your identity", "token release-bot", "private room")
 	 * @param colourKey the key its identity colour comes from, as on the Peers map
 	 * @param tokenName the access token it came through, or null; never an identity fingerprint
-	 * @param refused   for a refusal, the permission that was missing ("room/post"), else null
+	 * @param refused   for a refusal, the permission that was missing ("social/room/post"), else null
 	 */
 	public record Planet(String id, String name, Kind kind, State state, String access, String colourKey, String tokenName,
 			String refused) {
@@ -124,7 +124,7 @@ public final class OrbitPainter {
 			return new Planet(id, name, kind, next, access, colourKey, tokenName, next == State.REFUSED ? refusedPermission : null);
 		}
 
-		/** Its state as its label says it: "waiting on you", "refused: room/post"; null when idle. */
+		/** Its state as its label says it: "waiting on you", "refused: social/room/post"; null when idle. */
 		public String stateWords() {
 			if (state == State.REFUSED) return (refused == null || refused.isBlank()) ? "refused" : "refused: " + refused;
 			return state.words;

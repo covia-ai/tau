@@ -184,10 +184,9 @@ class AssistantScopeTest {
 		allowed("v/ops/hitl/list", Maps.empty(), tau);
 		allowed("v/ops/notify/send", Maps.of("type", "task.finished", "name", "Done", "key", "scope"), tau);
 		allowed("v/ops/notify/withdraw", Maps.of("key", "scope"), tau);
-		String room = "scope-" + System.nanoTime();
-		allowed("v/ops/room/create", Maps.of("room", room), tau);
-		allowed("v/ops/room/post", Maps.of("room", room, "text", "Hello, room"), tau);
-		allowed("v/ops/room/read", Maps.of("room", room), tau);
+		String room = convex.core.lang.RT.getIn(run("v/ops/social/room/create", Maps.of("name", "scope"), tau), "room").toString();
+		allowed("v/ops/social/room/post", Maps.of("room", room, "text", "Hello, room"), tau);
+		allowed("v/ops/social/room/read", Maps.of("room", room), tau);
 	}
 
 	@Test

@@ -160,7 +160,8 @@ public final class DemoShots {
 
 		// Two connected tools with neutral names: writer posts in rooms, notes-sync only reads.
 		tau.Tokens tokens = new tau.Tokens(engine, meS);
-		String writerKey = tokens.create("writer", TokenPreset.COLLABORATE.scope("launch-week")).bearer();
+		String launchRoom = new tau.rooms.Rooms(engine, me).create("launch-week", "Getting next week's release out", false, false).id();
+		String writerKey = tokens.create("writer", TokenPreset.COLLABORATE.scope(launchRoom)).bearer();
 		String notesKey = tokens.create("notes-sync", TokenPreset.READ_ONLY.scope(tauId)).bearer();
 		var lookup = ((covia.adapter.token.TokenAdapter) engine.getAdapter(covia.adapter.token.TokenAdapter.NAME)).tokens();
 		RequestContext writer = engine.tokenContext(lookup.lookup(writerKey));
@@ -174,14 +175,13 @@ public final class DemoShots {
 		ScreenShots.waitFor(() -> textShowing(window, "I asked Scout") ? Boolean.TRUE : null, 60_000);
 
 		// A room where you, Tau, scout and writer work on the week.
-		new tau.rooms.Rooms(engine, me).create("launch-week", "Getting next week's release out", false, false, null, null);
-		post(engine, self, "launch-week", "Release notes are due Wednesday. Scout, can you keep an eye on the order?");
-		post(engine, scout, "launch-week", "Yes. Pull request reviews first, then the notes, then the demo run-through.");
-		post(engine, writer, "launch-week", "I have a first draft of the notes' introduction. Shall I post it here?");
-		post(engine, self, "launch-week", "Please do.");
-		post(engine, writer, "launch-week", "Here it is: this build makes rooms easier to follow and the Inbox quicker "
+		post(engine, self, launchRoom, "Release notes are due Wednesday. Scout, can you keep an eye on the order?");
+		post(engine, scout, launchRoom, "Yes. Pull request reviews first, then the notes, then the demo run-through.");
+		post(engine, writer, launchRoom, "I have a first draft of the notes' introduction. Shall I post it here?");
+		post(engine, self, launchRoom, "Please do.");
+		post(engine, writer, launchRoom, "Here it is: this build makes rooms easier to follow and the Inbox quicker "
 			+ "to answer.");
-		post(engine, tau, "launch-week", "Thanks, writer. I'll add it to the notes draft when Sam has read it.");
+		post(engine, tau, launchRoom, "Thanks, writer. I'll add it to the notes draft when Sam has read it.");
 
 		// notes-sync, which may only read, tries a write: the venue refuses it and names the missing permission.
 		String refusal = null;
@@ -802,7 +802,7 @@ public final class DemoShots {
 	}
 
 	private static void post(Engine engine, RequestContext ctx, String room, String text) throws Exception {
-		engine.jobs().invokeInternal("v/ops/room/post", Maps.of("room", room, "text", text), ctx).get(20, TimeUnit.SECONDS);
+		engine.jobs().invokeInternal("v/ops/social/room/post", Maps.of("room", room, "text", text), ctx).get(20, TimeUnit.SECONDS);
 	}
 
 	/** A request to you from {@code ctx}, left open: its job waits for your answer, so it is not awaited. */

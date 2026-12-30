@@ -30,7 +30,7 @@ class PrivateAgentCapsTest {
 	/** Abilities a private agent must never hold, on any resource. */
 	private static final List<String> FORBIDDEN_ABILITIES = List.of("secret/use", "secret/extract", "secret/write",
 		"oauth/use", "oauth/connect", "claudecode/run", "agent/request", "agent/message", "agent/create",
-		"agent/write", "agent/fork", "mcp/manage", "mcp/token", "room/post", "room/create", "schedule/manage",
+		"agent/write", "agent/fork", "mcp/manage", "mcp/token", "social/room/post", "social/room/create", "schedule/manage",
 		"outbound/any", "asset/store");
 
 	@Test

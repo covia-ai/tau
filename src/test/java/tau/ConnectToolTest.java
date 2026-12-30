@@ -257,7 +257,7 @@ class ConnectToolTest {
 		assertTrue(TokenPreset.scoped().contains(ConnectTool.DEFAULT_PRESET), "the default is offered");
 		assertFalse(ConnectTool.DEFAULT_PRESET.asksTheAssistant(), "the default cannot hand the assistant work");
 		for (TokenPreset p : TokenPreset.values()) {
-			Tokens.Scope scope = p.scope(p == TokenPreset.COLLABORATE ? "release" : "Tau");
+			Tokens.Scope scope = p.scope(p == TokenPreset.COLLABORATE ? "a".repeat(32) : "Tau");
 			if (p == TokenPreset.UNRESTRICTED) continue; // the explicit one, behind Advanced
 			assertFalse(String.valueOf(scope.tools()).contains("claudecode"), p + " names no Claude Code tool");
 			assertFalse(String.valueOf(scope.caps()).contains("claudecode"), p + " grants nothing on Claude Code");

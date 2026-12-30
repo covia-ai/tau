@@ -27,7 +27,7 @@ class AskedTest {
 	@Test
 	void aMistypedNameIsUnknownNotTheNameItResembles() {
 		Rooms.Post typo = post(0, YOU, null, "@antigravity-collab- look");
-		assertEquals(List.of(new Asked.Ask("antigravity-collab-", 0, Asked.Kind.UNKNOWN)), Asked.in(typo, NAMES));
+		assertEquals(List.of(new Asked.Ask("antigravity-collab-", "0", Asked.Kind.UNKNOWN)), Asked.in(typo, NAMES));
 	}
 
 	@Test
@@ -38,7 +38,7 @@ class AskedTest {
 			post(2, YOU + ":g:Brightside", null, "looked"),
 			post(3, YOU + ":g:Improver", null, "@antigravity-collab over to you"));
 		List<Asked.Ask> waiting = Asked.waiting(posts, NAMES);
-		assertEquals(List.of(new Asked.Ask("antigravity-collab", 3, Asked.Kind.OUTSIDE)), waiting,
+		assertEquals(List.of(new Asked.Ask("antigravity-collab", "3", Asked.Kind.OUTSIDE)), waiting,
 			"Improver posted after being asked, so did Brightside; the token has not; Claude is nobody, so nobody waits");
 	}
 
@@ -46,7 +46,7 @@ class AskedTest {
 	void theOwnerIsAskedByUserNameAndAnswersOnlyInPerson() {
 		List<Rooms.Post> asked = List.of(post(0, YOU + ":g:Improver", null, "@Sam, approve?"),
 			post(1, YOU, "claude-code", "a token of yours is not you in person"));
-		assertEquals(List.of(new Asked.Ask("sam", 0, Asked.Kind.OWNER)), Asked.waiting(asked, NAMES));
+		assertEquals(List.of(new Asked.Ask("sam", "0", Asked.Kind.OWNER)), Asked.waiting(asked, NAMES));
 		List<Rooms.Post> answered = List.of(asked.get(0), asked.get(1), post(2, YOU, null, "yes"));
 		assertEquals(List.of(), Asked.waiting(answered, NAMES));
 	}
@@ -55,7 +55,7 @@ class AskedTest {
 	void aNameThatIsMoreThanOneIsFlaggedAndNeverAnswered() {
 		List<Rooms.Post> posts = List.of(post(0, YOU, null, "@twin?"), post(1, YOU + ":g:twin", null, "here"),
 			post(2, YOU, "Twin", "and here"));
-		assertEquals(List.of(new Asked.Ask("twin", 0, Asked.Kind.AMBIGUOUS)), Asked.in(posts.get(0), NAMES));
+		assertEquals(List.of(new Asked.Ask("twin", "0", Asked.Kind.AMBIGUOUS)), Asked.in(posts.get(0), NAMES));
 		assertEquals(List.of(), Asked.waiting(posts, NAMES), "told to whoever wrote it, and waited on by no one");
 	}
 
@@ -66,6 +66,6 @@ class AskedTest {
 	}
 
 	private static Rooms.Post post(long n, String from, String via, String text) {
-		return new Rooms.Post(n, n, from, via, text);
+		return new Rooms.Post(String.valueOf(n), n, from, via, text);
 	}
 }

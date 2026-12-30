@@ -60,7 +60,7 @@ public final class OrbitStills {
 			Mock m = MOCKS.get(i);
 			State st = LIVE.getOrDefault(m.name(), State.IDLE);
 			planets.add(new Planet(m.name(), m.name(), m.kind(), st, m.access(), m.name(),
-				m.kind() == Kind.CLIENT ? m.name() : null, st == State.REFUSED ? "room/post" : null));
+				m.kind() == Kind.CLIENT ? m.name() : null, st == State.REFUSED ? "social/room/post" : null));
 			if (st == State.ASKING) routes.add(new Route(m.name(), 0, false));
 		}
 		return new Model(planets, routes);

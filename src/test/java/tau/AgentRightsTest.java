@@ -41,8 +41,8 @@ class AgentRightsTest {
 		return AgentRights.ALL.stream().filter(r -> r.with().equals(with) && r.can().equals(can)).findFirst().orElseThrow();
 	}
 
-	private static final Right WRITE = right("w/", "crud/write"), MEMORY = right("w/memory", "crud/write"), POST = right("x/room/", "room/post"),
-		MAKE_ROOM = right("x/room/", "room/create"), STORE = right("a/", "asset/store"), CODE = right("claudecode/", "claudecode/run");
+	private static final Right WRITE = right("w/", "crud/write"), MEMORY = right("w/memory", "crud/write"), POST = right("x/social/room", "social/room/post"),
+		MAKE_ROOM = right("x/social/room", "social/room/create"), STORE = right("a/", "asset/store"), CODE = right("claudecode/", "claudecode/run");
 
 	@Test
 	void everyGrantOfTausOwnSetsIsAPermissionToChoose() {
@@ -134,16 +134,15 @@ class AgentRightsTest {
 		new ChatSession(venue.clientAs(owner.toString()), new AppConfig.Chat("helper", AppConfig.DEFAULT_OPERATION, AppConfig.ECHO_LLM_OPERATION,
 			"Echo."), "Sam").withCaps(AgentPermissions.ASSISTANT).ensureAgent();
 		RequestContext agent = venue.engine().context(owner, Principals.agentDID(owner, Strings.create("helper")));
-		String room = "rights-" + System.nanoTime();
+		String room = RT.getIn(run("v/ops/social/room/create", Maps.of("name", "rights"), agent), "room").toString();
 		ACell post = Maps.of("room", room, "text", "Good morning");
-		run("v/ops/room/create", Maps.of("room", room), agent);
 		run("v/ops/covia/write", Maps.of("path", "w/plan", "value", "one"), agent);
 
 		change(owner, Map.of(WRITE, Choice.ALLOWED, POST, Choice.ASKS, MAKE_ROOM, Choice.ASKS, STORE, Choice.ASKS));
 		run("v/ops/covia/write", Maps.of("path", "w/plan", "value", "two"), agent);
 		assertEquals(0, open(owner).size(), "an overwrite it is allowed asks nothing");
-		waits("v/ops/room/post", post, agent);
-		waits("v/ops/room/create", Maps.of("room", room + "-two"), agent);
+		waits("v/ops/social/room/post", post, agent);
+		waits("v/ops/social/room/create", Maps.of("name", room + "-two"), agent);
 		waits("v/ops/asset/store", Maps.of("metadata", Maps.of("name", "x")), agent);
 		List<Inbox.Request> cards = open(owner);
 		assertEquals(3, cards.size(), "a card for each");
@@ -151,12 +150,12 @@ class AgentRightsTest {
 		for (Inbox.Request card : cards) {
 			Inbox.answer(venue.clientAs(owner.toString()), card.id(), new Inbox.Answer(Map.of("ok", true), Map.of(), List.of(), null));
 		}
-		run("v/ops/room/post", post, agent);
+		run("v/ops/social/room/post", post, agent);
 
 		// A yes is for that call alone, and its card shows all the call is given, whatever fields it carries.
-		waits("v/ops/room/post", Maps.of("room", room, "text", "Something else", "overwrite", true), agent);
-		assertTrue(open(owner).stream().anyMatch(c -> c.description().contains("Something else") && c.description().contains("overwrite")));
-		waits("v/ops/room/create", Maps.of("room", room + "-open", "public", Vectors.of("read", "post")), agent);
+		waits("v/ops/social/room/post", Maps.of("room", room, "text", "Something else", "requestId", "retry-1"), agent);
+		assertTrue(open(owner).stream().anyMatch(c -> c.description().contains("Something else") && c.description().contains("retry-1")));
+		waits("v/ops/social/room/create", Maps.of("name", room + "-open", "public", Vectors.of("read", "post")), agent);
 		for (Inbox.Request card : open(owner)) Inbox.answer(venue.clientAs(owner.toString()), card.id(), new Inbox.Answer(Map.of("ok", false), Map.of(), List.of(), null));
 
 		// Asking first again takes back what was always allowed.
@@ -172,9 +171,9 @@ class AgentRightsTest {
 		for (String[] refused : new String[][] { { "v/ops/covia/write", "w/new" }, { "v/ops/covia/write", "w/memory" } }) {
 			assertThrows(Exception.class, () -> run(refused[0], Maps.of("path", refused[1], "value", "no"), agent), refused[1]);
 		}
-		assertThrows(Exception.class, () -> run("v/ops/room/post", Maps.of("room", room, "text", "Again"), agent));
+		assertThrows(Exception.class, () -> run("v/ops/social/room/post", Maps.of("room", room, "text", "Again"), agent));
 		change(owner, Map.of(MAKE_ROOM, Choice.ALLOWED));
-		assertThrows(Exception.class, () -> run("v/ops/room/create", Maps.of("room", room + "-mine", "public", Vectors.of("post")), agent),
+		assertThrows(Exception.class, () -> run("v/ops/social/room/create", Maps.of("name", room + "-mine", "public", Vectors.of("post")), agent),
 			"nor by opening a room of its own to everyone");
 		assertEquals(0, open(owner).size(), "off is refused, not asked");
 		assertThrows(IllegalStateException.class, () -> Tau.changeRights(venue, owner.toString(), "helper", false, true, Map.of(POST, Choice.ALLOWED)),

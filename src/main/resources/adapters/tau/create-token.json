@@ -21,12 +21,12 @@
 						"unrestricted",
 						"custom"
 					],
-					"description": "What its holder may do. read-only: read the owner's workspace. ask-assistant: also give one of the owner's agents tasks (name it in `agent`). collaborate: read, wait and post only in the room named in `room`. unrestricted: everything the owner can. custom: exactly `tools` and `caps`. Choose the narrowest that does the job."
+					"description": "What its holder may do. read-only: read the owner's workspace. ask-assistant: also give one of the owner's agents tasks (name it in `agent`). collaborate: read, wait and post only in the room identified by `room`. unrestricted: everything the owner can. custom: exactly `tools` and `caps`. Choose the narrowest that does the job."
 				},
 				"room": {
 					"type": "string",
-					"pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
-					"description": "Required for collaborate only. Choose an existing room belonging to the owner's account."
+					"pattern": "^[0-9a-f]{32}$",
+					"description": "Required for collaborate only. Use the ID of an existing room belonging to the owner's account."
 				},
 				"agent": {
 					"type": "string",

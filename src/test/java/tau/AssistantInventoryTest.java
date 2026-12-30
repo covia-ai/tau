@@ -105,7 +105,7 @@ class AssistantInventoryTest {
 		Map.entry("v/ops/mcp/", "token list; tool listing runs operations"),
 		Map.entry("v/ops/token/", "token list, read under x/token"),
 		Map.entry("v/ops/ucan/", "verifying runs operations"),
-		Map.entry("v/ops/room/", "room create, post and read"));
+		Map.entry("v/ops/social/room/", "room create, post and read"));
 
 	@Test
 	void everyToolTheSkillsBringIsPlaced() throws Exception {

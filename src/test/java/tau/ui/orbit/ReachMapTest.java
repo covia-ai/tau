@@ -37,8 +37,8 @@ class ReachMapTest {
 	@Test
 	void eachPresetReachesWhatItsToolsAndPermissionsGive() {
 		assertEquals(List.of("Your workspace (dashed)"), labels(ReachMap.reach(TokenPreset.READ_ONLY.scope("tau"), id -> id)));
-		assertEquals(List.of("Room tau (solid)"),
-			labels(ReachMap.reach(TokenPreset.COLLABORATE.scope("tau"), id -> id)));
+		assertEquals(List.of("Room aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa (solid)"),
+			labels(ReachMap.reach(TokenPreset.COLLABORATE.scope("a".repeat(32)), id -> id)));
 		assertEquals(List.of("Ask Tau (solid)", "Your jobs (dashed)", "Your workspace (dashed)"),
 			labels(ReachMap.reach(TokenPreset.ASK_ASSISTANT.scope("tau"), id -> "Tau")));
 		assertEquals(List.of("Everything you can do (solid)"), labels(ReachMap.reach(TokenPreset.UNRESTRICTED.scope("tau"), id -> id)),
@@ -48,7 +48,7 @@ class ReachMapTest {
 	@Test
 	void aPermissionWithoutAToolToUseItReachesNothing() {
 		Tokens.Scope roomsButNoTools = new Tokens.Scope(Vectors.of(Strings.create("v/ops/covia/read")),
-			Vectors.of(Capability.create(Strings.create("x/room"), Strings.create("room/post")),
+			Vectors.of(Capability.create(Strings.create("x/social/room"), Strings.create("social/room/post")),
 				Capability.create(Strings.create("w/notes/"), Capability.CRUD_READ)));
 		assertEquals(List.of("Your workspace · notes/ (dashed)"), labels(ReachMap.reach(roomsButNoTools, id -> id)),
 			"no room tool, so no room; the path prefix shows");
@@ -58,7 +58,7 @@ class ReachMapTest {
 	@Test
 	void readOnlyAccessIsNeverSolid() {
 		for (TokenPreset p : TokenPreset.values()) {
-			for (Line l : ReachMap.reach(p.scope("tau"), id -> id)) {
+			for (Line l : ReachMap.reach(p.scope(p == TokenPreset.COLLABORATE ? "b".repeat(32) : "tau"), id -> id)) {
 				if (l.target().kind() == ReachMap.Kind2.WORKSPACE && p != TokenPreset.UNRESTRICTED) {
 					assertFalse(l.change(), p + " only reads the workspace");
 				}
@@ -71,11 +71,11 @@ class ReachMapTest {
 
 	@Test
 	void anExpiredTokenIsGreyedAndSaysSo() {
-		Token expired = new Token("old", NOW - 1, ReachMap.reach(TokenPreset.COLLABORATE.scope("tau"), id -> id));
+		Token expired = new Token("old", NOW - 1, ReachMap.reach(TokenPreset.COLLABORATE.scope("a".repeat(32)), id -> id));
 		assertEquals("expired", expired.expiry(NOW));
 		assertEquals("expires in 28 days", new Token("t", NOW + 28 * Times.DAY + 1000, List.of()).expiry(NOW));
 		assertEquals("until revoked", new Token("t", null, List.of()).expiry(NOW));
-		assertTrue(ReachMap.spoken(expired, NOW).startsWith("old, expired: can post Room tau"));
+		assertTrue(ReachMap.spoken(expired, NOW).startsWith("old, expired: can post Room aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"));
 
 		// Its lines are drawn faint: well under a live token's.
 		int faint = strongest(new Token("old", NOW - 1, expired.lines())), live = strongest(new Token("old", null, expired.lines()));
@@ -97,13 +97,13 @@ class ReachMapTest {
 
 	@Test
 	void theFirstSolidLineCarriesItsVerb() {
-		Token t = new Token("writer", null, ReachMap.reach(TokenPreset.COLLABORATE.scope("tau"), id -> id));
+		Token t = new Token("writer", null, ReachMap.reach(TokenPreset.COLLABORATE.scope("a".repeat(32)), id -> id));
 		assertEquals("can post", t.lines().get(0).target().verb());
 	}
 
 	@Test
 	void thePanelIsSizedToItsTokensAndTheirLinesNeverShareAStart() {
-		Token a = new Token("writer", null, ReachMap.reach(TokenPreset.COLLABORATE.scope("tau"), id -> id));
+		Token a = new Token("writer", null, ReachMap.reach(TokenPreset.COLLABORATE.scope("a".repeat(32)), id -> id));
 		Token b = new Token("notes-sync", null, ReachMap.reach(TokenPreset.READ_ONLY.scope("tau"), id -> id));
 		int edge = ReachMap.TOP + ReachMap.HEAD;
 		assertEquals(edge + ReachMap.ROW + edge + ReachMap.LEGEND, ReachMap.height(ReachMap.Model.of(List.of(a, b))),

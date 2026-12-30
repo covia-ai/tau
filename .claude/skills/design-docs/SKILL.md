@@ -43,7 +43,7 @@ guide and points here.
 | `docs/NAVIGATION.md` | moving between screens: one history, Back and breadcrumbs, the address every place has, what counts as a step |
 | `docs/JOBS.md` | the Jobs page: Covia's `Jobs` and `JobRecord` as its model, time ranges by seek, rows built only on screen, actions, known limits |
 | `docs/INBOX.md` | the Inbox: where requests and notices come from, observing whatever is on screen, one projection for cards, badge, tray mark and alerts, answering |
-| `docs/ROOMS.md` | collaboration rooms: posts and reading, waiting, rights and public rooms, the owner as moderator, telling the owner, letting an outside agent in |
+| `docs/ROOMS.md` | Convex Social rooms through Covia, replies, following late posts, rights, alerts and outside tools |
 | `docs/CHARACTER.md` | the τ character: its art named at run time and the glyph without it, beats and poses, sizes and motion, where it shows and never shows |
 | `docs/REMOTE_AGENTS.md` | remote agents and their envoys: making one as the assistant, Tau's record of it, what an envoy and its token reach, renewing and ending, reaching the venue over Tailscale, linked agents the venue reaches over A2A, known limits |
 | `docs/P2P_TRIAL.md` | two-Home P2P trial, test results, local snapshots and the identity question |
@@ -57,7 +57,7 @@ Designs that are not built yet are in `docs/proposals/`:
 |---|---|
 | `docs/proposals/PAYMENTS.md` | how a payment will settle a payable the treasury recorded first, so it is paid at most once |
 | `docs/proposals/NETWORK.md` | target state once venues meet venues |
-| `docs/proposals/SHARED_ROOMS.md` | Convex Social rooms through Covia, local access, following late posts and sharing between Homes |
+| `docs/proposals/SHARED_ROOMS.md` | sharing a room between Homes and testing offline delivery |
 | `docs/proposals/PEERS.md` | the Peers map: peer data versus map settings, where nodes come from, the steps from preview to live nodes |
 | `docs/proposals/TRUST.md` | proposed trust standings for external message routes: standings, who raises and lowers them, Thor and suspicion, the requirements on the venue, skills and protocols |
 | `docs/proposals/ADVANCED_MEMORY.md` | proposals for tiered, provenance-gated memory with consolidation, recall and intents |

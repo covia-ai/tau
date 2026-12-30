@@ -150,13 +150,11 @@ public final class ScreenBench {
 		var tokens = new tau.Tokens(engine, meS);
 		List<RequestContext> tools = new ArrayList<>();
 		var lookup = ((covia.adapter.token.TokenAdapter) engine.getAdapter(covia.adapter.token.TokenAdapter.NAME)).tokens();
-		for (int k = 0; k < 2 * scale; k++) {
-			tools.add(engine.tokenContext(lookup.lookup(tokens.create("tool-" + k, tau.TokenPreset.COLLABORATE.scope("room-" + k)).bearer())));
-		}
 		for (int r = 0; r < 2 * scale; r++) {
-			new tau.rooms.Rooms(engine, me).create("room-" + r, "Talk about " + r, false, false, null, null);
+			String room = new tau.rooms.Rooms(engine, me).create("room-" + r, "Talk about " + r, false, false).id();
+			tools.add(engine.tokenContext(lookup.lookup(tokens.create("tool-" + r, tau.TokenPreset.COLLABORATE.scope(room)).bearer())));
 			for (int p = 0; p < 10 * scale; p++) {
-				engine.jobs().invokeInternal("v/ops/room/post", Maps.of("room", "room-" + r, "text", "Post " + p + ". " + reply),
+				engine.jobs().invokeInternal("v/ops/social/room/post", Maps.of("room", room, "text", "Post " + p + ". " + reply),
 					p % 2 == 0 ? self : tools.get(r)).get(20, TimeUnit.SECONDS);
 			}
 		}

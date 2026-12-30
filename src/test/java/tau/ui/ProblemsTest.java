@@ -145,7 +145,7 @@ class ProblemsTest {
 		assertFalse(Problems.classify("401 Unauthorized").calm(), "a refused model key is a fault");
 		assertTrue(p.line().contains("secret/use"), "the refused ability is named: " + p.line());
 		Problems.Problem room = Problems.classify("This request may not post in room ci-watch");
-		assertEquals("room/post", room.ability());
+		assertEquals("social/room/post", room.ability());
 		assertEquals("room ci-watch", room.resource());
 		try (var logs = ExpectedLogs.warn(Problems.class, "problem")) {
 			Problems.Problem typed = Problems.describe(new CompletionException(new AuthException("Capability denied: "

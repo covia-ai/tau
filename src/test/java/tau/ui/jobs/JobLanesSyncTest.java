@@ -41,7 +41,7 @@ class JobLanesSyncTest {
 		index = put(index, NOW - 50 * Times.MINUTE, "COMPLETE", OWNER + ":g:writer", null, "writer");
 		index = put(index, NOW - 40 * Times.MINUTE, "INPUT_REQUIRED", OWNER + ":g:scout", null, "scout");
 		index = put(index, NOW - 30 * Times.MINUTE, "FAILED", OWNER + ":g:scout",
-			"Capability denied: requires room/post on launch-week.", "scout");
+			"Capability denied: requires social/room/post on launch-week.", "scout");
 		index = put(index, NOW - 20 * Times.MINUTE, "STARTED", OWNER, null, null);
 		index = put(index, NOW - 10 * Times.MINUTE, "COMPLETE", "did:key:z6Mkother", null, null);
 		index = put(index, NOW - 5 * Times.HOUR, "COMPLETE", OWNER, null, null);
@@ -67,7 +67,7 @@ class JobLanesSyncTest {
 		assertEquals(JobLanes.Who.MAIN, m.lanes().get(0).who(), "Tau's own lane is drawn with the core");
 		assertEquals(5, m.bars().size(), "the job five hours ago is outside the window");
 		JobLanes.Bar refused = m.bars().stream().filter(b -> b.mark() == JobLanes.Mark.REFUSED).findFirst().orElseThrow();
-		assertEquals("refused: room/post", refused.pill(), "a failure that was a refusal says what was missing");
+		assertEquals("refused: social/room/post", refused.pill(), "a failure that was a refusal says what was missing");
 		assertEquals("Failed", refused.status(), "while its status stays the list's word");
 		assertTrue(m.bars().stream().anyMatch(b -> b.mark() == JobLanes.Mark.WAITING && b.end() == 0), "waiting reaches now");
 	}
@@ -77,10 +77,10 @@ class JobLanesSyncTest {
 		Blob id = covia.grid.Job.lowestIDAt(NOW);
 		AMap<AString, ACell> failed = Maps.of("status", "FAILED", "created", NOW, "updated", NOW, "op", "v/ops/test/echo", "caller", OWNER, "error", "x");
 		AMap<AString, ACell> refused = failed.assoc(Fields.ERROR_CODE, convex.core.data.Strings.create(CapabilityDeniedException.CODE))
-			.assoc(Fields.INFO, Maps.of(Fields.ABILITY, "room/post"));
+			.assoc(Fields.INFO, Maps.of(Fields.ABILITY, "social/room/post"));
 		assertEquals(JobLanes.Mark.FAILED, JobsScreen.mark(JobList.project(id, failed, OWNER)));
 		assertEquals(JobLanes.Mark.REFUSED, JobsScreen.mark(JobList.project(id, refused, OWNER)));
-		assertEquals("room/post", JobsScreen.refusedAbility(JobList.project(id, refused, OWNER)));
+		assertEquals("social/room/post", JobsScreen.refusedAbility(JobList.project(id, refused, OWNER)));
 	}
 
 	@Test

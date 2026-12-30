@@ -97,10 +97,10 @@ class PrivilegesTest {
 	void collaborateNeedsOneExistingRoomOfTheOwnersBeforeApproval() throws Exception {
 		AString owner = asking("privileges-rooms");
 		AString other = asking("privileges-other-rooms");
-		new tau.rooms.Rooms(engine(), other.toString()).create("someone-elses", "", true, true, null, null);
+		String theirs = new tau.rooms.Rooms(engine(), other.toString()).create("someone-elses", "", true, true).id();
 		AMap<AString, ACell> input = reader("guest").assoc(Strings.create("access"), Strings.create("collaborate"));
 		refused(InvalidInputException.class, () -> through(Odin.GOD, owner, TokenOperations.OP_CREATE, input));
-		for (String room : List.of("missing", "someone-elses")) {
+		for (String room : List.of("0".repeat(32), theirs)) {
 			refused(InvalidInputException.class, () -> through(Odin.GOD, owner, TokenOperations.OP_CREATE,
 				input.assoc(Strings.create("room"), Strings.create(room))));
 		}
@@ -111,30 +111,30 @@ class PrivilegesTest {
 	void approvalForOneRoomDoesNotCoverAnother() throws Exception {
 		AString owner = asking("privileges-choose-room");
 		var rooms = new tau.rooms.Rooms(engine(), owner.toString());
-		rooms.create("first-choice", "", false, false, null, null);
-		rooms.create("second-choice", "", false, false, null, null);
-		AMap<AString, ACell> first = Maps.of("name", "visitor", "access", "collaborate", "room", "first-choice");
+		String firstRoom = rooms.create("first-choice", "", false, false).id();
+		String secondRoom = rooms.create("second-choice", "", false, false).id();
+		AMap<AString, ACell> first = Maps.of("name", "visitor", "access", "collaborate", "room", firstRoom);
 		refused(AuthException.class, () -> through(Odin.GOD, owner, TokenOperations.OP_CREATE, first));
 		answer(owner, true);
 		refused(AuthException.class, () -> through(Odin.GOD, owner, TokenOperations.OP_CREATE,
-			first.assoc(Strings.create("room"), Strings.create("second-choice"))));
+			first.assoc(Strings.create("room"), Strings.create(secondRoom))));
 		answer(owner, false);
 		assertTrue(names(owner).isEmpty());
 		through(Odin.GOD, owner, TokenOperations.OP_CREATE, first);
-		assertEquals(TokenPreset.COLLABORATE.scope("first-choice"), Tokens.scope(token(owner, "visitor")));
+		assertEquals(TokenPreset.COLLABORATE.scope(firstRoom), Tokens.scope(token(owner, "visitor")));
 	}
 
 	@Test
 	void odinMakesATokenOnceTheOwnerApprovesThatVeryOne() throws Exception {
 		AString owner = asking("privileges-create");
-		new tau.rooms.Rooms(engine(), owner.toString()).create("invitation", "", false, false, null, null);
+		String invitation = new tau.rooms.Rooms(engine(), owner.toString()).create("invitation", "", false, false).id();
 		AMap<AString, ACell> laptop = reader("laptop").assoc(Strings.create("days"), RT.cvm(7L));
 		refused(AuthException.class, () -> through(Odin.GOD, owner, TokenOperations.OP_CREATE, laptop));
 		assertEquals(List.of(), names(owner), "nothing is made while it waits");
 		answer(owner, true); // and that is the one card: the bridge raises no second
 
 		refused(AuthException.class, () -> through(Odin.GOD, owner, TokenOperations.OP_CREATE,
-			laptop.assoc(Strings.create("access"), Strings.create("collaborate")).assoc(Strings.create("room"), Strings.create("invitation"))));
+			laptop.assoc(Strings.create("access"), Strings.create("collaborate")).assoc(Strings.create("room"), Strings.create(invitation))));
 		answer(owner, false);
 		assertEquals(List.of(), names(owner), "a yes to one token is no yes to a wider one");
 
@@ -277,7 +277,7 @@ class PrivilegesTest {
 	@Test
 	void aGodGivesUnaskedOnlyReadingTheWorkspace() throws Exception {
 		AString owner = asking("privileges-beyond-god");
-		new tau.rooms.Rooms(engine(), owner.toString()).create("poster", "", false, false, null, null);
+		String posterRoom = new tau.rooms.Rooms(engine(), owner.toString()).create("poster", "", false, false).id();
 		app().saveWho(owner, Privilege.CREATE_TOKENS, Who.GODS);
 		through(Odin.GOD, owner, TokenOperations.OP_CREATE, custom("notes", "w/notes"));
 		assertNotNull(token(owner, "notes"));
@@ -290,13 +290,13 @@ class PrivilegesTest {
 			answer(owner, false);
 		}
 		for (String access : List.of("collaborate", "unrestricted")) {
-			refused(AuthException.class, () -> through(Odin.GOD, owner, TokenOperations.OP_CREATE, Maps.of("name", "more", "access", access, "room", access.equals("collaborate") ? "poster" : null)));
+			refused(AuthException.class, () -> through(Odin.GOD, owner, TokenOperations.OP_CREATE, Maps.of("name", "more", "access", access, "room", access.equals("collaborate") ? posterRoom : null)));
 			answer(owner, false);
 		}
 		assertEquals(List.of("notes"), names(owner));
 
 		// Renewing one hands it on again.
-		new Tokens(engine(), owner).create("poster", TokenPreset.COLLABORATE.scope("poster"));
+		new Tokens(engine(), owner).create("poster", TokenPreset.COLLABORATE.scope(posterRoom));
 		through(Odin.GOD, owner, TokenOperations.OP_UPDATE, Maps.of("name", "notes", "days", 3));
 		refused(AuthException.class, () -> through(Odin.GOD, owner, TokenOperations.OP_UPDATE, Maps.of("name", "poster", "days", 3)));
 		answer(owner, false);

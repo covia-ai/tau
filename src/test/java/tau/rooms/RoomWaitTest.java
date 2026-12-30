@@ -33,11 +33,12 @@ class RoomWaitTest {
 	void aWaitGivenUpOnEndsItsJob() throws Exception {
 		AString me = Strings.create(Identity.of("rooms-wait-given-up").userDID(shared.venue().did()));
 		engine().getVenueState().users().ensure(me.toString());
-		engine().jobs().invokeInternal("v/ops/room/create", Maps.of("room", "given-up"), RequestContext.of(me))
-			.get(20, TimeUnit.SECONDS);
+		var rooms = new Rooms(engine(), me.toString());
+		String id = rooms.create("given-up", null, false, false).id();
+		String observation = rooms.read(id, null, null, 1).observation();
 
 		CompletableFuture<Job> started = new CompletableFuture<>();
-		CompletableFuture<Rooms.Page> wait = new Rooms(engine(), me.toString()).await("given-up", -1L, 60_000,
+		CompletableFuture<Rooms.Page> wait = rooms.await(id, observation, 60_000,
 			started::complete);
 		Job job = started.get(20, TimeUnit.SECONDS);
 		assertFalse(job.isFinished(), "the room has no posts, so the wait waits");

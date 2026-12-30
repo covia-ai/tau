@@ -10,12 +10,14 @@ import convex.core.data.AMap;
 import convex.core.data.AString;
 import convex.core.data.Strings;
 import convex.core.lang.RT;
+import covia.api.Fields;
 import covia.grid.Principals;
 import covia.venue.Agent;
 import tau.AgentInfo;
 import tau.model.AgentRef;
 import tau.model.LinkedAgent;
 import tau.ui.agents.AgentsScreen.Kind;
+import tau.ui.agents.AgentsScreen.RoomRef;
 import tau.ui.agents.AgentsScreen.Row;
 import tau.ui.settings.AccessPanel;
 
@@ -109,16 +111,35 @@ public final class AgentRoster {
 			"This computer", AgentInfo.state(run), (role != null) ? "Looks after this computer" : "Acts for you", role, did, run);
 	}
 
+	/** Match the current keys first. A replacement token can have the same name. */
+	public static Map<String, List<RoomRef>> postedIn(List<AccessPanel.Row> tokens, List<RoomRef> rooms, ACell view) {
+		Map<String, String> names = new java.util.HashMap<>();
+		for (var token : tokens) if (token.fingerprint() != null) names.put(token.fingerprint(), token.name());
+		Map<String, List<RoomRef>> result = new java.util.HashMap<>();
+		if (names.isEmpty()) return result;
+		for (var room : rooms) {
+			var found = new java.util.HashSet<String>();
+			var posts = tau.rooms.Rooms.posts(view, room.id());
+			for (long i = 0; i < posts.count() && found.size() < names.size(); i++) {
+				var fingerprint = RT.getIn(posts.entryAt(i).getValue(), Fields.FINGERPRINT);
+				if (fingerprint == null) continue;
+				String name = names.get(fingerprint.toString());
+				if (name != null && found.add(name)) result.computeIfAbsent(name, k -> new ArrayList<>()).add(room);
+			}
+		}
+		return result;
+	}
+
 	/**
 	 * The connected tools as rows, one for each access token: whether the token
 	 * still works at {@code now}, what it may do, and the rooms it has posted in.
 	 *
 	 * @param roomsByToken for each token by name, the rooms it has posted in
 	 */
-	public static List<Row> tools(List<AccessPanel.Row> tokens, Map<String, List<String>> roomsByToken, long now) {
+	public static List<Row> tools(List<AccessPanel.Row> tokens, Map<String, List<RoomRef>> roomsByToken, long now) {
 		List<Row> rows = new ArrayList<>();
 		for (AccessPanel.Row t : tokens) {
-			List<String> posted = roomsByToken.getOrDefault(t.name(), List.of());
+			List<String> posted = roomsByToken.getOrDefault(t.name(), List.of()).stream().map(RoomRef::name).toList();
 			String grant = (t.unrestricted() ? "Unrestricted" : t.scope())
 				+ (posted.isEmpty() ? "" : " · Posts in rooms: " + String.join(", ", posted));
 			rows.add(new Row(t.name(), t.name(), Kind.OUTSIDE_MCP, "Unknown", t.expired(now) ? "Token expired" : "Token active",

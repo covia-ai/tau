@@ -45,8 +45,12 @@ public final class EntityLink extends AbstractAction {
 		return new EntityLink(id, "Open in Jobs", Destination.JOBS.icon, "Job " + id, () -> open.accept(id));
 	}
 
-	public static EntityLink room(String name, Consumer<String> open) {
-		return new EntityLink(name, "Open room " + name, Destination.ROOMS.icon, null, () -> open.accept(name));
+	public static EntityLink room(String id, Consumer<String> open) {
+		return room(id, id, open);
+	}
+
+	public static EntityLink room(String id, String label, Consumer<String> open) {
+		return new EntityLink(id, "Open room " + label, Destination.ROOMS.icon, id, () -> open.accept(id));
 	}
 
 	/** What is set to run on its own, where a job's schedule can be changed or cancelled. */

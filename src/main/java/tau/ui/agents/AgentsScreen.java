@@ -130,7 +130,7 @@ public final class AgentsScreen extends JPanel {
 	}
 
 	/** A room of yours, for the orbit map's outer orbit. */
-	public record RoomRef(String name, boolean anyoneReads) {
+	public record RoomRef(String id, String name, boolean anyoneReads) {
 	}
 
 	/**
@@ -171,10 +171,10 @@ public final class AgentsScreen extends JPanel {
 	}
 
 	/** For each connected token, by name, the rooms it has posted in. */
-	private java.util.Map<String, java.util.List<String>> roomsByToken = java.util.Map.of();
+	private java.util.Map<String, java.util.List<RoomRef>> roomsByToken = java.util.Map.of();
 
 	/** The rooms each connected token has posted in, for its menu's "Open room" items. */
-	public void setRoomsByToken(java.util.Map<String, java.util.List<String>> rooms) {
+	public void setRoomsByToken(java.util.Map<String, java.util.List<RoomRef>> rooms) {
 		roomsByToken = (rooms == null) ? java.util.Map.of() : rooms;
 	}
 
@@ -530,7 +530,7 @@ public final class AgentsScreen extends JPanel {
 
 	/**
 	 * A planet's id on the map: its kind and then the id it is known by (the
-	 * agent id, the token's name, or the room's name), so an agent, a token,
+	 * agent id, the token's name, or the room's ID), so an agent, a token,
 	 * and a room that share a name never share a planet. The name under the
 	 * planet is still the display name.
 	 */
@@ -538,7 +538,7 @@ public final class AgentsScreen extends JPanel {
 		return kind.name().toLowerCase(java.util.Locale.ROOT) + ":" + id;
 	}
 
-	/** The id a planet is known by off the map: its agent id, token name, or room name. */
+	/** The id a planet is known by off the map: its agent id, token name, or room ID. */
 	static String ownId(tau.ui.orbit.OrbitPainter.Planet p) {
 		String id = p.id();
 		return id.substring(id.indexOf(':') + 1);
@@ -640,9 +640,9 @@ public final class AgentsScreen extends JPanel {
 			}
 		}
 		for (RoomRef room : a.rooms()) {
-			planets.add(new tau.ui.orbit.OrbitPainter.Planet(planetId(tau.ui.orbit.OrbitPainter.Kind.ROOM, room.name()), room.name(),
+			planets.add(new tau.ui.orbit.OrbitPainter.Planet(planetId(tau.ui.orbit.OrbitPainter.Kind.ROOM, room.id()), room.name(),
 				tau.ui.orbit.OrbitPainter.Kind.ROOM,
-				tau.ui.orbit.OrbitPainter.State.IDLE, room.anyoneReads() ? "public room" : "private room", "room/" + room.name(), null,
+				tau.ui.orbit.OrbitPainter.State.IDLE, room.anyoneReads() ? "public room" : "private room", "room/" + room.id(), null,
 				null));
 		}
 		return new tau.ui.orbit.OrbitPainter.Model(planets, routes);
@@ -889,8 +889,8 @@ public final class AgentsScreen extends JPanel {
 			JMenuItem manage = new JMenuItem("Manage its access");
 			manage.addActionListener(e -> activate(row));
 			menu.add(manage);
-			for (String room : roomsByToken.getOrDefault(row.id(), java.util.List.of())) {
-				menu.add(EntityLink.room(room, host::openRoom).menuItem());
+			for (RoomRef room : roomsByToken.getOrDefault(row.id(), java.util.List.of())) {
+				menu.add(EntityLink.room(room.id(), room.name(), host::openRoom).menuItem());
 			}
 		} else {
 			JMenuItem open = new JMenuItem("Open");

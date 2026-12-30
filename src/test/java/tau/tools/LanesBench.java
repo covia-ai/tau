@@ -38,7 +38,7 @@ public final class LanesBench {
 			new JobLanes.Bar("1", main, now - 110 * m, now - 95 * m, JobLanes.Mark.COMPLETED, null, "Plan the week", "Completed"),
 			new JobLanes.Bar("2", main, now - 80 * m, now - 62 * m, JobLanes.Mark.CANCELLED, null, "Draft", "Cancelled"),
 			new JobLanes.Bar("3", main, now - 40 * m, 0, JobLanes.Mark.WAITING, null, "Thursday's demo", "Waiting on you"),
-			new JobLanes.Bar("4", scout, now - 105 * m, now - 88 * m, JobLanes.Mark.REFUSED, "room/post", "Post", "Failed"),
+			new JobLanes.Bar("4", scout, now - 105 * m, now - 88 * m, JobLanes.Mark.REFUSED, "social/room/post", "Post", "Failed"),
 			new JobLanes.Bar("5", scout, now - 70 * m, now - 50 * m, JobLanes.Mark.COMPLETED, null, "Fetch", "Completed"),
 			new JobLanes.Bar("6", scout, now - 30 * m, 0, JobLanes.Mark.RUNNING, null, "Review", "Running"),
 			new JobLanes.Bar("7", "you", now - 100 * m, now - 84 * m, JobLanes.Mark.FAILED, null, "Sync", "Failed"),
@@ -73,7 +73,7 @@ public final class LanesBench {
 				|| m == JobLanes.Mark.PAUSED;
 			long end = going ? 0 : Math.min(now, start + (long) (r.nextDouble() * 20 * Times.MINUTE));
 			bars.add(new JobLanes.Bar(Integer.toHexString(i), lanes.get(i % 6).key(), start, end, m,
-				m == JobLanes.Mark.REFUSED ? "room/post" : null, "Job " + i, m.name()));
+				m == JobLanes.Mark.REFUSED ? "social/room/post" : null, "Job " + i, m.name()));
 		}
 		JobLanes lanesView = new JobLanes();
 		JobLanes.Model model = new JobLanes.Model(lanes, bars);

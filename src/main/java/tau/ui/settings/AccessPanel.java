@@ -68,9 +68,9 @@ public final class AccessPanel extends SettingsPage {
 	 * epoch, or null for until revoked, and {@code everyRoom} is whether it
 	 * reaches every collaboration room of the owner's.
 	 */
-	public record Row(String name, String scope, long created, String madeBy, boolean unrestricted, Long expires, boolean everyRoom) {
+	public record Row(String name, String scope, long created, String madeBy, boolean unrestricted, Long expires, boolean everyRoom, String fingerprint) {
 		public Row(String name, String scope, long created, String madeBy, boolean unrestricted, Long expires) {
-			this(name, scope, created, madeBy, unrestricted, expires, false);
+			this(name, scope, created, madeBy, unrestricted, expires, false, null);
 		}
 
 		/** Whether it has stopped working by {@code now}, as the venue judges a key ({@code expires} is when it stops). */
@@ -99,7 +99,7 @@ public final class AccessPanel extends SettingsPage {
 		/** The owner's tokens; empty while the venue is not up. */
 		List<Row> tokens();
 
-		default List<String> collaborationRooms() {
+		default List<tau.rooms.Rooms.Room> collaborationRooms() {
 			return List.of();
 		}
 
@@ -238,7 +238,7 @@ public final class AccessPanel extends SettingsPage {
 	private final JLabel clientHint = Labels.allowHtml(Labels.small(" "));
 	private final JComboBox<Object> connectPreset = new JComboBox<>();
 	private final JLabel roomLabel = Labels.text("Room");
-	private final JComboBox<String> connectRoom = new JComboBox<>();
+	private final JComboBox<tau.rooms.Rooms.Room> connectRoom = new JComboBox<>();
 	private final JLabel connectPresetHint = Labels.allowHtml(Labels.small(" "));
 	private final TextArea tools = new TextArea(4, 34).placeholder("One operation per line, such as v/ops/covia/read");
 	private final TextArea caps = new TextArea(4, 34).placeholder("A list of permissions, each {\"with\": a path, \"can\": an ability}");
@@ -518,6 +518,15 @@ public final class AccessPanel extends SettingsPage {
 		connectForm.add(connectPresetHint, "wmin 0, wmax 400");
 		connectPreset.addActionListener(e -> showConnectPreset());
 		connectForm.add(roomLabel);
+		connectRoom.setRenderer((list, value, index, selected, focus) -> {
+			var label = tau.ui.rooms.PlainText.label(value == null ? "" : value.label());
+			label.setOpaque(selected);
+			if (selected) {
+				label.setForeground(list.getSelectionForeground());
+				label.setBackground(list.getSelectionBackground());
+			}
+			return label;
+		});
 		connectRoom.getAccessibleContext().setAccessibleName("Room");
 		connectForm.add(connectRoom, "wmax 400");
 		connectRoom.addActionListener(e -> {
@@ -721,7 +730,7 @@ public final class AccessPanel extends SettingsPage {
 
 	/** Opens Connect a tool: the form in a dialog, asked again until what's in it will do, then makes the token. */
 	private void openConnect() {
-		DefaultComboBoxModel<String> rooms = new DefaultComboBoxModel<>(host.collaborationRooms().toArray(String[]::new));
+		DefaultComboBoxModel<tau.rooms.Rooms.Room> rooms = new DefaultComboBoxModel<>(host.collaborationRooms().toArray(tau.rooms.Rooms.Room[]::new));
 		rooms.setSelectedItem(null);
 		connectRoom.setModel(rooms);
 		showConnectPreset();
@@ -844,7 +853,7 @@ public final class AccessPanel extends SettingsPage {
 	/** The scope chosen: a preset's, or the custom tools and caps as written. */
 	private Tokens.Scope chosenScope() {
 		Object chosen = connectPreset.getSelectedItem();
-		if (chosen == TokenPreset.COLLABORATE) return TokenPreset.COLLABORATE.scope((String) connectRoom.getSelectedItem());
+		if (chosen == TokenPreset.COLLABORATE) return TokenPreset.COLLABORATE.scope(connectRoom.getSelectedItem() instanceof tau.rooms.Rooms.Room r ? r.id() : null);
 		if (chosen instanceof TokenPreset p) return p.scope(host.chatAgentId());
 		AVector<ACell> ops = Vectors.empty();
 		for (String line : tools.getText().split("\\R")) {

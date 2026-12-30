@@ -69,7 +69,7 @@ class RingMapTest {
 	void yourAgentsToolsAndRoomsEachHaveTheirOrbit() {
 		screen.setOwner("did:key:zMe");
 		screen.setRows(List.of(tau, scribe, relay, odin), "Tau");
-		screen.setActivity(new Activity(null, null, null, List.of(new RoomRef("launch-week", false))));
+		screen.setActivity(new Activity(null, null, null, List.of(new RoomRef("launch-week", "launch-week", false))));
 		OrbitPainter.Model m = screen.ring().model();
 		assertEquals(List.of("agent:scribe"), m.of(OrbitPainter.Kind.AGENT).stream().map(Planet::id).toList(), "Tau is the centre");
 		assertEquals("did:key:zMe/g/scribe", m.planet("agent:scribe").colourKey(), "keyed as the Peers map and With you key it");
@@ -191,7 +191,7 @@ class RingMapTest {
 	void aClickOnAPlanetSelectsItsRowAndARoomOpens() throws Exception {
 		javax.swing.SwingUtilities.invokeAndWait(() -> {
 			screen.setRows(List.of(tau, scribe, relay), "Tau");
-			screen.setActivity(new Activity(null, null, null, List.of(new RoomRef("launch-week", true))));
+			screen.setActivity(new Activity(null, null, null, List.of(new RoomRef("launch-week", "launch-week", true))));
 			resize(1440 - ShellLayout.RAIL, 1440);
 			layOut(screen);
 			RingMap ring = screen.ring();
@@ -215,7 +215,7 @@ class RingMapTest {
 		Row token = new Row("scout", "scout", Kind.OUTSIDE_MCP, "A local client", "Token active", "Read only", null);
 		javax.swing.SwingUtilities.invokeAndWait(() -> {
 			screen.setRows(List.of(tau, agent, token), "Tau");
-			screen.setActivity(new Activity(null, Set.of("scout"), null, List.of(new RoomRef("scout", false))));
+			screen.setActivity(new Activity(null, Set.of("scout"), null, List.of(new RoomRef("scout", "scout", false))));
 			resize(1440 - ShellLayout.RAIL, 1440);
 			layOut(screen);
 			OrbitPainter.Model m = screen.ring().model();
@@ -282,7 +282,7 @@ class RingMapTest {
 	void arrowsMarkPlanetsByAngleKeepingTheRowInStepAndEnterOpens() throws Exception {
 		javax.swing.SwingUtilities.invokeAndWait(() -> {
 			screen.setRows(List.of(tau, scribe, relay), "Tau");
-			screen.setActivity(new Activity(null, null, null, List.of(new RoomRef("launch-week", true))));
+			screen.setActivity(new Activity(null, null, null, List.of(new RoomRef("launch-week", "launch-week", true))));
 			resize(1440 - ShellLayout.RAIL, 1440);
 			layOut(screen);
 			RingMap ring = screen.ring();

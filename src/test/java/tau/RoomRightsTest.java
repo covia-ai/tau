@@ -31,29 +31,29 @@ class RoomRightsTest {
 	void anotherUserNeitherReadsNorPostsInAPrivateRoom() throws Exception {
 		AString owner = user("rights-owner");
 		AString other = user("rights-other");
-		internal("create", Maps.of("room", "rights-private"), RequestContext.of(owner));
-		internal("post", Maps.of("room", "rights-private", "text", "for the owner's people"), RequestContext.of(owner));
-		assertThrows(Exception.class, () -> internal("read", Maps.of("room", "rights-private"), RequestContext.of(other)));
+		String id = convex.core.lang.RT.getIn(internal("create", Maps.of("name", "rights-private"), RequestContext.of(owner)), "room").toString();
+		internal("post", Maps.of("room", id, "text", "for the owner's people"), RequestContext.of(owner));
+		assertThrows(Exception.class, () -> internal("read", Maps.of("room", id), RequestContext.of(other)));
 		assertThrows(Exception.class,
-			() -> internal("post", Maps.of("room", "rights-private", "text", "hello"), RequestContext.of(other)));
-		assertNotNull(internal("read", Maps.of("room", "rights-private"), RequestContext.of(owner)), "the owner still reads");
+			() -> internal("post", Maps.of("room", id, "text", "hello"), RequestContext.of(other)));
+		assertNotNull(internal("read", Maps.of("room", id), RequestContext.of(owner)), "the owner still reads");
 	}
 
 	@Test
 	void theRoomsViewShowsOnlyWhatTheCallerMayRead() throws Exception {
 		AString owner = user("view-owner");
 		AString other = user("view-other");
-		internal("create", Maps.of("room", "view-private"), RequestContext.of(owner));
-		internal("create", Maps.of("room", "view-open", "public", Vectors.of(Strings.create("read"))), RequestContext.of(owner));
-		ACell mine = shared.venue().resolve(owner.toString(), "x/room");
-		assertNotNull(convex.core.lang.RT.getIn(mine, "view-private"), "the owner sees their own room");
-		ACell theirs = shared.venue().resolve(other.toString(), "x/room");
-		assertNull(convex.core.lang.RT.getIn(theirs, "view-private"), "another user does not");
-		assertNotNull(convex.core.lang.RT.getIn(theirs, "view-open"), "a room anyone may read shows");
+		String hidden = convex.core.lang.RT.getIn(internal("create", Maps.of("name", "view-private"), RequestContext.of(owner)), "room").toString();
+		String open = convex.core.lang.RT.getIn(internal("create", Maps.of("name", "view-open", "public", Vectors.of(Strings.create("read"))), RequestContext.of(owner)), "room").toString();
+		ACell mine = shared.venue().resolve(owner.toString(), "x/social/room");
+		assertNotNull(convex.core.lang.RT.getIn(mine, hidden), "the owner sees their own room");
+		ACell theirs = shared.venue().resolve(other.toString(), "x/social/room");
+		assertNull(convex.core.lang.RT.getIn(theirs, hidden), "another user does not");
+		assertNotNull(convex.core.lang.RT.getIn(theirs, open), "a room anyone may read shows");
 	}
 
 	private static ACell internal(String op, ACell input, RequestContext ctx) throws Exception {
-		return engine().jobs().invokeInternal("v/ops/room/" + op, input, ctx).get(20, TimeUnit.SECONDS);
+		return engine().jobs().invokeInternal("v/ops/social/room/" + op, input, ctx).get(20, TimeUnit.SECONDS);
 	}
 
 	private static Engine engine() {

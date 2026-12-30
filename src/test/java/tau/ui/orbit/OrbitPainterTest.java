@@ -52,7 +52,7 @@ class OrbitPainterTest {
 	}
 
 	private static Model one(Kind k, State st) {
-		return new Model(List.of(new Planet("p", "p", k, st, null, "p", null, st == State.REFUSED ? "room/post" : null)),
+		return new Model(List.of(new Planet("p", "p", k, st, null, "p", null, st == State.REFUSED ? "social/room/post" : null)),
 			st == State.ASKING ? List.of(new Route("p", 0, false)) : List.of());
 	}
 
@@ -83,7 +83,7 @@ class OrbitPainterTest {
 			if (st == State.IDLE) assertEquals(null, p.stateWords());
 			else assertTrue(p.stateWords() != null && !p.stateWords().isBlank(), st + " has words");
 		}
-		assertEquals("refused: room/post", one(Kind.AGENT, State.REFUSED).planets().get(0).stateWords());
+		assertEquals("refused: social/room/post", one(Kind.AGENT, State.REFUSED).planets().get(0).stateWords());
 
 		// A suspended planet is an outline: its centre shows the field, where an idle one is filled.
 		Placed idle = only(one(Kind.AGENT, State.IDLE), s);
@@ -181,7 +181,7 @@ class OrbitPainterTest {
 	@Test
 	void theSummarySaysWhatTheMapShows() {
 		assertEquals("Orbit map: Tau at the centre, 7 of your agents, 4 connected tools, 3 rooms. scout, Tau asked for help; "
-			+ "relay, waiting on you; scribe, working; ci-runner, refused: room/post; planner, working; digest, suspended. "
+			+ "relay, waiting on you; scribe, working; ci-runner, refused: social/room/post; planner, working; digest, suspended. "
 			+ "Peers are coming.", OrbitLayoutTest.sample(14).summary());
 		assertEquals("Orbit map: Tau at the centre, none of your agents, no connected tools, no rooms. Peers are coming.",
 			Model.EMPTY.summary());

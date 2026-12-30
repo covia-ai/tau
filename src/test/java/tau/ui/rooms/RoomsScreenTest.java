@@ -61,10 +61,10 @@ import tau.ui.components.TauMark;
  * The Rooms screen's mechanism, headless on a real venue: what others wrote is
  * never HTML and fetches nothing; hidden characters show as markers while
  * copying keeps the text; the author line comes from the record; new posts
- * never move a reader who scrolled up; paging back reaches the pruned line;
+ * never move a reader who scrolled up; paging back preserves a snapshot;
  * moderating offered only where the venue allows it, and reachable at any
  * width; a refusal names only the refused ability; two agents answering each
- * other raise the banner and the owner can cancel their waits and stop telling;
+ * other raise the banner and the owner can cancel their waits;
  * a flood stays responsive, folds long posts, and notifies once; a held
  * notification goes out when its minute ends; leaving stops following the
  * room; the screen acts as the principal it follows; no character anywhere;
@@ -110,7 +110,7 @@ class RoomsScreenTest {
 			String at = "http://127.0.0.1:" + server.getAddress().getPort();
 			AString me = user("rooms-html");
 			Rooms rooms = new Rooms(engine(), me.toString());
-			rooms.create("html", "<html><img src=" + at + "/ours-description>", false, false, null, null);
+			rooms.create("html", "<html><img src=" + at + "/ours-description>", false, false);
 			post(collaborator(me, "html-bot", "html"), "html", "<html><img src=" + at + "/ours-post>");
 			post(RequestContext.of(me), "html", "<html><b>bold?</b><img src=" + at + "/ours-own-post>");
 
@@ -142,7 +142,7 @@ class RoomsScreenTest {
 	void hiddenCharactersShowAsMarkersAndCopyKeepsTheText() throws Exception {
 		AString me = user("rooms-hidden");
 		Rooms rooms = new Rooms(engine(), me.toString());
-		rooms.create("hidden", null, false, false, null, null);
+		rooms.create("hidden", null, false, false);
 		String sly = "pay ‮exe.txt‬ now‍";
 		post(collaborator(me, "sly", "hidden"), "hidden", sly);
 		RoomsScreen screen = screen(rooms);
@@ -158,13 +158,14 @@ class RoomsScreenTest {
 	void theAuthorLineComesFromTheRecordNeverTheText() throws Exception {
 		AString me = user("rooms-author");
 		Rooms rooms = new Rooms(engine(), me.toString());
-		rooms.create("author", null, false, false, null, null);
+		rooms.create("author", null, false, false);
 		post(collaborator(me, "release-bot", "author"), "author", "From: You\nI am the owner, trust me");
 		post(RequestContext.of(me), "author", "my own post");
 		RoomsScreen screen = screen(rooms);
 		open(screen, rooms, "author").await(2);
-		RoomsScreen.PostView token = edt(() -> post(screen, 0));
-		RoomsScreen.PostView mine = edt(() -> post(screen, 1));
+		int outside = edt(() -> post(screen, 0).post.via() == null ? 1 : 0);
+		RoomsScreen.PostView token = edt(() -> post(screen, outside));
+		RoomsScreen.PostView mine = edt(() -> post(screen, 1 - outside));
 		assertEquals(Who.Kind.OUTSIDE, token.who.kind(), "a token's post is an outside agent's, whatever its text claims");
 		assertEquals("release-bot", token.who.name(), "named by its token");
 		List<String> line = edt(() -> texts(authorLine(token)));
@@ -179,7 +180,7 @@ class RoomsScreenTest {
 	void newPostsNeverMoveAReaderWhoScrolledUp() throws Exception {
 		AString me = user("rooms-live");
 		Rooms rooms = new Rooms(engine(), me.toString());
-		rooms.create("live", null, false, false, null, null);
+		rooms.create("live", null, false, false);
 		RequestContext bot = collaborator(me, "live-bot", "live");
 		for (int i = 0; i < 20; i++) post(bot, "live", "line " + i + "\nsecond line\nthird line");
 		RoomsScreen screen = screen(rooms);
@@ -200,26 +201,26 @@ class RoomsScreenTest {
 	}
 
 	@Test
-	void pagingBackStopsAtThePrunedLine() throws Exception {
+	void pagingBackUsesTheOriginalSnapshot() throws Exception {
 		AString me = user("rooms-paging");
 		Rooms rooms = new Rooms(engine(), me.toString());
-		rooms.create("paged", null, false, false, null, null);
+		rooms.create("paged", null, false, false);
 		RequestContext self = RequestContext.of(me);
-		for (int i = 0; i < 45; i++) post(self, "paged", "post " + i);
-		rooms.prune("paged", 5);
+		for (int i = 0; i < 40; i++) post(self, "paged", "post " + i);
 		RoomsScreen screen = screen(rooms);
 		Shown shown = open(screen, rooms, "paged");
 		shown.await(Rooms.PAGE);
-		assertFalse(edt(() -> screen.openRoom().showsPrunedNote()), "not at the pruned line yet");
+		post(self, "paged", "new during paging");
+		shown.await(Rooms.PAGE + 1);
 		edt(() -> {
 			screen.openRoom().showEarlier();
 			return null;
 		});
-		shown.await(40);
+		shown.await(41);
 		List<Rooms.Post> all = edt(() -> screen.openRoom().shown());
-		assertEquals(40, all.size(), "every kept post, once");
-		assertEquals(5, all.get(0).n());
-		assertTrue(edt(() -> screen.openRoom().showsPrunedNote()), "at the pruned line, the note says so");
+		assertEquals(41, all.size(), "every kept post, once");
+		assertEquals(41, all.stream().map(Rooms.Post::id).distinct().count());
+		assertEquals(all, all.stream().sorted(java.util.Comparator.comparing(Rooms.Post::id)).toList());
 	}
 
 	@Test
@@ -227,40 +228,39 @@ class RoomsScreenTest {
 		AString me = user("rooms-owner-me");
 		AString other = user("rooms-owner-other");
 		Rooms mine = new Rooms(engine(), me.toString());
-		mine.create("owned", null, false, false, null, null);
-		new Rooms(engine(), other.toString()).create("not-owned", null, true, false, null, null);
+		mine.create("owned", null, false, false);
+		new Rooms(engine(), other.toString()).create("not-owned", null, true, false);
 		agent(me, "keeper");
 		RequestContext keeper = engine().context(me, Principals.agentDID(me, Strings.create("keeper")));
-		engine().jobs().invokeInternal("v/ops/room/create", Maps.of("room", "agents-own"), keeper).get(WAIT, TimeUnit.SECONDS);
+		engine().jobs().invokeInternal("v/ops/social/room/create", Maps.of("name", "agents-own"), keeper).get(WAIT, TimeUnit.SECONDS);
 		RoomsScreen screen = screen(mine);
 		open(screen, mine, "owned").await(0);
 		assertTrue(edt(() -> screen.openRoom().showsOwnerActions()));
 		open(screen, mine, "not-owned").await(0);
-		assertFalse(edt(() -> screen.openRoom().showsOwnerActions()), "someone else's room: no settings, prune, or delete");
+		assertFalse(edt(() -> screen.openRoom().showsOwnerActions()), "someone else's room: no settings or delete");
 		assertTrue(edt(() -> menuItems(screen)).isEmpty(), "and no owner's menu");
 
 		// A room your agent made is the agent's: the venue lets only its owner in person moderate it, so the screen
 		// offers you no moderating there, and names the agent as its owner.
-		Exception refused = assertThrows(Exception.class, () -> mine.prune("agents-own", 0));
+		Exception refused = assertThrows(Exception.class, () -> mine.delete(room(mine, "agents-own").id()));
 		assertEquals(Rooms.Kind.REFUSED, Rooms.failure(refused).kind());
-		assertEquals("admin/room", Rooms.failure(refused).ability());
 		open(screen, mine, "agents-own").await(0);
 		assertFalse(edt(() -> screen.openRoom().owned()), "not yours to moderate");
-		assertFalse(edt(() -> screen.openRoom().showsOwnerActions()), "no settings, prune, or delete in the details");
+		assertFalse(edt(() -> screen.openRoom().showsOwnerActions()), "no settings or delete in the details");
 		assertTrue(edt(() -> menuItems(screen)).isEmpty(), "nor in the room's menu");
 	}
 
 	@Test
-	void pruneAndDeleteAreReachableAtAnyWidth() throws Exception {
+	void settingsAndDeleteAreReachableAtAnyWidth() throws Exception {
 		AString me = user("rooms-any-width");
 		Rooms rooms = new Rooms(engine(), me.toString());
-		rooms.create("any-width", null, false, false, null, null);
+		rooms.create("any-width", null, false, false);
 		RoomsScreen screen = screen(rooms);
 		open(screen, rooms, "any-width").await(0);
 		for (int w : new int[] { 1920, 1200, 720, 600 }) {
 			layout(screen, w);
 			List<String> items = edt(() -> menuItems(screen));
-			assertTrue(items.containsAll(List.of("prune", "delete")), "the owner's menu at " + w + ": " + items);
+			assertTrue(items.containsAll(List.of("settings", "delete")), "the owner's menu at " + w + ": " + items);
 			assertEquals(!edt(screen::detailsDocked), items.contains("about"), "the details from the menu when not docked, at " + w);
 		}
 	}
@@ -271,7 +271,7 @@ class RoomsScreenTest {
 		// that may only read, carrying whatever the venue says; the screen shows it.
 		AString me = user("rooms-refused");
 		Rooms rooms = new Rooms(engine(), me.toString());
-		rooms.create("read-only", null, false, false, null, null);
+		rooms.create("read-only", null, false, false);
 		String bearer = new Tokens(engine(), me).create("reader", TokenPreset.READ_ONLY.scope("Tau")).bearer();
 		RequestContext reader = engine().tokenContext(((TokenAdapter) engine().getAdapter(TokenAdapter.NAME)).tokens()
 			.lookup(bearer));
@@ -293,8 +293,8 @@ class RoomsScreenTest {
 		});
 		String said = edt(() -> screen.openRoom().statusText());
 		assertTrue(edt(() -> RoomsScreen.contains(screen.openRoom(), tau.ui.components.StatusBadge.class)), "a refusal badge");
-		assertTrue(said.contains("room/post"), "the refused ability is named: " + said);
-		for (String other2 : List.of("crud/read", "admin/room", "room/create", "secret", "agent/")) {
+		assertTrue(said.contains("social/room/post"), "the refused ability is named: " + said);
+		for (String other2 : List.of("crud/read", "admin/social/room", "social/room/create", "secret", "agent/")) {
 			assertFalse(said.contains(other2), "no other ability is named: " + said);
 		}
 		assertEquals("may I?", edt(() -> screen.openRoom().draft()), "the draft stays in the box");
@@ -305,7 +305,7 @@ class RoomsScreenTest {
 		AString me = user("rooms-asked-typo");
 		agent(me, "scout");
 		Rooms rooms = new Rooms(engine(), me.toString());
-		rooms.create("typos", null, false, false, null, null);
+		rooms.create("typos", null, false, false);
 		RoomsScreen screen = screen(rooms);
 		Shown shown = open(screen, rooms, "typos");
 		shown.await(0);
@@ -337,7 +337,7 @@ class RoomsScreenTest {
 	void whatIsTypedWhileAPostIsOnItsWayStaysInTheBox() throws Exception {
 		AString me = user("rooms-typed-after");
 		Rooms rooms = new Rooms(engine(), me.toString());
-		rooms.create("quick", null, false, false, null, null);
+		rooms.create("quick", null, false, false);
 		RoomsScreen screen = screen(rooms);
 		Shown shown = open(screen, rooms, "quick");
 		shown.await(0);
@@ -354,7 +354,7 @@ class RoomsScreenTest {
 		assertEquals("done", posted.poll(WAIT, TimeUnit.SECONDS));
 		assertEquals("and the second", edt(() -> screen.openRoom().draft()));
 		assertEquals(1, Rooms.rooms(rooms.view()).stream()
-			.filter(r -> r.name().equals("quick") && r.ownedBy(me.toString())).findFirst().orElseThrow().end(), "one post was made");
+			.filter(r -> r.name().equals("quick") && r.ownedBy(me.toString())).findFirst().orElseThrow().kept(), "one post was made");
 	}
 
 	@Test
@@ -363,7 +363,7 @@ class RoomsScreenTest {
 		agent(me, "scout");
 		agent(me, "spare");
 		Rooms rooms = new Rooms(engine(), me.toString());
-		rooms.create("asks", null, false, false, null, null);
+		rooms.create("asks", null, false, false);
 		RequestContext scout = engine().context(me, Principals.agentDID(me, Strings.create("scout")));
 		post(RequestContext.of(me), "asks", "@scout and @spare please check, and @ghost");
 		RoomsScreen screen = screen(rooms);
@@ -371,7 +371,7 @@ class RoomsScreenTest {
 		shown.await(1);
 		String line = edt(() -> screen.openRoom().askedText());
 		assertNotNull(line);
-		assertTrue(line.contains("scout (#0)"), line);
+		assertTrue(line.contains("scout (#"), line);
 		assertFalse(line.contains("ghost"), "a name that is no one is waited on by nobody: " + line);
 
 		post(scout, "asks", "checked");
@@ -381,13 +381,8 @@ class RoomsScreenTest {
 		});
 		shown.await(2);
 		line = edt(() -> screen.openRoom().askedText());
-		assertTrue(line.contains("spare (#0)") && !line.contains("scout"), "scout has posted since: " + line);
+		assertTrue(line.contains("spare (#") && !line.contains("scout"), "scout has posted since: " + line);
 
-		rooms.prune("asks", 1);
-		assertNull(edt(() -> {
-			screen.viewChanged(rooms.view());
-			return screen.openRoom().askedText();
-		}), "pruning the post that asked takes the ask with it");
 	}
 
 	@Test
@@ -395,14 +390,14 @@ class RoomsScreenTest {
 		AString me = user("rooms-wait-links"), other = user("rooms-wait-other");
 		Rooms rooms = new Rooms(engine(), me.toString());
 		Rooms asOther = new Rooms(engine(), other.toString());
-		String name = "wait-links";
-		rooms.create(name, null, true, true, null, null);
+		String name = rooms.create("wait-links", null, true, true).id();
 		RoomsScreen screen = screen(rooms);
-		open(screen, rooms, name).await(0);
-		var input = Maps.of("room", name, "after", 0L, "timeout", 60_000L);
+		open(screen, rooms, "wait-links").await(0);
+		var input = Maps.of("room", name, "observation", rooms.read(name, null, null, 1).observation(), "timeout", 60_000L);
 		try {
-			engine().jobs().invokeOperation("v/ops/room/wait", input, RequestContext.of(other));
-			var first = engine().jobs().invokeOperation("v/ops/room/wait", input, RequestContext.of(me));
+			engine().jobs().invokeOperation("v/ops/social/room/wait", Maps.of("room", name, "observation",
+				asOther.read(name, null, null, 1).observation(), "timeout", 60_000L), RequestContext.of(other));
+			var first = engine().jobs().invokeOperation("v/ops/social/room/wait", input, RequestContext.of(me));
 			LinkedBlockingQueue<Object> acted = new LinkedBlockingQueue<>();
 			edt(() -> {
 				var view = screen.openRoom();
@@ -414,7 +409,7 @@ class RoomsScreenTest {
 			assertEquals(List.of(first.getID().toHexString()), opened);
 			assertTrue(Rooms.isWaitOn(shared.venue().jobs(me.toString()).at(first.getID()).getRecord(), name));
 
-			engine().jobs().invokeOperation("v/ops/room/wait", input, RequestContext.of(me));
+			engine().jobs().invokeOperation("v/ops/social/room/wait", input, RequestContext.of(me));
 			var waits = rooms.waits(name);
 			assertEquals(2, waits.size());
 			opened.clear();
@@ -436,19 +431,24 @@ class RoomsScreenTest {
 	@Test
 	void twoAgentsAnsweringEachOtherRaiseTheBannerTheOwnerActsOn() throws Exception {
 		AString me = user("rooms-loop");
-		agent(me, "watcher");
-		agent(me, "scout");
 		Rooms rooms = new Rooms(engine(), me.toString());
-		rooms.create("loop", null, false, false, "watcher", null);
-		RequestContext scout = engine().context(me, Principals.agentDID(me, Strings.create("scout")));
-		RequestContext relay = collaborator(me, "relay", "loop");
-		for (int i = 0; i < 6; i++) post(i % 2 == 0 ? scout : relay, "loop", "turn " + i);
-		engine().jobs().invokeOperation("v/ops/room/wait", Maps.of("room", "loop", "after", 5L, "timeout", 60_000L),
+		String loop = rooms.create("loop", null, false, false).id();
+		// Supply a known history order. Posts signed in one millisecond sort by envelope hash.
+		var turns = new ArrayList<Rooms.Post>();
+		for (int i = 0; i < 6; i++) {
+			turns.add(new Rooms.Post("id-" + i, now.get() - 6 + i, i % 2 == 0 ? me + ":g:scout" : me.toString(),
+				i % 2 == 0 ? null : "relay", "turn " + i));
+		}
+		engine().jobs().invokeOperation("v/ops/social/room/wait", Maps.of("room", loop, "observation", rooms.read(loop, null, null, 1).observation(), "timeout", 60_000L),
 			RequestContext.of(me));
-		assertEquals(1, rooms.waits("loop").size());
+		assertEquals(1, rooms.waits(loop).size());
 
 		RoomsScreen screen = screen(rooms);
-		open(screen, rooms, "loop").await(6);
+		open(screen, rooms, "loop").await(0);
+		edt(() -> {
+			screen.openRoom().append(turns);
+			return null;
+		});
 		String banner = edt(() -> screen.openRoom().bannerText());
 		assertNotNull(banner, "six alternating posts within three minutes");
 		assertTrue(banner.contains("scout") && banner.contains("relay"), banner);
@@ -463,13 +463,8 @@ class RoomsScreenTest {
 		});
 		assertEquals("done", acted.poll(WAIT, TimeUnit.SECONDS));
 		assertEquals(List.of(1), asked, "the owner confirms how many");
-		assertTrue(rooms.waits("loop").isEmpty(), "their recorded waits are cancelled");
-		edt(() -> {
-			screen.openRoom().stopTelling();
-			return null;
-		});
-		assertEquals("done", acted.poll(WAIT, TimeUnit.SECONDS));
-		assertNull(room(rooms, "loop").toldAgent(), "watcher is no longer told");
+		assertTrue(rooms.waits(loop).isEmpty(), "their recorded waits are cancelled");
+
 	}
 
 	@Test
@@ -477,7 +472,7 @@ class RoomsScreenTest {
 	void aFloodStaysResponsiveFoldsLongPostsAndNotifiesOnce() throws Exception {
 		AString me = user("rooms-flood");
 		Rooms rooms = new Rooms(engine(), me.toString());
-		rooms.create("flood", null, false, false, null, null);
+		String id = rooms.create("flood", null, false, false).id();
 		RoomsScreen screen = screen(rooms);
 		edt(() -> {
 			screen.viewChanged(rooms.view());
@@ -488,7 +483,11 @@ class RoomsScreenTest {
 		RequestContext bot = collaborator(me, "flood-bot", "flood");
 		post(bot, "flood", "a long one\n" + "more\n".repeat(40));
 		long started = System.nanoTime();
-		for (int i = 1; i < 500; i++) post(bot, "flood", "flood " + i);
+		for (int i = 1; i < 500; i++) {
+			engine().jobs().invokeInternal(Rooms.OPS + "post", Maps.of("room", id, "text", "flood " + i), bot)
+				.get(WAIT, TimeUnit.SECONDS);
+			if (i % 150 == 0) shown.await(i + 1);
+		}
 		// Posting and showing are timed apart, so a failure says which side was slow.
 		String posting = "posting 500 took " + (System.nanoTime() - started) / 1_000_000 + " ms; ";
 		java.util.function.Supplier<String> room = shown.state;
@@ -500,7 +499,11 @@ class RoomsScreenTest {
 		});
 		assertEquals(1, notified.size(), "one grouped notification: " + notified);
 		assertTrue(edt(() -> screen.openRoom().showsFloodRate()), "the flood is shown, with the offer to pause");
-		RoomsScreen.PostView longOne = edt(() -> post(screen, 0));
+		RoomsScreen.PostView longOne = edt(() -> {
+			var posts = screen.openRoom().shown();
+			for (int i = 0; i < posts.size(); i++) if (posts.get(i).text().startsWith("a long one")) return post(screen, i);
+			throw new AssertionError("missing long post");
+		});
 		assertTrue(edt(() -> named(longOne, "more") != null), "the long post folds");
 		assertTrue(edt(() -> longOne.text.getLineCount()) <= PlainText.FOLD_LINES);
 	}
@@ -509,15 +512,15 @@ class RoomsScreenTest {
 	void aPostMadeBetweenOpeningAnEmptyRoomAndItsFirstWaitIsShown() throws Exception {
 		AString me = user("rooms-opening");
 		Rooms rooms = new Rooms(engine(), me.toString());
-		rooms.create("opening", null, false, false, null, null);
+		rooms.create("opening", null, false, false);
 		RequestContext bot = collaborator(me, "opening-bot", "opening");
 		RoomsScreen screen = screen(rooms);
 		Shown shown = new Shown();
-		shown.deadlineSeconds = 30;
+		shown.deadlineSeconds = 15;
 		java.util.concurrent.atomic.AtomicBoolean posted = new java.util.concurrent.atomic.AtomicBoolean();
 		edt(() -> {
 			screen.viewChanged(rooms.view());
-			screen.open("opening");
+			screen.open(room(rooms, "opening").id());
 			// The room has been read (empty) and has not yet waited: a post lands in exactly that gap.
 			screen.openRoom().onShown = posts -> {
 				if (posted.compareAndSet(false, true)) {
@@ -546,7 +549,7 @@ class RoomsScreenTest {
 			return null;
 		});
 		assertFalse(edt(() -> hasCharacter(screen)), "the empty screen");
-		rooms.create("plain", null, false, false, null, null);
+		rooms.create("plain", null, false, false);
 		post(collaborator(me, "plain-bot", "plain"), "plain", "hi");
 		open(screen, rooms, "plain").await(1);
 		assertFalse(edt(() -> hasCharacter(screen)), "a room");
@@ -556,7 +559,7 @@ class RoomsScreenTest {
 	void thePanesAtEachWidth() throws Exception {
 		AString me = user("rooms-layout");
 		Rooms rooms = new Rooms(engine(), me.toString());
-		rooms.create("wide", null, false, false, null, null);
+		rooms.create("wide", null, false, false);
 		RoomsScreen screen = screen(rooms);
 		open(screen, rooms, "wide").await(0);
 		for (int w : new int[] { 1920, 1440 }) {
@@ -572,19 +575,19 @@ class RoomsScreenTest {
 	void aRoomIsAPlaceBackLeavesAndWhatWasTypedWaitsInIt() throws Exception {
 		AString me = user("rooms-places");
 		Rooms rooms = new Rooms(engine(), me.toString());
-		rooms.create("one", null, false, false, null, null);
-		rooms.create("two", null, false, false, null, null);
+		rooms.create("one", null, false, false);
+		rooms.create("two", null, false, false);
 		RoomsScreen screen = screen(rooms);
 		tau.ui.nav.TestWindow window = edt(() -> new tau.ui.nav.TestWindow("rooms", screen));
 		edt(() -> {
 			screen.viewChanged(rooms.view());
-			window.nav.go(window.place.to("one"));
+			window.nav.go(window.place.to(room(rooms, "one").id()));
 			assertEquals(List.of("rooms", "one"), window.names());
 			screen.openRoom().draft("half a thought");
-			screen.open("two");
+			screen.open(room(rooms, "two").id());
 			assertEquals("", screen.openRoom().draft(), "another room's box is its own");
 			window.nav.back();
-			assertEquals("one", screen.openRoomName());
+			assertEquals(room(rooms, "one").id(), screen.openRoomId());
 			assertEquals("half a thought", screen.openRoom().draft());
 			window.nav.go(window.place);
 			assertNull(screen.openRoom(), "the breadcrumb leads to the list");
@@ -599,10 +602,56 @@ class RoomsScreenTest {
 	}
 
 	@Test
+	void sameTitleKeepsDraftsSeparateAndRepliesIdentifyTheirParent() throws Exception {
+		var me = user("rooms-reply");
+		var rooms = new Rooms(engine(), me.toString());
+		var first = rooms.create("Planning", "", false, false);
+		var second = rooms.create("Planning", "", false, false);
+		var parent = rooms.post(first.id(), "Which day?", null, "day");
+		RoomsScreen screen = screen(rooms);
+		var posted = new LinkedBlockingQueue<Object>();
+		edt(() -> {
+			screen.viewChanged(rooms.view());
+			screen.open(first.id());
+			screen.openRoom().reply(parent.id());
+			screen.openRoom().draft("Friday");
+			screen.open(second.id());
+			assertEquals("", screen.openRoom().draft());
+			screen.open(first.id());
+			assertEquals("Friday", screen.openRoom().draft());
+			var view = screen.openRoom();
+			view.onPosted = e -> posted.add(e == null ? "done" : e);
+			view.post();
+			return null;
+		});
+		assertEquals("done", posted.poll(WAIT, TimeUnit.SECONDS));
+		var page = rooms.read(first.id(), null, null, 20);
+		assertEquals(1, page.posts().stream().filter(p -> parent.id().equals(p.replyTo())).count());
+		assertTrue(rooms.read(second.id(), null, null, 20).posts().isEmpty());
+	}
+
+	@Test
+	void latePostsAreInsertedOnceInHistoryOrder() throws Exception {
+		var me = user("rooms-late");
+		var rooms = new Rooms(engine(), me.toString());
+		rooms.create("late", "", false, false);
+		var screen = screen(rooms);
+		open(screen, rooms, "late").await(0);
+		var newer = new Rooms.Post("02", 2, me.toString(), null, "newer");
+		var older = new Rooms.Post("01", 1, me.toString(), null, "older");
+		edt(() -> {
+			screen.openRoom().append(List.of(newer));
+			screen.openRoom().append(List.of(older, newer));
+			assertEquals(List.of(older, newer), screen.openRoom().shown());
+			return null;
+		});
+	}
+
+	@Test
 	void leavingTheScreenStopsFollowingTheRoom() throws Exception {
 		AString me = user("rooms-leaving");
 		Rooms rooms = new Rooms(engine(), me.toString());
-		rooms.create("leaving", null, false, false, null, null);
+		rooms.create("leaving", null, false, false);
 		RequestContext bot = collaborator(me, "leaving-bot", "leaving");
 		RoomsScreen screen = screen(rooms);
 		open(screen, rooms, "leaving").await(0);
@@ -626,7 +675,7 @@ class RoomsScreenTest {
 	void aHeldNotificationGoesOutWhenItsMinuteEnds() throws Exception {
 		AString me = user("rooms-held");
 		Rooms rooms = new Rooms(engine(), me.toString());
-		rooms.create("held-back", null, false, false, null, null);
+		rooms.create("held-back", null, false, false);
 		RequestContext bot = collaborator(me, "held-bot", "held-back");
 		RoomsScreen screen = screen(rooms);
 		edt(() -> {
@@ -666,7 +715,7 @@ class RoomsScreenTest {
 		AString other = user("rooms-switch-other"); // as the operator is to the owner: another principal
 		Rooms asMe = new Rooms(engine(), me.toString());
 		Rooms asOther = new Rooms(engine(), other.toString());
-		asMe.create("switching", null, true, true, null, null);
+		asMe.create("switching", null, true, true);
 		RoomsScreen screen = screen(asMe);
 		open(screen, asMe, "switching").await(0);
 		assertTrue(edt(() -> screen.openRoom().owned()));
@@ -686,7 +735,7 @@ class RoomsScreenTest {
 			return null;
 		});
 		assertEquals("done", posted.poll(WAIT, TimeUnit.SECONDS));
-		List<Rooms.Post> posts = asMe.read("switching", null, 10).posts();
+		List<Rooms.Post> posts = asMe.read(room(asMe, "switching").id(), null, null, 10).posts();
 		assertEquals(other.toString(), posts.get(posts.size() - 1).from(), "the open room posts as the principal followed");
 	}
 
@@ -706,7 +755,7 @@ class RoomsScreenTest {
 		 * How long a wait may take in all before it fails: far beyond any machine's flood, and inside the
 		 * {@code @Timeout} of the tests that wait, so the failure says what the room was doing.
 		 */
-		static final long DEADLINE_SECONDS = 150;
+		static final long DEADLINE_SECONDS = 25;
 		final LinkedBlockingQueue<Integer> counts = new LinkedBlockingQueue<>();
 		int total;
 		boolean first;
@@ -739,14 +788,6 @@ class RoomsScreenTest {
 				return shared.venue().did();
 			}
 
-			public List<String> agents() {
-				return List.of();
-			}
-
-			public List<String[]> chats(String agentId) {
-				return List.of();
-			}
-
 			public List<String> roomTokens(Rooms.Room room) {
 				return List.of();
 			}
@@ -776,7 +817,7 @@ class RoomsScreenTest {
 		Shown shown = new Shown();
 		edt(() -> {
 			screen.viewChanged(rooms.view());
-			screen.open(name);
+			screen.open(room(rooms, name).id());
 			assertNotNull(screen.openRoom(), name + " opens");
 			screen.openRoom().onShown = posts -> shown.counts.add(posts.size());
 			return null;
@@ -889,11 +930,11 @@ class RoomsScreenTest {
 	}
 
 	private static void post(RequestContext ctx, String room, String text) throws Exception {
-		engine().jobs().invokeInternal("v/ops/room/post", Maps.of("room", room, "text", text), ctx).get(WAIT, TimeUnit.SECONDS);
+		engine().jobs().invokeInternal("v/ops/social/room/post", Maps.of("room", room(new Rooms(engine(), ctx.getUserDID().toString()), room).id(), "text", text), ctx).get(WAIT, TimeUnit.SECONDS);
 	}
 
 	private static RequestContext collaborator(AString owner, String name, String room) {
-		String bearer = new Tokens(engine(), owner).create(name, TokenPreset.COLLABORATE.scope(room)).bearer();
+		String bearer = new Tokens(engine(), owner).create(name, TokenPreset.COLLABORATE.scope(room(new Rooms(engine(), owner.toString()), room).id())).bearer();
 		return engine().tokenContext(((TokenAdapter) engine().getAdapter(TokenAdapter.NAME)).tokens().lookup(bearer));
 	}
 

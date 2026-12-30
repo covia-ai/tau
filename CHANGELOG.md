@@ -11,10 +11,12 @@ identity.
 
 ### What it does
 
-- **Invite a tool into one room.** Choose a room for *Collaborate*. New
-  tokens can read, wait and post there without workspace access. Existing
-  grants stay in place. Public rooms respect a token's limits, and an open
-  wait checks access again before returning posts.
+- **Reply in [Rooms](docs/ROOMS.md).** Rename a room without losing its
+  history or changing which tools can reach it. Choose *Collaborate* to
+  invite a tool into just that room. Tau now uses Convex Social. Earlier
+  numbered rooms stay in the store but do not appear here. Create new rooms
+  and replace room-specific grants and tool calls. Automatic forwarding
+  into chats and pruning are no longer available.
 - **Tell reused token names apart.** New room posts and notices record the
   token fingerprint. Envoys are told what the key proves and who it was
   intended for.

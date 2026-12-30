@@ -106,17 +106,17 @@ class OrbitTest {
 
 	@Test
 	void aRoomOfOnlyYourPostsDrawsNothing() {
-		assertTrue(Orbit.fromPosts(List.of(new Rooms.Post(1, 1, ME, null, "hi")), ME, VENUE, "tau").isEmpty());
+		assertTrue(Orbit.fromPosts(List.of(new Rooms.Post(String.valueOf(1), 1, ME, null, "hi")), ME, VENUE, "tau").isEmpty());
 		assertTrue(Orbit.fromPosts(List.of(), ME, VENUE, "tau").isEmpty());
 	}
 
 	@Test
 	void aRoomDrawsEveryoneElseAndDashesWhatCameThroughAToken() {
 		var posts = List.of(
-			new Rooms.Post(1, 1, ME, null, "start"),
-			new Rooms.Post(2, 2, ME + ":g:scout", null, "found it"),
-			new Rooms.Post(3, 3, ME, "relay-bot", "relayed"),
-			new Rooms.Post(4, 4, ME + ":g:scout", null, "again"));
+			new Rooms.Post(String.valueOf(1), 1, ME, null, "start"),
+			new Rooms.Post(String.valueOf(2), 2, ME + ":g:scout", null, "found it"),
+			new Rooms.Post(String.valueOf(3), 3, ME, "relay-bot", "relayed"),
+			new Rooms.Post(String.valueOf(4), 4, ME + ":g:scout", null, "again"));
 		List<Orbit.Node> nodes = Orbit.fromPosts(posts, ME, VENUE, "tau");
 		assertEquals(2, nodes.size());
 		assertEquals(ME + "/g/scout", nodes.get(0).colourKey());
@@ -129,7 +129,7 @@ class OrbitTest {
 
 	@Test
 	void yourMainAgentIsTheRoomsCentreAndNeverANode() {
-		var posts = List.of(new Rooms.Post(1, 1, ME + ":g:tau", null, "draft"), new Rooms.Post(2, 2, ME + ":g:scout", null, "ok"));
+		var posts = List.of(new Rooms.Post(String.valueOf(1), 1, ME + ":g:tau", null, "draft"), new Rooms.Post(String.valueOf(2), 2, ME + ":g:scout", null, "ok"));
 		assertEquals(List.of("scout"), Orbit.fromPosts(posts, ME, VENUE, "tau").stream().map(Orbit.Node::id).toList());
 	}
 

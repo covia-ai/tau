@@ -334,9 +334,9 @@ public final class SelfTest {
 
 	/** Makes a room, posts to it, and reads the post back. */
 	private void room(Venue me) throws Exception {
-		me.run("v/ops/room/create", Maps.of("room", "self-test")).get(WAIT_SECONDS, TimeUnit.SECONDS);
-		me.run("v/ops/room/post", Maps.of("room", "self-test", "text", GREETING)).get(WAIT_SECONDS, TimeUnit.SECONDS);
-		ACell page = me.run("v/ops/room/read", Maps.of("room", "self-test")).get(WAIT_SECONDS, TimeUnit.SECONDS);
+		ACell createdRoom = me.run("v/ops/social/room/create", Maps.of("name", "self-test")).get(WAIT_SECONDS, TimeUnit.SECONDS);
+		me.run("v/ops/social/room/post", Maps.of("room", RT.getIn(createdRoom, "room"), "text", GREETING)).get(WAIT_SECONDS, TimeUnit.SECONDS);
+		ACell page = me.run("v/ops/social/room/read", Maps.of("room", RT.getIn(createdRoom, "room"))).get(WAIT_SECONDS, TimeUnit.SECONDS);
 		String read = String.valueOf(RT.getIn(page, "posts"));
 		check(read.contains(GREETING), "room", "posted and read back", "the post was not read back: " + read);
 	}

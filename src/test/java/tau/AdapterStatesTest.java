@@ -142,13 +142,7 @@ class AdapterStatesTest {
 				Maps.of("n", 0L, "budget", "ads", "account", "main", "recipient", "shop", "currency", "test:coin", "amount", 20L,
 					"reason", "Posters", "by", VENUE, "at", T, "status", "paid", "result", Maps.of("paid", 20L)),
 				Maps.of("n", 1L, "budget", "ads", "account", "main", "recipient", "refuses", "currency", "test:coin", "amount", 5L,
-					"reason", "Flyers", "by", VENUE, "at", T, "status", "not-paid", "error", "refused")))),
-		"room", List.of(Maps.of("rooms", Index.none().assoc(Strings.create("release"), Maps.of(
-			"owner", ADA, "created", T, "next", 2L, "description", "Release work", "public", Vectors.of("read", "post"),
-			"notify", Maps.of("agentId", "helper", "sessionId", "ab".repeat(16)),
-			"posts", Index.none()
-				.assoc(Blob.fromHex("0000000000000000"), Maps.of("n", 0L, "ts", T, "from", ADA, "text", "Ready?"))
-				.assoc(Blob.fromHex("0000000000000001"), Maps.of("n", 1L, "ts", T, "from", ADA, "text", "Yes", "via", "grok")))))));
+					"reason", "Flyers", "by", VENUE, "at", T, "status", "not-paid", "error", "refused")))));
 
 	/** Tau's adapters that store nothing. */
 	private static final Set<String> STATELESS = Set.of("tauskills");
@@ -273,12 +267,6 @@ class AdapterStatesTest {
 		ACell ads = RT.getIn(run(treasury, asVenue, "budget-list", Maps.of("account", "main")), "budgets", 0);
 		assertEquals(10L, number(ads, "remaining"));
 		assertEquals(2, RT.ensureVector(RT.getIn(run(treasury, asVenue, "ledger", Maps.of("budget", "ads")), "payments")).count());
-
-		RoomAdapter rooms = find(adapters, RoomAdapter.class);
-		ACell page = run(rooms, RequestContext.of(ADA), "read", Maps.of("room", "release"));
-		assertEquals(Strings.create("Ready?"), RT.getIn(page, "posts", 0, "text"));
-		assertEquals(Strings.create("grok"), RT.getIn(page, "posts", 1, "via"));
-		assertEquals(2L, number(page, "end"));
 	}
 
 	// ------------------------------------------------------------------
@@ -347,17 +335,6 @@ class AdapterStatesTest {
 		assertThrows(Exception.class, () -> run(treasury, asVenue, "pay",
 			Maps.of("budget", "ads", "recipient", "refuses", "amount", 5L, "reason", "Flyers")));
 		written(engine, "treasury", newest("treasury"));
-
-		RoomAdapter rooms = find(adapters, RoomAdapter.class);
-		RequestContext asAda = RequestContext.of(ADA);
-		run(rooms, asAda, "create", Maps.of("room", "release", "description", "Release work", "public", Vectors.of("read", "post"),
-			"notify", Maps.of("agentId", "helper", "sessionId", "ab".repeat(16))));
-		run(rooms, asAda, "post", Maps.of("room", "release", "text", "Ready?"));
-		run(rooms, asAda, "post", Maps.of("room", "release", "text", "Yes"));
-		// A post through a token names it, which takes Covia's token adapter: RoomsTest checks that field.
-		engine.adapterState("room").update(s -> RT.assocIn(s, Strings.create("grok"), Strings.create("rooms"),
-			Strings.create("release"), Strings.create("posts"), Blob.fromHex("0000000000000001"), Strings.create("via")));
-		written(engine, "room", newest("room"));
 	}
 
 	private static void written(Engine engine, String name, ACell expected) {

@@ -92,7 +92,7 @@ The caller still gets the whole answer. In the detail a hidden value reads
 whole says so in words. It never becomes the job's title.
 
 The row menu and detail both open the chat named by the job's agent and
-session. For a room wait they also open the room named in its input.
+session. For a room wait they also open the room identified by the ID in its input.
 The detail links to the parent job when one is recorded.
 A job a schedule started has a `schedule` field in its record: the row and the
 detail then read *Your schedule*, or name whose it was, and the detail names

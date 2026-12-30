@@ -169,7 +169,7 @@ public final class Departures {
 	public static final Set<String> LOCAL = Set.of("covia", "memory", "memory-recall", "file", "dlfs", "vault",
 		"archive", "hitl", "notify", "agent", "llmagent", "goaltree", "brightside", "tau", "job", "json", "jvm", "schema",
 		"skills", "asset", "auth", "crypto", "secret", "token", "ucan", "user", "venue", "preferences", "scheduler",
-		"room", "connections", "test", "privatescript", "rule",
+		"room", "social", "identity", "connections", "test", "privatescript", "rule",
 		// Asks the Tailscale daemon on this computer, through its local API, about the tailnet.
 		"tailscale",
 		// Starts and stops a temporary Convex network inside the venue, which listens on this computer alone.

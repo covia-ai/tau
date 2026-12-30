@@ -121,7 +121,7 @@ public final class ReachMap extends JComponent {
 	// ---- what a token reaches, from its tools and permissions ----
 
 	private static final String READ = "v/ops/covia/read", LIST = "v/ops/covia/list", WRITE = "v/ops/covia/write",
-		RUN = "v/ops/grid/run", ROOM_READ = "v/ops/room/read", ROOM_WAIT = "v/ops/room/wait", ROOM_POST = "v/ops/room/post",
+		RUN = "v/ops/grid/run", ROOM_READ = "v/ops/social/room/read", ROOM_WAIT = "v/ops/social/room/wait", ROOM_POST = "v/ops/social/room/post",
 		AGENT_REQUEST = "v/ops/agent/request", AGENT_CHAT = "v/ops/agent/chat", JOB_STATUS = "v/ops/job/status",
 		JOB_RESULT = "v/ops/job/result";
 	private static final AString WITH = Strings.intern("with"), CAN = Strings.intern("can");
@@ -167,12 +167,12 @@ public final class ReachMap extends JComponent {
 				Target t = new Target("w/" + prefix, prefix.isEmpty() ? "Your workspace" : "Your workspace · " + prefix,
 					Kind2.WORKSPACE, "can change");
 				if (changes || reads) line = new Line(t, changes);
-			} else if (with.equals("x/room") || with.startsWith("x/room/")) {
+			} else if (with.equals("x/social/room") || with.startsWith("x/social/room/")) {
 				boolean reads = tools.contains(ROOM_READ) || tools.contains(ROOM_WAIT) || tools.contains(RUN);
 				boolean posts = writes && (tools.contains(ROOM_POST) || tools.contains(RUN));
-				String room = with.equals("x/room") ? null : with.substring("x/room/".length());
-				Target t = (room == null) ? new Target("x/room", "Every room", Kind2.ROOMS, "can post")
-					: new Target("x/room/" + room, "Room " + room, Kind2.ROOM, "can post");
+				String room = with.equals("x/social/room") ? null : with.substring("x/social/room/".length());
+				Target t = (room == null) ? new Target("x/social/room", "Every room", Kind2.ROOMS, "can post")
+					: new Target("x/social/room/" + room, "Room " + room, Kind2.ROOM, "can post");
 				if (reads || posts) line = new Line(t, posts);
 			} else if (with.startsWith("g/")) {
 				if (tools.contains(AGENT_REQUEST) || tools.contains(AGENT_CHAT) || tools.contains(RUN)) {

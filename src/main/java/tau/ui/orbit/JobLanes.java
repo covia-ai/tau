@@ -151,7 +151,7 @@ public final class JobLanes extends JComponent implements javax.accessibility.Ac
 	 * @param lane    its lane's key
 	 * @param start   when it was submitted, epoch millis
 	 * @param end     when it ended, epoch millis, or 0 while it is still going
-	 * @param refused for a refusal, the permission that was missing ("room/post"), else null
+	 * @param refused for a refusal, the permission that was missing ("social/room/post"), else null
 	 * @param title   its title, as the list shows it
 	 * @param status  its status in the list's words ("Waiting on you")
 	 */
@@ -162,7 +162,7 @@ public final class JobLanes extends JComponent implements javax.accessibility.Ac
 			mark = (mark == null) ? Mark.OTHER : mark;
 		}
 
-		/** Its pill's words: "refused: room/post", "waiting on you"; null for none. */
+		/** Its pill's words: "refused: social/room/post", "waiting on you"; null for none. */
 		public String pill() {
 			if (mark == Mark.REFUSED && refused != null && !refused.isBlank()) return "refused: " + refused;
 			return mark.words;

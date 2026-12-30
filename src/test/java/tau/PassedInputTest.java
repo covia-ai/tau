@@ -194,7 +194,7 @@ class PassedInputTest {
 	void everyOperationTakingAnotherAndItsInputSaysSo() {
 		List<String> silent = new ArrayList<>();
 		int found = 0;
-		for (String root : new String[] { "tau", "brightside", "treasury", "moltbook", "room", "mcp-servers" }) {
+		for (String root : new String[] { "tau", "brightside", "treasury", "moltbook", "mcp-servers" }) {
 			AMap<AString, ACell> ops = RT.ensureMap(engine.resolvePath(Strings.create("v/ops/" + root), engine.venueContext()));
 			assertNotNull(ops, root);
 			for (var e : ops.entrySet()) {

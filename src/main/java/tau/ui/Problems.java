@@ -475,10 +475,10 @@ public final class Problems {
 		if (m.find()) return new String[] { m.group(1), shortResource(m.group(2)) };
 		Matcher r = ROOM_REFUSAL.matcher(text);
 		if (r.find()) {
-			if (r.group(3) != null) return new String[] { "admin/room", "room " + r.group(3) };
+			if (r.group(3) != null) return new String[] { "admin/social/room", "room " + r.group(3) };
 			String ability = switch (r.group(1)) {
-				case "create" -> "room/create";
-				case "post in" -> "room/post";
+				case "create" -> "social/room/create";
+				case "post in" -> "social/room/post";
 				default -> "crud/read";
 			};
 			return new String[] { ability, "room " + r.group(2) };

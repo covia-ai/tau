@@ -104,8 +104,8 @@ class JobLanesTest {
 
 	@Test
 	void aRefusalNamesThePermissionOnItsPill() {
-		Bar b = new Bar("r", SCOUT.key(), NOW - Times.HOUR, NOW - 50 * Times.MINUTE, Mark.REFUSED, "room/post", "Post", "Failed");
-		assertEquals("refused: room/post", b.pill());
+		Bar b = new Bar("r", SCOUT.key(), NOW - Times.HOUR, NOW - 50 * Times.MINUTE, Mark.REFUSED, "social/room/post", "Post", "Failed");
+		assertEquals("refused: social/room/post", b.pill());
 		assertEquals("refused", new Bar("r", "x", 1, 2, Mark.REFUSED, null, "t", "s").pill());
 		assertNull(new Bar("c", "x", 1, 2, Mark.COMPLETED, null, "t", "s").pill(), "a completed job has no pill");
 		assertNull(new Bar("c", "x", 1, 0, Mark.RUNNING, null, "t", "s").pill(), "nor a running one");

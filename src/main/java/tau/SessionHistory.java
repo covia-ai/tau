@@ -651,8 +651,8 @@ public final class SessionHistory {
 		if (door.equals(RequestContext.ROUTE_DIRECT.toString()) || door.equals(covia.adapter.AuthAdapter.NAME)) {
 			return otherUser(RT.getIn(first, Fields.PRINCIPAL), account);
 		}
-		if (door.equals(RoomAdapter.NAME)) {
-			String room = Provenance.shownIdentifier(RT.getIn(first, RoomAdapter.K_ROOM));
+		if (door.equals("room")) {
+			String room = Provenance.shownIdentifier(RT.getIn(first, "room"));
 			return (room == null) ? "a room" : "room " + room;
 		}
 		ACell sender = RT.getIn(first, ChannelAuthentication.K_SENDER);

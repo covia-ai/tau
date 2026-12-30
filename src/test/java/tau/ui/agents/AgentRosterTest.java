@@ -170,7 +170,7 @@ class AgentRosterTest {
 	void aToolsRowSaysWhetherItsTokenStillWorksAndWhereItPosts() {
 		AccessPanel.Row live = new AccessPanel.Row("laptop", "Read only", 0, "you", false, null);
 		AccessPanel.Row over = new AccessPanel.Row("old", "Read only", 0, "you", false, 10L);
-		List<Row> rows = AgentRoster.tools(List.of(live, over), Map.of("laptop", List.of("release")), 20);
+		List<Row> rows = AgentRoster.tools(List.of(live, over), Map.of("laptop", List.of(new AgentsScreen.RoomRef("abc", "release", false))), 20);
 		assertEquals(Kind.OUTSIDE_MCP, rows.get(0).kind());
 		assertTrue(rows.get(0).grant().contains("release"), rows.get(0).grant());
 		assertTrue(!rows.get(0).state().equals(rows.get(1).state()), "an expired token reads differently");

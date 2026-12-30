@@ -592,7 +592,7 @@ final class ChangeGate {
 	 * replaces nor deletes (AgentRights).
 	 */
 	private static boolean exactly(String op) {
-		return op.startsWith("v/ops/room/") || op.startsWith("v/ops/claudecode/") || op.startsWith("v/ops/asset/");
+		return op.startsWith("v/ops/social/room/") || op.startsWith("v/ops/claudecode/") || op.startsWith("v/ops/asset/");
 	}
 
 	/** The refusal of a change to a whole drive that doesn't say which, or what to call it. */
@@ -829,10 +829,10 @@ final class ChangeGate {
 	 */
 	static String plainCall(String op, String target) {
 		return switch (op) {
-			case "v/ops/room/post" -> "post in the room " + target;
-			case "v/ops/room/create" -> "make the room " + target;
-			case "v/ops/room/delete" -> "delete the room " + target;
-			case "v/ops/room/prune" -> "delete old posts from the room " + target;
+			case "v/ops/social/room/post" -> "post in the room " + target;
+			case "v/ops/social/room/create" -> "make the room " + target;
+			case "v/ops/social/room/delete" -> "delete the room " + target;
+			case "v/ops/social/room/update" -> "change settings for the room " + target;
 			case "v/ops/claudecode/run" -> "run Claude Code" + (NOTHING_NAMED.equals(target) ? "" : " in the project " + target);
 			case "v/ops/claudecode/session" -> "start a Claude Code session" + (NOTHING_NAMED.equals(target) ? "" : " in the project " + target);
 			case "v/ops/asset/store" -> "store an asset";
@@ -848,7 +848,7 @@ final class ChangeGate {
 	private static String said(String op, ACell input) {
 		convex.core.data.AMap<AString, ACell> given = RT.ensureMap(input);
 		if (given == null) return null;
-		String words = op.startsWith("v/ops/room/") ? "text" : "prompt";
+		String words = op.startsWith("v/ops/social/room/") ? "text" : "prompt";
 		java.util.List<String> lines = new java.util.ArrayList<>();
 		String text = str(given.get(Strings.create(words)));
 		if (text != null && !text.isBlank()) lines.add("“" + cut(text) + "”");
@@ -868,7 +868,8 @@ final class ChangeGate {
 
 	/** The field that names what a call on a room or in a Claude Code project acts on; null for any other. */
 	private static String named(String op) {
-		return op.startsWith("v/ops/room/") ? "room" : op.startsWith("v/ops/claudecode/") ? "project" : null;
+		if (op.equals("v/ops/social/room/create")) return "name";
+		return op.startsWith("v/ops/social/room/") ? "room" : op.startsWith("v/ops/claudecode/") ? "project" : null;
 	}
 
 	private static final int SAID_MAX = 6000;

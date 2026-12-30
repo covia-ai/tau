@@ -55,7 +55,7 @@ class OrbitLayoutTest {
 			Kind k = (Kind) d[1];
 			State st = LIVE.getOrDefault(id, State.IDLE);
 			planets.add(new Planet(id, id, k, st, k == Kind.CLIENT ? "token " + id : "your identity", id,
-				k == Kind.CLIENT ? id : null, st == State.REFUSED ? "room/post" : null));
+				k == Kind.CLIENT ? id : null, st == State.REFUSED ? "social/room/post" : null));
 			if (st == State.ASKING) routes.add(new Route(id, 0, false));
 		}
 		return new Model(planets, routes);
@@ -119,7 +119,7 @@ class OrbitLayoutTest {
 		assertEquals("waiting on you", relay.pill());
 		assertTrue(relay.amber());
 		Label refused = f.labels().stream().filter(l -> l.id().equals("ci-runner")).findFirst().orElseThrow();
-		assertEquals("refused: room/post", refused.pill());
+		assertEquals("refused: social/room/post", refused.pill());
 	}
 
 	@Test

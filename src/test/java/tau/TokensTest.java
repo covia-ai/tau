@@ -83,16 +83,16 @@ class TokensTest {
 	}
 
 	@Test
-	void collaborateRequiresANameAndCannotMistakeALegacyGrantForOneRoom() {
+	void collaborateRequiresAnIdAndCannotMistakeALegacyGrantForOneRoom() {
 		for (String invalid : List.of("", "*", "docs/other", "Two Rooms")) {
 			assertThrows(IllegalArgumentException.class, () -> TokenPreset.COLLABORATE.scope(invalid));
 		}
-		Tokens.Scope single = TokenPreset.COLLABORATE.scope("design");
-		assertEquals("design", TokenPreset.collaborationRoom(single));
-		var rooms = Strings.create("x/room");
+		Tokens.Scope single = TokenPreset.COLLABORATE.scope("b".repeat(32));
+		assertEquals("b".repeat(32), TokenPreset.collaborationRoom(single));
+		var rooms = Strings.create("x/social/room");
 		Tokens.Scope wide = new Tokens.Scope(single.tools(), Vectors.of(
 			convex.auth.ucan.Capability.create(rooms, convex.auth.ucan.Capability.CRUD_READ),
-			convex.auth.ucan.Capability.create(rooms, RoomAdapter.ROOM_POST)));
+			convex.auth.ucan.Capability.create(rooms, tau.rooms.Rooms.POST)));
 		assertNull(TokenPreset.matching(wide, "Tau"));
 		assertNull(TokenPreset.matching(new Tokens.Scope(single.tools(), Vectors.empty()), "Tau"));
 	}
@@ -102,7 +102,7 @@ class TokensTest {
 		AString owner = owner("tokens-renew");
 		Tokens tokens = new Tokens(engine(), owner);
 		long day = 24L * 3600 * 1000, week = 7 * day;
-		Tokens.Scope scope = TokenPreset.COLLABORATE.scope("weekly");
+		Tokens.Scope scope = TokenPreset.COLLABORATE.scope("c".repeat(32));
 		var started = store().lookup(tokens.create("weekly", scope, week / 1000).bearer());
 		assertAWeekFromNow(tokens, "weekly");
 		assertNull(store().resolve(started, now()), "work the old key started stops, as for a revoked token");
@@ -126,23 +126,23 @@ class TokensTest {
 		AString owner = owner("tokens-rooms");
 		Tokens tokens = new Tokens(engine(), owner);
 		tokens.create("full", TokenPreset.UNRESTRICTED.scope("Tau"));
-		tokens.create("collaborate", TokenPreset.COLLABORATE.scope("one"));
+		tokens.create("collaborate", TokenPreset.COLLABORATE.scope("d".repeat(32)));
 		tokens.create("all-of-x", reading("x/"));
-		tokens.create("one-room", reading("x/room/one"));
+		tokens.create("one-room", reading("x/social/room/" + "d".repeat(32)));
 		tokens.create("workspace", reading("w/"));
-		tokens.create("ended", TokenPreset.COLLABORATE.scope("one"), 60L);
+		tokens.create("ended", TokenPreset.COLLABORATE.scope("d".repeat(32)), 60L);
 		store().update(owner, Strings.create("ended"), record -> record.assoc(Fields.EXPIRES, CVMLong.create(now() - 1)));
 
 		java.util.Set<String> every = java.util.Set.of("full", "all-of-x");
 		assertEquals(every, java.util.Set.copyOf(tokens.reachingEveryRoom()));
 		assertEquals(every, java.util.Set.copyOf(tokens.reachingRoom(room(owner, "two", false))));
 		assertEquals(java.util.Set.of("full", "collaborate", "all-of-x", "one-room"),
-			java.util.Set.copyOf(tokens.reachingRoom(room(owner, "one", false))));
-		assertEquals(List.of(), tokens.reachingRoom(room(owner("tokens-rooms-other"), "one", false)), "nobody else's rooms");
+			java.util.Set.copyOf(tokens.reachingRoom(room(owner, "d".repeat(32), false))));
+		assertEquals(List.of(), tokens.reachingRoom(room(owner("tokens-rooms-other"), "d".repeat(32), false)), "nobody else's rooms");
 	}
 
 	private static tau.rooms.Rooms.Room room(AString owner, String name, boolean open) {
-		return new tau.rooms.Rooms.Room(name, owner.toString(), null, open, open, null, null, 0, 0, 0);
+		return new tau.rooms.Rooms.Room(name, name, owner.toString(), null, open, open, 0, 0);
 	}
 
 	/** A room opens on a venue without tokens too, so asking which reach it answers none. */
@@ -153,7 +153,7 @@ class TokensTest {
 		try (EmbeddedVenue venue = EmbeddedVenue.launch(config.assoc(covia.venue.Config.ADAPTERS,
 				adapters.assoc(Strings.create(TokenAdapter.NAME), Maps.of("enabled", false))))) {
 			AString owner = Strings.create(Identity.of("tokens-off").userDID(venue.did()));
-			assertEquals(List.of(), new Tokens(venue.engine(), owner).reachingRoom(room(owner, "one", true)));
+			assertEquals(List.of(), new Tokens(venue.engine(), owner).reachingRoom(room(owner, "d".repeat(32), true)));
 		}
 	}
 
@@ -209,7 +209,7 @@ class TokensTest {
 		Tokens tokens = new Tokens(engine(), owner);
 		for (TokenPreset preset : TokenPreset.values()) {
 			String name = preset.name().toLowerCase().replace('_', '-');
-			Tokens.Scope scope = preset.scope(preset == TokenPreset.COLLABORATE ? "release" : "Tau");
+			Tokens.Scope scope = preset.scope(preset == TokenPreset.COLLABORATE ? "e".repeat(32) : "Tau");
 			AccessToken token = tokens.create(name, scope).token();
 			assertEquals(scope, Tokens.scope(token), preset + " reads back as it was made");
 			assertEquals(preset, TokenPreset.matching(Tokens.scope(token), "Tau"), "the list names its preset");

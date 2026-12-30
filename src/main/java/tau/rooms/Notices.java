@@ -10,6 +10,9 @@ import java.util.OptionalLong;
 import java.util.Set;
 
 import convex.core.data.ACell;
+import convex.core.data.Blob;
+import convex.core.data.Index;
+import convex.core.lang.RT;
 
 /**
  * Which new posts are worth a notification, and when: only in rooms you or your
@@ -24,12 +27,12 @@ public final class Notices {
 	public static final long EVERY_MILLIS = 60_000;
 
 	/** A grouped notification: how many new posts in a room, and who made them, by name. */
-	public record Notice(String room, int posts, List<String> from) {
+	public record Notice(String room, String name, int posts, List<String> from) {
 
 		/** The notification's text, plain: "3 new posts in release · from relay (via release-bot) and scout". */
 		public String text() {
 			String count = posts == 1 ? "1 new post" : posts + " new posts";
-			return count + " in " + room + (from.isEmpty() ? "" : " · from " + names(from));
+			return count + " in " + name + (from.isEmpty() ? "" : " · from " + names(from));
 		}
 
 		private static String names(List<String> from) {
@@ -41,8 +44,7 @@ public final class Notices {
 
 	private final String you;
 	private final String venue;
-	/** Where each room was seen up to, by name: posts from {@code end} on are new. */
-	private final Map<String, Seen> seen = new HashMap<>();
+	private final Map<String, Index<Blob, ACell>> seen = new HashMap<>();
 	/** New posts waiting to be told, by room. */
 	private final Map<String, Pending> pending = new LinkedHashMap<>();
 	/** When each room was last told. */
@@ -50,12 +52,9 @@ public final class Notices {
 	private boolean primed;
 
 	private static final class Pending {
+		String name;
 		int posts;
 		final Set<String> from = new LinkedHashSet<>();
-	}
-
-	/** A room as last seen: when it was made, which tells a room made again under the same name, and its next number. */
-	private record Seen(long created, long end) {
 	}
 
 	public Notices(String you, String venue) {
@@ -70,27 +69,33 @@ public final class Notices {
 	 * moves nothing back, so no post is news twice.
 	 */
 	public List<Notice> offer(ACell view, long now) {
+		if (view == null) return List.of();
+		var active = new java.util.HashSet<String>();
 		for (Rooms.Room r : Rooms.rooms(view)) {
-			Seen last = seen.get(r.name());
-			if (last != null && last.created() != r.created()) last = null; // deleted and made again: a new room
-			long from = (last != null) ? last.end() : primed ? r.first() : r.end();
-			if (r.end() > from) {
-				boolean mine = r.belongsTo(you);
-				List<Rooms.Post> fresh = Rooms.postsFrom(view, r.name(), from);
-				boolean postedIn = mine || Rooms.postsFrom(view, r.name(), 0).stream()
-					.anyMatch(p -> you.equals(p.from()) && p.via() == null);
-				if (postedIn) {
-					for (Rooms.Post p : fresh) {
-						Who w = Who.of(p, you, venue);
-						if (w.kind() == Who.Kind.YOU) continue;
-						Pending q = pending.computeIfAbsent(r.name(), k -> new Pending());
-						q.posts++;
-						q.from.add(w.kind() == Who.Kind.OUTSIDE ? w.name() + " (via " + p.via() + ")" : w.name());
-					}
-				}
-			}
-			seen.put(r.name(), new Seen(r.created(), Math.max(from, r.end())));
+			String id = r.id();
+			active.add(id);
+			var posts = Rooms.posts(view, id);
+			var last = seen.getOrDefault(id, Index.none());
+			if (pending.containsKey(id)) pending.get(id).name = r.name();
+			if (posts.count() < last.count()) continue;
+			seen.put(id, posts);
+			if (!primed || last.equals(posts)) continue;
+			if (!r.belongsTo(you) && posts.values().stream().noneMatch(p ->
+				you.equals(String.valueOf(RT.getIn(p, "from"))) && RT.getIn(p, "via") == null)) continue;
+			last.visitDifferences(posts, null, (old, added) -> {
+				if (old != null || added == null) return;
+				Rooms.Post p = Rooms.post(RT.ensureMap(added.getValue()));
+				Who w = Who.of(p, you, venue);
+				if (w.kind() == Who.Kind.YOU) return;
+				Pending q = pending.computeIfAbsent(id, k -> new Pending());
+				q.name = r.name();
+				q.posts++;
+				q.from.add(w.name());
+			});
 		}
+		seen.keySet().retainAll(active);
+		pending.keySet().retainAll(active);
+		told.keySet().retainAll(active);
 		primed = true;
 		return due(now);
 	}
@@ -102,7 +107,7 @@ public final class Notices {
 			var e = it.next();
 			Long last = told.get(e.getKey());
 			if (last != null && now - last < EVERY_MILLIS) continue;
-			out.add(new Notice(e.getKey(), e.getValue().posts, List.copyOf(e.getValue().from)));
+			out.add(new Notice(e.getKey(), e.getValue().name, e.getValue().posts, List.copyOf(e.getValue().from)));
 			told.put(e.getKey(), now);
 			it.remove();
 		}

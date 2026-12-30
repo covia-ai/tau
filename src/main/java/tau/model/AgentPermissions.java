@@ -137,7 +137,7 @@ public final class AgentPermissions {
 		gated("g/", "agent/write"),
 		cap("h/", "crud/read"),
 		cap("x/schedule/", "schedule/manage"),
-		cap("x/room/", "crud/read"), cap("x/room/", "room/post"), cap("x/room/", "room/create"),
+		cap("x/social/room", "crud/read"), cap("x/social/room", "social/room/post"), cap("x/social/room", "social/room/create"),
 		cap("claudecode/", "claudecode/run")));
 
 	/**
@@ -311,7 +311,7 @@ public final class AgentPermissions {
 			case "agent/create" -> "asks you first when it gives one permissions";
 			case "agent/write" -> "asks you first before changing what one may do, or deleting";
 			case "secret/write" -> "asks you first before replacing one, or storing one that connects a platform";
-			case "mcp/token", "admin/token", "room/post", "room/create", "claudecode/run", "asset/store" -> "asks you first";
+			case "mcp/token", "admin/token", "social/room/post", "social/room/create", "claudecode/run", "asset/store" -> "asks you first";
 			default -> "asks you first before overwriting or deleting";
 		};
 	}
@@ -333,7 +333,7 @@ public final class AgentPermissions {
 			case "x/token" -> "your access tokens";
 			case "a/" -> "assets";
 			case "x/schedule/" -> "your schedules";
-			case "x/room/" -> "rooms";
+			case "x/social/room" -> "rooms";
 			case "claudecode/" -> "your Claude Code projects";
 			case "outbound" -> "the internet";
 			default -> with;
@@ -369,8 +369,8 @@ public final class AgentPermissions {
 			case "tau/approval", "tau/approval/answer" -> "Answer your approval requests for you, as your setting for it allows";
 			case "tau/permission", "tau/permission/manage" -> "Change who may do privileged things, as your setting for it allows";
 			case "schedule/manage" -> "Run and cancel " + where;
-			case "room/post" -> "Post in " + where;
-			case "room/create" -> "Create " + where;
+			case "social/room/post" -> "Post in " + where;
+			case "social/room/create" -> "Create " + where;
 			case "claudecode/run" -> "Run Claude Code in " + where;
 			case "outbound/http/get" -> "Fetch from " + where;
 			case "outbound/http/post" -> "Send to " + where;

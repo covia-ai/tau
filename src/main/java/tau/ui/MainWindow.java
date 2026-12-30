@@ -36,6 +36,7 @@ import tau.SessionHistory;
 import tau.Sizes;
 import tau.StoreSpace;
 import tau.chat.ChatSession;
+import tau.ui.agents.AgentsScreen.RoomRef;
 import tau.ui.chat.ChatPanel;
 import tau.ui.chat.ConversationList;
 import tau.ui.chat.NewAgentPanel;
@@ -1319,7 +1320,7 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
-			public List<String> collaborationRooms() {
+			public List<tau.rooms.Rooms.Room> collaborationRooms() {
 				return app.collaborationRooms();
 			}
 
@@ -2670,8 +2671,8 @@ public final class MainWindow extends JFrame {
 		// Each room by name in the palette, under #, marked as a room.
 		commands.extras(() -> {
 			List<Commands.Command> out = new java.util.ArrayList<>();
-			if (roomsScreen.built()) for (String n : roomsScreen.get().roomNames()) {
-				out.add(new Commands.Command("room:" + n, "# " + n, "Room", null, null, List.of(n), () -> openRoom(n)));
+			if (roomsScreen.built()) for (var r : roomsScreen.get().availableRooms()) {
+				out.add(new Commands.Command("room:" + r.id(), "# " + tau.ui.rooms.PlainText.visible(r.label()), "Room", null, null, List.of(r.id()), () -> openRoom(r.id())));
 			}
 			return out;
 		});
@@ -3144,7 +3145,11 @@ public final class MainWindow extends JFrame {
 				} catch (RuntimeException e) {
 					tokens = List.of(); // no token store yet (still starting): the roster shows the agents alone
 				}
-				return new RosterRead(tokens, roomsByToken(), roomRefs());
+				var rooms = rooms();
+				var view = rooms == null ? null : rooms.view();
+				var refs = tau.rooms.Rooms.rooms(view).stream()
+					.map(r -> new RoomRef(r.id(), tau.ui.rooms.PlainText.visible(r.label()), r.anyoneReads())).toList();
+				return new RosterRead(tokens, tau.ui.agents.AgentRoster.postedIn(tokens, refs, view), refs);
 			}
 
 			@Override
@@ -3180,18 +3185,7 @@ public final class MainWindow extends JFrame {
 	}
 
 	private record RosterRead(List<AccessPanel.Row> tokens,
-			java.util.Map<String, List<String>> roomsByToken, List<tau.ui.agents.AgentsScreen.RoomRef> rooms) {
-	}
-
-	/** Your rooms by name, for the Agents map's outer orbit: a read off the event thread. */
-	private List<tau.ui.agents.AgentsScreen.RoomRef> roomRefs() {
-		List<tau.ui.agents.AgentsScreen.RoomRef> out = new java.util.ArrayList<>();
-		tau.rooms.Rooms rooms = rooms();
-		if (rooms == null) return out;
-		for (tau.rooms.Rooms.Room r : tau.rooms.Rooms.rooms(rooms.view())) {
-			out.add(new tau.ui.agents.AgentsScreen.RoomRef(r.name(), r.anyoneReads()));
-		}
-		return out;
+			java.util.Map<String, List<RoomRef>> roomsByToken, List<RoomRef> rooms) {
 	}
 
 	/** The agents Tau is asking for help in the chat's turn in flight, and your rooms, for the Agents map. */
@@ -3221,22 +3215,6 @@ public final class MainWindow extends JFrame {
 		String owner = app.actingPrincipal();
 		return (owner == null) ? null
 			: covia.grid.Principals.agentDID(convex.core.data.Strings.create(owner), convex.core.data.Strings.create(aid)).toString();
-	}
-
-	/** For each access token, by name, the rooms it has posted in: a read of every room's posts, off the event thread. */
-	private java.util.Map<String, List<String>> roomsByToken() {
-		java.util.Map<String, List<String>> out = new java.util.LinkedHashMap<>();
-		tau.rooms.Rooms rooms = rooms();
-		if (rooms == null) return out;
-		convex.core.data.ACell view = rooms.view();
-		for (tau.rooms.Rooms.Room r : tau.rooms.Rooms.rooms(view)) {
-			for (tau.rooms.Rooms.Post p : tau.rooms.Rooms.postsFrom(view, r.name(), 0)) {
-				if (p.via() == null) continue;
-				List<String> list = out.computeIfAbsent(p.via(), k -> new java.util.ArrayList<>());
-				if (!list.contains(r.name())) list.add(r.name());
-			}
-		}
-		return out;
 	}
 
 	private final AgentsHost agentsHost = new AgentsHost();
@@ -3733,7 +3711,7 @@ public final class MainWindow extends JFrame {
 		convex.lattice.ALatticeComponent<?> store = tokens;
 		tau.rooms.Rooms rooms = new tau.rooms.Rooms(venue.engine(), owner);
 		toolsWatch = tau.ui.binding.Watcher.watch(agentsScreen.get(), () -> convex.core.data.Vectors.of(
-			(store == null) ? null : tau.ui.binding.Watcher.valueOf(store), rooms.view()), value -> refreshAgentsScreen());
+			(store == null) ? null : tau.ui.binding.Watcher.valueOf(store), rooms.summaries()), value -> refreshAgentsScreen());
 		// The sidebar's list follows the same value whatever is on screen, so it and the table cannot disagree: an
 		// agent made or renamed in a turn, by Odin or by a tool shows without a visit to a screen that re-reads.
 		listWatch = tau.ui.binding.Watcher.observe(venue.agentsOf(owner), agents -> {
@@ -3808,28 +3786,6 @@ public final class MainWindow extends JFrame {
 		public String venueDid() {
 			tau.EmbeddedVenue v = app.venue();
 			return v == null ? null : v.did();
-		}
-
-		@Override
-		public List<String> agents() {
-			List<String> ids = new java.util.ArrayList<>();
-			for (tau.model.AgentRef a : lastAgents) ids.add(a.id());
-			return ids;
-		}
-
-		@Override
-		public List<String[]> chats(String agentId) {
-			List<String[]> out = new java.util.ArrayList<>();
-			tau.EmbeddedVenue v = app.venue();
-			if (v == null) return out;
-			try {
-				for (tau.SessionHistory.Session s : tau.SessionHistory.listSessions(v.clientAs(app.actingPrincipal()), agentId)) {
-					out.add(new String[] { s.sessionId(), s.title() == null ? "Untitled" : s.title() });
-				}
-			} catch (Exception e) {
-				// no chats to offer: "in a new chat" still works
-			}
-			return out;
 		}
 
 		@Override

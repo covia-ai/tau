@@ -219,8 +219,6 @@ public final class EmbeddedVenue implements AutoCloseable {
 			new WebGateway(),
 			// The treasury Njord spends through: limits and budgets over accounts on rails.
 			new TreasuryAdapter(),
-			// Collaboration rooms shared across the venue (docs/ROOMS.md).
-			new RoomAdapter(),
 			// Bots, idle until one is created; the owner's is created from Settings (see Discord).
 			new covia.adapter.discord.DiscordAdapter(),
 			new covia.adapter.telegram.TelegramAdapter(),
@@ -381,7 +379,7 @@ public final class EmbeddedVenue implements AutoCloseable {
 	}
 
 	/** As {@link #agents(String)}, on {@code engine}: for Tau's own adapters. */
-	static java.util.List<String> agents(Engine engine, String userDID) {
+	public static java.util.List<String> agents(Engine engine, String userDID) {
 		try {
 			covia.adapter.AgentAdapter adapter = (covia.adapter.AgentAdapter) engine.getAdapter("agent");
 			if (adapter == null) return java.util.List.of();

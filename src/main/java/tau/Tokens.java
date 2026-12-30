@@ -59,9 +59,12 @@ public final class Tokens {
 
 	/** Only this account's rooms can be offered by a grant in its namespace. */
 	public List<String> collaborationRooms() {
+		return roomChoices().stream().map(Rooms.Room::id).toList();
+	}
+
+	public List<Rooms.Room> roomChoices() {
 		String did = owner.toString();
-		return Rooms.rooms(new Rooms(engine, did).view()).stream().filter(r -> r.belongsTo(did))
-			.map(Rooms.Room::name).sorted().toList();
+		return Rooms.rooms(new Rooms(engine, did).summaries()).stream().filter(r -> r.belongsTo(did)).toList();
 	}
 
 	/** The owner's tokens, from every access point; none carries its key. None at all on a venue whose config turns tokens off. */
@@ -70,7 +73,7 @@ public final class Tokens {
 		return (adapter == null) ? List.of() : adapter.list(inPerson(), token -> true);
 	}
 
-	/** Stands for any room where a room's name goes: no room can be named so, and only rights over every room cover it. */
+	/** Stands for any room where a room ID goes: no room has this ID, and only rights over every room cover it. */
 	private static final AString ANY_ROOM = Strings.intern("_");
 
 	/** The names of the owner's tokens that reach every room of theirs ({@link #reaches}). */
@@ -80,13 +83,13 @@ public final class Tokens {
 
 	/** The names of the owner's tokens that reach {@code room}, whoever owns it ({@link #reaches}). */
 	public List<String> reachingRoom(Rooms.Room room) {
-		return list().stream().filter(t -> reaches(t, Strings.create(room.owner()), Strings.create(room.name()),
+		return list().stream().filter(t -> reaches(t, Strings.create(room.owner()), Strings.create(room.id()),
 			room.anyoneReads(), room.anyonePosts())).map(t -> t.name().toString()).toList();
 	}
 
 	/**
 	 * Whether {@code token} may now read or post in a room, asked of the venue
-	 * as the room asks it ({@link RoomAdapter}): by the token's caps, whoever
+	 * as the room asks it (in Covia): by the token's caps, whoever
 	 * made it, and never for one that has expired or whose maker is gone. What
 	 * a gate on its caps, or in a rule of the owner's, would say isn't known
 	 * until it is used, and counts as yes. Where anyone may read or post, a
@@ -100,11 +103,11 @@ public final class Tokens {
 		} catch (AuthException notStanding) {
 			return false;
 		}
-		AString resource = Strings.create(Principals.userOf(roomOwner) + "/" + RoomAdapter.resource(room));
+		AString resource = Strings.create(Principals.userOf(roomOwner) + "/" + Rooms.PATH + "/" + room);
 		return engine.authorityMayCover(holder, resource, Capability.CRUD_READ)
-			|| engine.authorityMayCover(holder, resource, RoomAdapter.ROOM_POST)
-			|| anyoneReads && RoomAdapter.admits(engine, holder, resource, Capability.CRUD_READ)
-			|| anyonePosts && RoomAdapter.admits(engine, holder, resource, RoomAdapter.ROOM_POST);
+			|| engine.authorityMayCover(holder, resource, Rooms.POST)
+			|| anyoneReads && (!holder.isNarrowed() || engine.admissionCovers(holder, resource, Capability.CRUD_READ))
+			|| anyonePosts && (!holder.isNarrowed() || engine.admissionCovers(holder, resource, Rooms.POST));
 	}
 
 	/** How long a named token lasts unless the owner chooses otherwise: 30 days. */

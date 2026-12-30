@@ -104,10 +104,10 @@ class ChatAgentsRowTest {
 			panel.orbitFor(() -> "did:key:zMe", () -> "tau", n -> {
 			});
 			SessionHistory.Step refused = new SessionHistory.Step(true, "agent_request",
-				"Capability denied: requires room/post on x/room/launch-week. Your capabilities are: invoke on v/ops/", true,
+				"Capability denied: requires social/room/post on x/social/room/launch-week. Your capabilities are: invoke on v/ops/", true,
 				"{\"agentId\":\"scout\",\"input\":\"post it\"}");
 			panel.restore(chat(refused));
-			assertEquals(Map.of("did:key:zMe/g/scout", "room/post"), told.get(told.size() - 1));
+			assertEquals(Map.of("did:key:zMe/g/scout", "social/room/post"), told.get(told.size() - 1));
 			panel.restore(chat(ask("scout")));
 			assertEquals(Map.of(), told.get(told.size() - 1), "a later answer clears it");
 			return null;

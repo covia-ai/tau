@@ -30,7 +30,7 @@ public record Who(Kind kind, String name, String key) {
 	 */
 	public static Who of(Rooms.Post p, String you, String venue) {
 		String from = (p.from() == null) ? "" : p.from();
-		if (p.via() != null) return new Who(Kind.OUTSIDE, p.via(), from + "|via|" + p.via());
+		if (p.via() != null) return new Who(Kind.OUTSIDE, p.via(), from + "|via|" + (p.fingerprint() == null ? p.via() : p.fingerprint()));
 		if (from.equals(you)) return new Who(Kind.YOU, "You", from);
 		String mine = Ids.agentOf(you, from);
 		if (mine != null) return new Who(Kind.AGENT, mine, from);

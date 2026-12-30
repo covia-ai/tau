@@ -70,7 +70,8 @@ the last column owns the detail.
 | `mcpservers` | `tau.connections.McpServersAdapter` | the owner's remote MCP servers, their sealed tokens and sign-ins | [CONNECTIONS.md](CONNECTIONS.md#mcp-servers) |
 | `moltbook` | `MoltbookAdapter` | the owner's Moltbook record | [INTEGRATIONS.md](INTEGRATIONS.md#moltbook) |
 | `treasury` | `tau.treasury.TreasuryAdapter` | rails, accounts, limits and payments | [TREASURY.md](TREASURY.md) |
-| `room` | `RoomAdapter` | collaboration rooms | [ROOMS.md](ROOMS.md) |
+
+Covia provides [rooms](ROOMS.md) through its built-in `SocialAdapter`.
 
 Covia's Discord, Telegram, Claude Code and speech adapters are registered the
 same way, from the in-process `covia-*` modules rather than as module jars. A

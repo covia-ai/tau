@@ -84,7 +84,7 @@ An item is addressed by what identifies it and shown by its name:
 | Address | Shows |
 |---|---|
 | `jobs/<id>` | that job, by its title |
-| `rooms/<name>` | that room |
+| `rooms/<id>` | that room |
 | `files/<place>/<folder>/…` | that folder of a personal drive (`dlfs:<name>`) or a folder on this computer (`file:<name>`) |
 | `skills/<directory>/<skill>/…` | that skill, by the way the owner came to it: a directory the agent searches, then each skill by its path, down through what each leads to |
 

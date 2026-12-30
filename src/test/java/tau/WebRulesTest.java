@@ -140,7 +140,7 @@ class WebRulesTest {
 		assertFalse(PrivateChats.privateOperation("v/ops/mcp-servers/tools", Maps.empty()));
 		assertTrue(PrivateChats.privateOperation("v/ops/hitl/list", Maps.empty()), "the Inbox");
 		assertFalse(PrivateChats.privateOperation("v/ops/hitl/request", Maps.empty()), "asking the owner");
-		assertTrue(PrivateChats.privateOperation("v/ops/room/read", Maps.empty()));
+		assertTrue(PrivateChats.privateOperation("v/ops/social/room/read", Maps.empty()));
 		assertTrue(PrivateChats.privateOperation("o/mcp/gh/search", Maps.empty()));
 		assertTrue(PrivateChats.privateOperation("v/ops/covia/read", Maps.of("path", "w/notes")));
 		assertTrue(PrivateChats.privateOperation("v/ops/covia/read", Maps.of("path", "h/")), "the Inbox by path");

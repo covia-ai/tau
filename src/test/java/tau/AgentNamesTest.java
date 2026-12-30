@@ -56,10 +56,10 @@ class AgentNamesTest {
 	}
 
 	private static Who who(String from, String you) {
-		return Who.of(new Rooms.Post(1, 0, from, null, "hello"), you, VENUE);
+		return Who.of(new Rooms.Post(String.valueOf(1), 0, from, null, "hello"), you, VENUE);
 	}
 
 	private static Rooms.Room room(String owner) {
-		return new Rooms.Room("lab", owner, null, false, false, null, null, 0, 0, 0);
+		return new Rooms.Room("a".repeat(32), "lab", owner, null, false, false, 0, 0);
 	}
 }

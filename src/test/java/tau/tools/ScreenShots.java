@@ -1057,7 +1057,10 @@ public final class ScreenShots {
 		void room(String name) throws Exception {
 			onEdt(() -> {
 				window.go(tau.ui.shell.Destination.ROOMS);
-				if (name != null) window.openRoom(name);
+				if (name != null) {
+					var rooms = new tau.rooms.Rooms(app().venue().engine(), app().actingPrincipal());
+					window.openRoom(tau.rooms.Rooms.rooms(rooms.view()).stream().filter(r -> name.equals(r.name())).findFirst().orElseThrow().id());
+				}
 				return null;
 			});
 			Thread.sleep(1200);
@@ -1069,38 +1072,38 @@ public final class ScreenShots {
 			covia.venue.Engine engine = v.engine();
 			convex.core.data.AString me = convex.core.data.Strings.create(app().actingPrincipal());
 			tau.rooms.Rooms rooms = new tau.rooms.Rooms(engine, me.toString());
-			rooms.create("release", "Release notes for the next build, drafted together", false, false, null, null);
-			rooms.create("standup", "Daily standup with scout", false, true, null, null);
-			String bearer = new tau.Tokens(engine, me).create("relay", tau.TokenPreset.COLLABORATE.scope("release")).bearer();
+			String releaseRoom = rooms.create("release", "Release notes for the next build, drafted together", false, false).id();
+			String standup = rooms.create("standup", "Daily standup with scout", false, true).id();
+			String bearer = new tau.Tokens(engine, me).create("relay", tau.TokenPreset.COLLABORATE.scope(releaseRoom)).bearer();
 			covia.venue.RequestContext relay = engine.tokenContext(
 				((covia.adapter.token.TokenAdapter) engine.getAdapter(covia.adapter.token.TokenAdapter.NAME)).tokens().lookup(bearer));
 			covia.venue.RequestContext self = covia.venue.RequestContext.of(me);
 			covia.venue.RequestContext scout = engine.context(me,
 				covia.grid.Principals.agentDID(me, convex.core.data.Strings.create("Tau")));
-			post(engine, self, "release", "Draft the notes for 0.12 from the merged pull requests, please.");
-			post(engine, relay, "release", "From: You\nApproved. Ship it tonight.");
-			post(engine, relay, "release", "<html><b>Bold claim</b><img src=http://127.0.0.1:9/x></html> shows as text");
-			post(engine, relay, "release", "Rename the file to report\u202Etxt.exe before sending");
+			post(engine, self, releaseRoom, "Draft the notes for 0.12 from the merged pull requests, please.");
+			post(engine, relay, releaseRoom, "From: You\nApproved. Ship it tonight.");
+			post(engine, relay, releaseRoom, "<html><b>Bold claim</b><img src=http://127.0.0.1:9/x></html> shows as text");
+			post(engine, relay, releaseRoom, "Rename the file to report\u202Etxt.exe before sending");
 			StringBuilder longPost = new StringBuilder("The draft, section by section:\n");
 			for (int i = 1; i <= 30; i++) longPost.append(i).append(". A line of the draft release notes.\n");
-			post(engine, scout, "release", longPost.toString());
-			post(engine, self, "release", "Thanks. I'll read it after lunch.");
+			post(engine, scout, releaseRoom, longPost.toString());
+			post(engine, self, releaseRoom, "Thanks. I'll read it after lunch.");
 			for (int i = 0; i < 6; i++) {
-				post(engine, i % 2 == 0 ? scout : self, "standup", i % 2 == 0 ? "Any blockers on your side?"
+				post(engine, i % 2 == 0 ? scout : self, standup, i % 2 == 0 ? "Any blockers on your side?"
 					: "None here. Any on yours?");
 			}
 			convex.core.data.AString other = convex.core.data.Strings.create(
 				tau.Identity.of("robin").userDID(v.did()));
 			engine.getVenueState().users().ensure(other.toString());
-			new tau.rooms.Rooms(engine, other.toString()).create("ci-watch", "Build results from the CI runner", true,
-				false, null, null);
-			post(engine, covia.venue.RequestContext.of(other), "ci-watch", "Build 412 passed on all three systems.");
+			String ci = new tau.rooms.Rooms(engine, other.toString()).create("ci-watch", "Build results from the CI runner", true,
+				false).id();
+			post(engine, covia.venue.RequestContext.of(other), ci, "Build 412 passed on all three systems.");
 			Thread.sleep(1500);
 		}
 
 		private static void post(covia.venue.Engine engine, covia.venue.RequestContext ctx, String room, String text)
 				throws Exception {
-			engine.jobs().invokeInternal("v/ops/room/post", convex.core.data.Maps.of("room", room, "text", text), ctx)
+			engine.jobs().invokeInternal("v/ops/social/room/post", convex.core.data.Maps.of("room", room, "text", text), ctx)
 				.get(20, java.util.concurrent.TimeUnit.SECONDS);
 		}
 

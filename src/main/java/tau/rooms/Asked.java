@@ -23,28 +23,14 @@ import tau.Ids;
  * <p>Names resolve against one account, the one that owns the room: its
  * owner in person by user name, its agents by id, and its access tokens by
  * name, case ignored. A name that is none of these is unknown, and one that
- * is more than one is ambiguous; neither can ever be answered, so both are
- * told to whoever wrote them, in the post's own answer, and never counted as
- * waiting. A visitor is never named, so no name can match one.</p>
+ * is more than one is ambiguous. Tau flags both locally after posting and
+ * never counts either as waiting. A visitor is never named, so no name can match one.</p>
  */
 public final class Asked {
 
 	/** What an {@code @name} resolved to. */
 	public enum Kind {
-		OWNER("owner"), AGENT("agent"), OUTSIDE("outside"), UNKNOWN("unknown"), AMBIGUOUS("ambiguous");
-
-		/** How the kind is written in an operation's output. */
-		public final String word;
-
-		Kind(String word) {
-			this.word = word;
-		}
-
-		/** The kind written {@code word}; null when it is none. */
-		public static Kind of(String word) {
-			for (Kind k : values()) if (k.word.equals(word)) return k;
-			return null;
-		}
+		OWNER, AGENT, OUTSIDE, UNKNOWN, AMBIGUOUS;
 
 		/** Whether a post can ever answer to this name. */
 		public boolean answerable() {
@@ -53,7 +39,7 @@ public final class Asked {
 	}
 
 	/** One name asked: as it resolved (its own spelling, or as written when it did not), the post that asked it, and what it is. */
-	public record Ask(String name, long post, Kind kind) {
+	public record Ask(String name, String post, Kind kind) {
 	}
 
 	/**
@@ -87,11 +73,11 @@ public final class Asked {
 		}
 
 		private void add(String name, Kind kind) {
-			byName.computeIfAbsent(name.toLowerCase(Locale.ROOT), k -> new ArrayList<>()).add(new Ask(name, -1, kind));
+			byName.computeIfAbsent(name.toLowerCase(Locale.ROOT), k -> new ArrayList<>()).add(new Ask(name, null, kind));
 		}
 
 		/** What {@code written}, without its {@code @}, names, asked in post {@code n}. */
-		Ask resolve(String written, long n) {
+		Ask resolve(String written, String n) {
 			List<Ask> found = byName.getOrDefault(written.toLowerCase(Locale.ROOT), List.of());
 			if (found.isEmpty()) return new Ask(written, n, Kind.UNKNOWN);
 			if (found.size() > 1) return new Ask(written, n, Kind.AMBIGUOUS);
@@ -128,7 +114,7 @@ public final class Asked {
 	public static List<Ask> in(Rooms.Post post, Names names) {
 		List<Ask> out = new ArrayList<>();
 		for (String m : mentions(post.text())) {
-			Ask a = names.resolve(m, post.n());
+			Ask a = names.resolve(m, post.id());
 			if (!names.madeBy(post, a)) out.add(a);
 		}
 		return out;

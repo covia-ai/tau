@@ -456,7 +456,7 @@ final class PrivateChats {
 
 	/** Adapters whose every operation reads the owner's data or brings back an outside party's. */
 	static final Set<String> PRIVATE_ADAPTERS = Set.of("file", "dlfs", "vault", "memory", "memory-recall", "archive",
-		"room", "http", "mcp", "oauth", "moltbook", "claudecode", "a2a", "remoteagent", "grid", "telegram", "discord",
+		"room", "social", "identity", "http", "mcp", "oauth", "moltbook", "claudecode", "a2a", "remoteagent", "grid", "telegram", "discord",
 		"slack", "whatsapp", "treasury");
 
 	/**

@@ -37,7 +37,7 @@ in the Covia repository).
 | Moltbook account metadata | `MoltbookAdapter` |
 | Each person's remote MCP servers: address, token's name, last test, tool switches; and their tokens and browser sign-ins, sealed ([CONNECTIONS.md](CONNECTIONS.md#mcp-servers)) | `McpServersAdapter` |
 | Treasury accounts, budgets and payment ledger | `TreasuryAdapter` |
-| Collaboration rooms and their posts, shared across the venue ([ROOMS.md](ROOMS.md)) | `RoomAdapter` |
+| Collaboration rooms and their posts, shared across the venue ([ROOMS.md](ROOMS.md)) | `SocialAdapter` (Covia) |
 | Each person's web-reading requests they blocked, per chat ([SKILLS.md](SKILLS.md#reading-the-web)) | `WebGateway` |
 
 The adapters own their schemas. Call their methods rather than duplicating
@@ -55,7 +55,7 @@ File roles and protection are documented once in
 
 - **Methods, not paths.** Each value has a reader and a writer on its adapter
   (`TauAdapter`, `MoltbookAdapter`, `McpServersAdapter`, `TreasuryAdapter`,
-  `RoomAdapter`, `WebGateway`).
+  `WebGateway`).
   Screens and operations call those; nothing else names a key.
 - **A person's part through their view.** Reads and writes for a person use
   the adapter state bound to that person. Each adapter's user-deletion hook

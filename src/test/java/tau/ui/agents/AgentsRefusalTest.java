@@ -20,14 +20,14 @@ import tau.ui.orbit.OrbitPainter.State;
 /**
  * Refusals on the Agents map: an agent whose last job, or whose request from
  * Tau in the open chat, was refused for a missing permission shows as refused
- * with the permission ("refused: room/post"), below waiting, asking, working,
+ * with the permission ("refused: social/room/post"), below waiting, asking, working,
  * and suspended; a later job that was not refused clears it; jobs others
  * started, connected tools, and another Home's agents are never marked.
  */
 @ReadsLook
 class AgentsRefusalTest {
 
-	private static final String DENIED = "Capability denied: requires room/post on x/room/launch-week. "
+	private static final String DENIED = "Capability denied: requires social/room/post on x/social/room/launch-week. "
 		+ "Your capabilities are: invoke on v/ops/";
 
 	private final Row tau = new Row("Tau", "Tau", Kind.YOURS, "", "", "", null);
@@ -44,17 +44,17 @@ class AgentsRefusalTest {
 
 	@Test
 	void aRefusedAgentShowsTheMissingPermissionInTheExistingWords() {
-		OrbitPainter.Planet p = scoutIn(new Activity(null, null, null, null, Map.of("scout", "room/post")), List.of(tau, scout));
+		OrbitPainter.Planet p = scoutIn(new Activity(null, null, null, null, Map.of("scout", "social/room/post")), List.of(tau, scout));
 		assertEquals(State.REFUSED, p.state());
-		assertEquals("refused: room/post", p.stateWords());
-		assertEquals("Scout, your agent, refused: room/post", p.spoken());
+		assertEquals("refused: social/room/post", p.stateWords());
+		assertEquals("Scout, your agent, refused: social/room/post", p.spoken());
 		OrbitPainter.Planet unnamed = scoutIn(new Activity(null, null, null, null, Map.of("scout", "")), List.of(tau, scout));
 		assertEquals("refused", unnamed.stateWords(), "a refusal that names no permission says refused alone");
 	}
 
 	@Test
 	void waitingAskingWorkingAndSuspendedOutrankARefusal() {
-		Map<String, String> refused = Map.of("scout", "room/post");
+		Map<String, String> refused = Map.of("scout", "social/room/post");
 		assertEquals(State.WAITING, scoutIn(new Activity(null, Set.of("scout"), null, null, refused), List.of(tau, scout)).state());
 		assertEquals(State.ASKING, scoutIn(new Activity(null, null, Set.of("scout"), null, refused), List.of(tau, scout)).state());
 		assertEquals(State.WORKING,
@@ -69,8 +69,8 @@ class AgentsRefusalTest {
 	@Test
 	void anAgentsLastJobDecides() {
 		JobList.Starter mine = JobList.Starter.AGENTS;
-		assertEquals(Map.of("scout", "room/post"), AgentsScreen.jobRefusals(List.of(job("1", "scout", "FAILED", DENIED, mine))));
-		assertEquals(Map.of("scout", "room/post"),
+		assertEquals(Map.of("scout", "social/room/post"), AgentsScreen.jobRefusals(List.of(job("1", "scout", "FAILED", DENIED, mine))));
+		assertEquals(Map.of("scout", "social/room/post"),
 			AgentsScreen.jobRefusals(List.of(job("1", "scout", "COMPLETE", null, mine), job("2", "scout", "FAILED", DENIED, mine))),
 			"refused after a success");
 		assertEquals(Map.of(),
@@ -92,8 +92,8 @@ class AgentsRefusalTest {
 
 	@Test
 	void theChatsRefusalsAreYourAgentsByIdAndWinOverTheJobs() {
-		assertEquals(Map.of("scout", "room/post"), AgentsScreen.yoursByKey(
-			Map.of("did:key:zMe/g/scout", "room/post", "did:key:zThem/g/scout", "secret/use"), "did:key:zMe"),
+		assertEquals(Map.of("scout", "social/room/post"), AgentsScreen.yoursByKey(
+			Map.of("did:key:zMe/g/scout", "social/room/post", "did:key:zThem/g/scout", "secret/use"), "did:key:zMe"),
 			"another Home's agent of the same name is not yours");
 		assertEquals(Map.of(), AgentsScreen.yoursByKey(Map.of("did:key:zMe/g/scout", "x"), null));
 
@@ -102,8 +102,8 @@ class AgentsRefusalTest {
 		screen.setRows(List.of(tau, scout, relay), "Tau");
 		screen.setJobRefusals(Map.of("scout", "secret/use"));
 		assertEquals("refused: secret/use", screen.ring().model().planet("agent:scout").stateWords(), "from its last job");
-		screen.setActivity(new Activity(null, null, null, null, Map.of("scout", "room/post")));
-		assertEquals("refused: room/post", screen.ring().model().planet("agent:scout").stateWords(), "the open chat's own word wins");
+		screen.setActivity(new Activity(null, null, null, null, Map.of("scout", "social/room/post")));
+		assertEquals("refused: social/room/post", screen.ring().model().planet("agent:scout").stateWords(), "the open chat's own word wins");
 		screen.setActivity(Activity.NONE);
 		screen.clearJobs();
 		assertEquals(State.IDLE, screen.ring().model().planet("agent:scout").state(), "cleared when the jobs go, as on lock");

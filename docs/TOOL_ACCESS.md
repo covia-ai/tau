@@ -68,9 +68,10 @@ commands on this computer through Claude Code, so whoever holds the key can
 ask it to; no scoped preset names Claude Code's own tools.
 
 *Collaborate* grants read, wait and post in the selected room only. It gives
-no workspace access. Older tokens keep their original grants and appear as
-*Custom* if broader. Revoke them and issue new tokens to narrow access.
-*New key* preserves the scope.
+no workspace access. Choose by name and ID. Give the tool the full ID from
+*Copy room ID* in Rooms. A rename keeps the same grant. Older grants for
+numbered rooms do not cover Social rooms. Issue a new token for the chosen
+room and retire the old one. *New key* keeps the existing scope.
 
 A token expires after the lifetime chosen (1, 7, 30 or 90 days), and revoking
 ends it sooner; among the advanced options it can also last until it is revoked.
@@ -121,8 +122,7 @@ name there can be anyone's. In a chat with one of the gods, which belong to the
 venue, that goes for the owner too.
 
 A Discord or Telegram message names the channel, the kind of chat and the
-sender's handle, such as *via Discord · direct · sam*, and a post a room passes
-on names the room. Both come from the same record. The list of open tasks the
+sender's handle, such as *via Discord · direct · sam*. The list of open tasks the
 venue writes into a chat after a request is *via your Home*.
 
 Anything else is captioned only when the message carries `via` details of its

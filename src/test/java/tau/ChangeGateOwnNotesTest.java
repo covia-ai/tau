@@ -44,7 +44,7 @@ class ChangeGateOwnNotesTest {
 		for (String op : ChangeGate.REPLACING) {
 			assertNotNull(venue.resolveAsset(convex.core.data.Strings.create(op), venue.venueContext()), op + " is the venue's");
 		}
-		for (String op : new String[] { "v/ops/token/create", "v/ops/callable/create", "v/ops/room/append", "v/ops/x/agent/y" }) {
+		for (String op : new String[] { "v/ops/token/create", "v/ops/callable/create", "v/ops/social/room/append", "v/ops/x/agent/y" }) {
 			assertEquals(ChangeGate.Change.UNKNOWN, change(op, Maps.of("name", "x")), op + " shares a name with one that goes ahead, and asks");
 		}
 	}

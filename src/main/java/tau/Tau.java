@@ -3356,9 +3356,9 @@ public final class Tau {
 		return new Tokens(v.engine(), Strings.create(id.userDID(v.did())));
 	}
 
-	public List<String> collaborationRooms() {
+	public List<tau.rooms.Rooms.Room> collaborationRooms() {
 		Tokens t = tokens();
-		return t == null ? List.of() : t.collaborationRooms();
+		return t == null ? List.of() : t.roomChoices();
 	}
 
 	/** The named user's tokens as Settings lists them, newest first; empty before the venue is up. */
@@ -3382,7 +3382,8 @@ public final class Tau {
 			long created = Tokens.created(token);
 			boolean unrestricted = scope != null && covia.lattice.Caps.UNRESTRICTED.equals(scope.caps());
 			rows.add(new tau.ui.settings.AccessPanel.Row(token.name().toString(), shown, created, madeBy,
-				unrestricted, token.expires(), everyRoom.contains(token.name().toString())));
+				unrestricted, token.expires(), everyRoom.contains(token.name().toString()),
+				covia.adapter.token.AccessToken.mark(token.reference()).get(covia.api.Fields.FINGERPRINT).toString()));
 		}
 		rows.sort(java.util.Comparator.comparingLong(tau.ui.settings.AccessPanel.Row::created).reversed());
 		return rows;

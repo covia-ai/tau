@@ -38,15 +38,15 @@ public enum TokenPreset {
 		}
 	},
 
-	/** Read, wait and post in one named room. */
+	/** Read, wait and post in one room by ID. */
 	COLLABORATE("Collaborate", "Read, follow and post in one room. No workspace access") {
 		@Override
 		public Tokens.Scope scope(String room) {
-			if (room == null || !Rooms.NAME.matcher(room).matches()) throw new IllegalArgumentException("Choose a room.");
-			AString path = RoomAdapter.resource(Strings.create(room));
+			if (room == null || !Rooms.ID.matcher(room).matches()) throw new IllegalArgumentException("Choose a room.");
+			AString path = Strings.create(Rooms.PATH + "/" + room);
 			return new Tokens.Scope(
 				Vectors.of(OP_ROOM_READ, OP_ROOM_WAIT, OP_ROOM_POST),
-				Vectors.of(Capability.create(path, Capability.CRUD_READ), Capability.create(path, RoomAdapter.ROOM_POST)));
+				Vectors.of(Capability.create(path, Capability.CRUD_READ), Capability.create(path, Rooms.POST)));
 		}
 	},
 
@@ -78,9 +78,9 @@ public enum TokenPreset {
 	private static final AString OP_JOB_RESULT = Strings.intern("v/ops/job/result");
 	private static final AString OP_READ = Strings.intern("v/ops/covia/read");
 	private static final AString OP_LIST = Strings.intern("v/ops/covia/list");
-	private static final AString OP_ROOM_POST = Strings.intern("v/ops/room/post");
-	private static final AString OP_ROOM_READ = Strings.intern("v/ops/room/read");
-	private static final AString OP_ROOM_WAIT = Strings.intern("v/ops/room/wait");
+	private static final AString OP_ROOM_POST = Strings.intern("v/ops/social/room/post");
+	private static final AString OP_ROOM_READ = Strings.intern("v/ops/social/room/read");
+	private static final AString OP_ROOM_WAIT = Strings.intern("v/ops/social/room/wait");
 	private static final AString JOBS = Strings.intern("j/");
 	private static final AString WORKSPACE = Strings.intern("w/");
 
@@ -132,9 +132,9 @@ public enum TokenPreset {
 	public static String collaborationRoom(Tokens.Scope scope) {
 		if (scope == null || !(scope.caps() instanceof convex.core.data.AVector<?>)) return null;
 		AString path = RT.ensureString(RT.getIn(scope.caps(), 0, Capability.WITH));
-		if (path == null || !path.toString().startsWith("x/room/")) return null;
-		String room = path.toString().substring("x/room/".length());
-		return Rooms.NAME.matcher(room).matches() && COLLABORATE.scope(room).equals(scope) ? room : null;
+		if (path == null || !path.toString().startsWith("x/social/room/")) return null;
+		String room = path.toString().substring("x/social/room/".length());
+		return Rooms.ID.matcher(room).matches() && COLLABORATE.scope(room).equals(scope) ? room : null;
 	}
 
 	/** The preset {@code scope} is, for chat agent {@code agentId}, or null for a custom scope. */

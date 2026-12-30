@@ -10,7 +10,6 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import convex.core.data.ACell;
@@ -24,7 +23,6 @@ import convex.core.data.Maps;
 import convex.core.data.Strings;
 import convex.core.data.Vectors;
 import convex.core.data.prim.ANumeric;
-import convex.core.data.prim.CVMLong;
 import convex.core.lang.RT;
 import covia.api.Fields;
 import covia.exception.AuthException;
@@ -36,37 +34,21 @@ import covia.venue.RequestContext;
 import tau.Ids;
 import tau.JobList;
 
-/**
- * The owner's view of collaboration rooms (docs/ROOMS.md), for the Rooms
- * screen: every room operation made in process as the acting principal in
- * person, so none leaves a job in Jobs; the list read from the rooms view at
- * {@code x/room}, which shows the owner every room; and a failure turned into
- * a plain kind the screen can say in its own words. A refusal keeps only the
- * ability that was refused and the room, never anything else the caller may
- * or may not do.
- */
+/** In-process client for Covia Social. Names are labels. Operations and navigation use IDs. */
 public final class Rooms {
-
-	/** The room operations, under {@code v/ops/room/}. */
-	static final String OPS = "v/ops/room/";
-	/** The longest a post may be, as the adapter caps it. */
-	public static final int MAX_TEXT = 8000;
-	/** The latest posts a plain read gives, and a page back. */
+	public static final String OPS = "v/ops/social/room/";
+	public static final String PATH = covia.adapter.SocialAdapter.VIEW_PATH;
+	public static final AString POST = covia.api.Abilities.SOCIAL_ROOM_POST;
+	public static final Pattern ID = Pattern.compile("[0-9a-f]{32}");
+	public static final int MAX_TEXT_BYTES = convex.social.Room.MAX_TEXT_BYTES;
 	public static final int PAGE = 20;
-	/** A room's name: 1 to 64 lower-case letters, digits, and hyphens, starting with a letter or digit. */
-	public static final Pattern NAME = Pattern.compile("[a-z0-9][a-z0-9-]{0,63}");
-
 	private static final long TIMEOUT_SECONDS = 30;
-	private static final Pattern MAY_NOT = Pattern.compile("This request may not (create|post in|read) room ([a-z0-9-]+)");
-	private static final Pattern NOT_OWNER = Pattern.compile("Only the owner of room ([a-z0-9-]+) moderates it");
-	private static final Pattern NO_ADMIN = Pattern.compile("Moderating room ([a-z0-9-]+) takes admin/room");
-	private static final Pattern DELETED = Pattern.compile("Room ([a-z0-9-]+) was deleted");
-	private static final Pattern NOT_FOUND = Pattern.compile("No room named ([a-z0-9-]+)");
-	private static final Pattern EXISTS = Pattern.compile("There is already a room named ([a-z0-9-]+)");
 
-	/** A room as the list shows it: its settings and where its posts start and end, without the posts. */
-	public record Room(String name, String owner, String description, boolean anyoneReads, boolean anyonePosts,
-			String toldAgent, String toldSession, long created, long first, long end) {
+	public record Room(String id, String name, String owner, String description, boolean anyoneReads, boolean anyonePosts,
+			long created, long kept) {
+		public String label() {
+			return name + " · " + id.substring(0, Math.min(8, id.length()));
+		}
 
 		/** Whether {@code principal} itself owns it: only then may it moderate the room (docs/ROOMS.md, Rights). */
 		public boolean ownedBy(String principal) {
@@ -81,23 +63,19 @@ public final class Rooms {
 		public boolean isPublic() {
 			return anyoneReads || anyonePosts;
 		}
+	}
 
-		/** How many posts the room holds. */
-		public long kept() {
-			return Math.max(0, end - first);
+	public record Post(String id, long ts, String from, String via, String text, String replyTo, String signer, String fingerprint) {
+		public Post(String id, long ts, String from, String via, String text) {
+			this(id, ts, from, via, text, null, null, null);
 		}
 	}
 
-	/** One post: its number, when, who posted it, the access token it came through (or null), and its text. */
-	public record Post(long n, long ts, String from, String via, String text) {
+	public static String shortID(String id) {
+		return id.substring(Math.max(0, id.length() - 8));
 	}
 
-	/** A post just made, with what each name it asks resolved to; none for a room of another account's. */
-	public record Posted(Post post, List<Asked.Ask> asked) {
-	}
-
-	/** Posts read from a room, oldest first, with the number of the oldest post it holds and the next it will take. */
-	public record Page(String room, List<Post> posts, long first, long end) {
+	public record Page(String room, List<Post> posts, String observation, boolean more, boolean gap) {
 	}
 
 	/** Why an operation did not do what was asked. */
@@ -106,17 +84,19 @@ public final class Rooms {
 		REFUSED,
 		/** The room was deleted, or was never there. */
 		GONE,
-		/** The input was not accepted: a name taken or malformed, a post too long. */
+		/** The input was not accepted: a blank name, a post too long. */
 		INVALID,
 		/** Anything else: the venue did not answer as expected. */
 		ERROR
 	}
 
-	/** A failure in plain parts: what kind, the refused ability where one was, the room, and the adapter's words. */
-	public record Failure(Kind kind, String ability, String room, String message) {
+	/** A failure in plain parts: what kind, the refused ability where one was, and the adapter's words. */
+	public record Failure(Kind kind, String ability, String message) {
 	}
 
 	private final Engine engine;
+	/** A room is append-only. Reuse its projection while the authorised summary has the same count. */
+	private volatile ACell previous;
 	private final String principal;
 
 	/**
@@ -140,121 +120,93 @@ public final class Rooms {
 	// The list
 	// ------------------------------------------------------------------
 
-	/** The rooms view as it stands, for a watch that follows it: null when there are no rooms yet. */
-	public ACell view() {
+	/** Readable rooms only. Lists and grant selectors need no post history. */
+	public AMap<AString, ACell> summaries() {
 		try {
-			return engine.resolvePath(Strings.create("x/room"), inPerson());
+			return RT.ensureMap(engine.resolvePath(Strings.create(PATH), inPerson()));
 		} catch (Exception e) {
 			return null;
 		}
 	}
 
-	/**
-	 * Who was asked by name in {@code room} and has not posted since, as its
-	 * read tells its own account: empty unless the room is the acting
-	 * principal's account's (docs/ROOMS.md, Asked by name).
-	 */
-	public List<Asked.Ask> asked(Room room) {
-		String account = accountOf(room.owner());
-		if (account == null || !account.equals(accountOf(principal))) return List.of();
-		ACell record = RT.getIn(view(), room.name());
-		return Asked.waiting(latest(record, tau.RoomAdapter.ASKED_POSTS), tau.RoomAdapter.names(engine, account));
+	/** Each room's authorised snapshot, also used by the desktop alerts and connected tools. */
+	public ACell view() {
+		try {
+			var adapter = (covia.adapter.SocialAdapter) engine.getAdapter("social");
+			var ctx = inPerson();
+			ACell prior = previous;
+			var view = summaries();
+			if (view == null) return null;
+			for (var item : view.entrySet()) {
+				var summary = RT.ensureMap(item.getValue());
+				if (num(RT.getIn(summary, "count"), 0) == 0) continue;
+				try {
+					var posts = posts(prior, item.getKey().toString());
+					if (posts.count() != num(RT.getIn(summary, "count"), 0)) posts = adapter.posts(ctx, item.getKey());
+					view = view.assoc(item.getKey(), summary.assoc(Strings.create("posts"), posts));
+				} catch (AuthException | NotFoundException changed) {
+					view = view.dissoc(item.getKey());
+				}
+			}
+			previous = view;
+			return view;
+		} catch (Exception e) {
+			return null;
+		}
 	}
 
-	private static String accountOf(String did) {
-		if (did == null) return null;
-		AString d = Strings.create(did);
-		return covia.grid.Principals.isAgentDID(d) ? covia.grid.Principals.userOf(d).toString() : did;
+	public Asked.Names names() {
+		var tokens = new tau.Tokens(engine, Strings.create(principal)).list().stream().map(t -> t.name().toString()).toList();
+		return Asked.Names.of(principal, tau.EmbeddedVenue.agents(engine, principal), tokens);
 	}
 
-	/** Every room in {@code view}, the room most recently posted in first, then by name. */
 	public static List<Room> rooms(ACell view) {
 		List<Room> out = new ArrayList<>();
-		if (view instanceof Index<?, ?> index) {
-			for (long i = 0; i < index.count(); i++) {
-				MapEntry<?, ?> e = index.entryAt(i);
-				Room r = room(String.valueOf(e.getKey()), RT.ensureMap((ACell) e.getValue()));
-				if (r != null) out.add(r);
-			}
-		} else if (view instanceof AMap<?, ?> map) {
+		if (view instanceof AMap<?, ?> map) {
 			for (long i = 0; i < map.count(); i++) {
-				MapEntry<?, ?> e = map.entryAt(i);
-				Room r = room(String.valueOf(e.getKey()), RT.ensureMap((ACell) e.getValue()));
+				Room r = room((ACell) map.entryAt(i).getValue());
 				if (r != null) out.add(r);
 			}
 		}
-		out.sort(Comparator.comparing(Room::name));
+		out.sort(Comparator.comparing(Room::name).thenComparing(Room::id));
 		return out;
 	}
 
-	/** The posts {@code view} holds for room {@code name} numbered from {@code from}, oldest first. */
-	public static List<Post> postsFrom(ACell view, String name, long from) {
-		AMap<AString, ACell> room = RT.ensureMap(RT.getIn(view, name));
-		List<Post> out = new ArrayList<>();
-		if (room == null || !(room.get(Strings.create("posts")) instanceof Index<?, ?> posts)) return out;
-		for (long i = 0; i < posts.count(); i++) {
-			Post p = post(RT.ensureMap((ACell) posts.entryAt(i).getValue()));
-			if (p != null && p.n() >= from) out.add(p);
-		}
-		return out;
+	static Room room(ACell r) {
+		String id = str(RT.getIn(r, "room"));
+		if (id == null || !ID.matcher(id).matches()) return null;
+		AVector<ACell> rights = RT.ensureVector(RT.getIn(r, "public"));
+		return new Room(id, str(RT.getIn(r, "name")), str(RT.getIn(r, "owner")), str(RT.getIn(r, "description")),
+			has(rights, "read"), has(rights, "post"), num(RT.getIn(r, "created"), 0), num(RT.getIn(r, "count"), 0));
 	}
 
-	/** The last {@code max} posts room record {@code room} holds, oldest first, read without walking the rest. */
-	public static List<Post> latest(ACell room, int max) {
+	public static Index<Blob, ACell> posts(ACell view, String id) {
+		Index<Blob, ACell> posts = RT.ensureIndex(RT.getIn(view, id, "posts"));
+		return posts == null ? Index.none() : posts;
+	}
+
+	public static List<Post> latest(Index<Blob, ACell> posts, int max) {
 		List<Post> out = new ArrayList<>();
-		if (!(RT.getIn(room, "posts") instanceof Index<?, ?> posts)) return out;
 		for (long i = Math.max(0, posts.count() - max); i < posts.count(); i++) {
-			Post p = post(RT.ensureMap((ACell) posts.entryAt(i).getValue()));
-			if (p != null) out.add(p);
+			out.add(post(RT.ensureMap(posts.entryAt(i).getValue())));
 		}
 		return out;
 	}
 
-	static Room room(String name, AMap<AString, ACell> r) {
-		if (r == null) return null;
-		AMap<AString, ACell> notify = RT.ensureMap(r.get(Strings.create("notify")));
-		long end = num(r.get(Strings.create("next")), num(r.get(Strings.create("end")), 0));
-		long first = num(r.get(Strings.create("first")), firstOf(r, end));
-		AVector<ACell> rights = RT.ensureVector(r.get(Strings.create("public")));
-		return new Room(name, str(r.get(Strings.create("owner"))), str(r.get(Strings.create("description"))),
-			has(rights, "read"), has(rights, "post"),
-			notify == null ? null : str(notify.get(Fields.AGENT_ID)),
-			notify == null ? null : str(notify.get(Fields.SESSION_ID)),
-			num(r.get(Strings.create("created")), 0), first, end);
-	}
-
-	private static long firstOf(AMap<AString, ACell> r, long end) {
-		if (!(r.get(Strings.create("posts")) instanceof Index<?, ?> posts) || posts.isEmpty()) return end;
-		return num(RT.getIn((ACell) posts.entryAt(0).getValue(), "n"), end);
-	}
-
-	// ------------------------------------------------------------------
-	// Reading, waiting and posting
-	// ------------------------------------------------------------------
-
-	/** Up to {@code limit} posts from {@code start}, or the latest when {@code start} is null. */
-	public Page read(String room, Long start, int limit) throws Exception {
+	public Page read(String room, String before, String observation, int limit) throws Exception {
 		AMap<AString, ACell> in = Maps.of("room", room, "limit", (long) limit);
-		if (start != null) in = in.assoc(Strings.create("start"), CVMLong.create(start));
+		if (before != null) in = in.assoc(Strings.create("before"), Strings.create(before));
+		if (observation != null) in = in.assoc(Strings.create("observation"), Strings.create(observation));
 		return page(call("read", in));
 	}
 
-	/**
-	 * The posts after {@code after}, or the room's next post when it is null:
-	 * at once if there are any, else when one arrives or {@code timeoutMillis}
-	 * passes, with none. Made in process, so it leaves no job; cancel the
-	 * future to stop waiting, which cancels the wait's job too, so a wait
-	 * given up on holds nothing open (the venue's close waits on running jobs).
-	 */
-	public CompletableFuture<Page> await(String room, Long after, long timeoutMillis) {
-		return await(room, after, timeoutMillis, j -> {
-		});
+	public CompletableFuture<Page> await(String room, String observation, long timeoutMillis) {
+		return await(room, observation, timeoutMillis, j -> {});
 	}
 
-	/** As {@link #await(String, Long, long)}, showing {@code watch} the wait's job before it starts; for tests. */
-	CompletableFuture<Page> await(String room, Long after, long timeoutMillis, Consumer<Job> watch) {
-		AMap<AString, ACell> in = Maps.of("room", room, "timeout", timeoutMillis, "limit", 200L);
-		if (after != null) in = in.assoc(Strings.create("after"), CVMLong.create(after));
+	/** Leaving the screen must cancel the venue job as well as its dependent future. */
+	CompletableFuture<Page> await(String room, String observation, long timeoutMillis, Consumer<Job> watch) {
+		AMap<AString, ACell> in = Maps.of("room", room, "timeout", timeoutMillis, "limit", 200L, "observation", observation);
 		AtomicReference<Job> job = new AtomicReference<>();
 		CompletableFuture<Page> page = engine.jobs().invokeInternal(Strings.create(OPS + "wait"), in, inPerson(), j -> {
 			job.set(j);
@@ -267,65 +219,30 @@ public final class Rooms {
 		return page;
 	}
 
-	/** Posts {@code text} as the acting principal, in person. */
-	public Posted post(String room, String text) throws Exception {
-		AMap<AString, ACell> made = RT.ensureMap(call("post", Maps.of("room", room, "text", text)));
-		List<Asked.Ask> asked = new ArrayList<>();
-		if (RT.getIn(made, "asked") instanceof AVector<?> names) {
-			for (long i = 0; i < names.count(); i++) {
-				ACell a = (ACell) names.get(i);
-				Asked.Kind kind = Asked.Kind.of(str(RT.getIn(a, "kind")));
-				if (kind != null) asked.add(new Asked.Ask(str(RT.getIn(a, "name")), num(RT.getIn(a, "post"), -1), kind));
-			}
-		}
-		return new Posted(post(made), List.copyOf(asked));
+	public Post post(String room, String text, String replyTo, String requestId) throws Exception {
+		AMap<AString, ACell> in = Maps.of("room", room, "text", text, "requestId", requestId);
+		if (replyTo != null) in = in.assoc(Strings.create("replyTo"), Strings.create(replyTo));
+		return post(RT.ensureMap(call("post", in)));
 	}
 
-	// ------------------------------------------------------------------
-	// The owner's tools
-	// ------------------------------------------------------------------
-
-	/** Creates a room the acting principal owns. {@code toldAgent} null tells nobody; {@code toldSession} null starts a chat. */
-	public Room create(String name, String description, boolean anyoneReads, boolean anyonePosts, String toldAgent,
-			String toldSession) throws Exception {
-		AMap<AString, ACell> in = settings(Maps.of("room", name), description, anyoneReads, anyonePosts, toldAgent,
-			toldSession);
-		return room(name, RT.ensureMap(call("create", in)));
+	public Room create(String name, String description, boolean anyoneReads, boolean anyonePosts) throws Exception {
+		return room(call("create", settings(name, description, anyoneReads, anyonePosts)));
 	}
 
-	/** Changes a room's description, public rights, and who is told; its posts stay as they are. */
-	public Room update(String name, String description, boolean anyoneReads, boolean anyonePosts, String toldAgent,
-			String toldSession) throws Exception {
-		AMap<AString, ACell> in = settings(Maps.of("room", name), description, anyoneReads, anyonePosts, toldAgent,
-			toldSession);
-		return room(name, RT.ensureMap(call("update", in)));
+	public Room update(String id, String name, String description, boolean anyoneReads, boolean anyonePosts) throws Exception {
+		return room(call("update", settings(name, description, anyoneReads, anyonePosts)
+			.assoc(Strings.create("room"), Strings.create(id))));
 	}
 
-	/** Stops telling anyone of the room's posts. */
-	public void stopTelling(String name) throws Exception {
-		call("update", Maps.of("room", name, "notify", Maps.empty()));
+	public void delete(String id) throws Exception {
+		call("delete", Maps.of("room", id));
 	}
 
-	/** Removes the posts numbered below {@code before}; returns how many went. */
-	public long prune(String name, long before) throws Exception {
-		return num(RT.getIn(call("prune", Maps.of("room", name, "before", before)), "pruned"), 0);
-	}
-
-	public void delete(String name) throws Exception {
-		call("delete", Maps.of("room", name));
-	}
-
-	private static AMap<AString, ACell> settings(AMap<AString, ACell> in, String description, boolean anyoneReads,
-			boolean anyonePosts, String toldAgent, String toldSession) {
+	private static AMap<AString, ACell> settings(String name, String description, boolean anyoneReads, boolean anyonePosts) {
 		AVector<ACell> rights = Vectors.empty();
 		if (anyoneReads) rights = rights.conj(Strings.create("read"));
 		if (anyonePosts) rights = rights.conj(Strings.create("post"));
-		in = in.assoc(Strings.create("description"), Strings.create(description == null ? "" : description.strip()))
-			.assoc(Strings.create("public"), rights);
-		if (toldAgent == null || toldAgent.isBlank()) return in.assoc(Strings.create("notify"), Maps.empty());
-		AMap<AString, ACell> notify = Maps.of(Fields.AGENT_ID, toldAgent);
-		if (toldSession != null && !toldSession.isBlank()) notify = notify.assoc(Fields.SESSION_ID, Strings.create(toldSession));
-		return in.assoc(Strings.create("notify"), notify);
+		return Maps.of("name", name, "description", description == null ? "" : description.strip(), "public", rights);
 	}
 
 	// ------------------------------------------------------------------
@@ -361,10 +278,9 @@ public final class Rooms {
 	public static String waitRoom(AMap<AString, ACell> record) {
 		if (record == null) return null;
 		String op = str(record.get(Fields.OP));
-		if (op == null || !(op.equals("room/wait") || op.equals("room:wait")
-			|| op.endsWith("/room/wait") || op.endsWith("/room:wait"))) return null;
-		AString name = RT.ensureString(RT.getIn(record.get(Fields.INPUT), "room"));
-		return name != null && NAME.matcher(name.toString()).matches() ? name.toString() : null;
+		if (!((OPS + "wait").equals(op) || "social/room/wait".equals(op) || "social:room/wait".equals(op))) return null;
+		AString id = RT.ensureString(RT.getIn(record.get(Fields.INPUT), "room"));
+		return id != null && ID.matcher(id.toString()).matches() ? id.toString() : null;
 	}
 
 	/** Cancels a recorded wait, as Jobs does. */
@@ -376,7 +292,7 @@ public final class Rooms {
 	// Failures
 	// ------------------------------------------------------------------
 
-	/** {@code t} as the screen says it: a refusal keeps only the refused ability and the room. */
+	/** {@code t} as the screen says it: a refusal keeps only the refused ability. */
 	public static Failure failure(Throwable t) {
 		Throwable root = t;
 		while ((root instanceof ExecutionException || root instanceof CompletionException) && root.getCause() != null) {
@@ -385,33 +301,20 @@ public final class Rooms {
 		Throwable deepest = root;
 		while (deepest.getCause() != null && deepest.getCause() != deepest) deepest = deepest.getCause();
 		String message = firstMessage(root);
-		Matcher m;
-		if ((m = MAY_NOT.matcher(message)).find()) {
-			String ability = switch (m.group(1)) {
-				case "create" -> "room/create";
-				case "post in" -> "room/post";
-				default -> "crud/read";
-			};
-			return new Failure(Kind.REFUSED, ability, m.group(2), null);
+		if (root instanceof covia.exception.CapabilityDeniedException denied) {
+			return new Failure(Kind.REFUSED, denied.getAbility().toString(), null);
 		}
-		if ((m = NOT_OWNER.matcher(message)).find() || (m = NO_ADMIN.matcher(message)).find()) {
-			return new Failure(Kind.REFUSED, "admin/room", m.group(1), null);
-		}
-		if ((m = DELETED.matcher(message)).find() || (m = NOT_FOUND.matcher(message)).find()) {
-			return new Failure(Kind.GONE, null, m.group(1), null);
-		}
-		if ((m = EXISTS.matcher(message)).find()) return new Failure(Kind.INVALID, null, m.group(1), message);
 		if (root instanceof AuthException || deepest instanceof AuthException) {
 			// A refusal from the venue's own check: keep no list of what the caller may do.
-			return new Failure(Kind.REFUSED, null, null, null);
+			return new Failure(Kind.REFUSED, null, null);
 		}
 		if (root instanceof NotFoundException || deepest instanceof NotFoundException) {
-			return new Failure(Kind.GONE, null, null, null);
+			return new Failure(Kind.GONE, null, null);
 		}
 		if (root instanceof InvalidInputException || deepest instanceof InvalidInputException) {
-			return new Failure(Kind.INVALID, null, null, message);
+			return new Failure(Kind.INVALID, null, message);
 		}
-		return new Failure(Kind.ERROR, null, null, message);
+		return new Failure(Kind.ERROR, null, message);
 	}
 
 	private static String firstMessage(Throwable t) {
@@ -436,15 +339,15 @@ public final class Rooms {
 			Post post = post(RT.ensureMap(p));
 			if (post != null) posts.add(post);
 		}
-		long end = num(RT.getIn(out, "end"), 0);
-		return new Page(str(RT.getIn(out, "room")), posts, num(RT.getIn(out, "first"), end), end);
+		return new Page(str(RT.getIn(out, "room")), List.copyOf(posts), str(RT.getIn(out, "observation")),
+			RT.bool(RT.getIn(out, "more")), RT.bool(RT.getIn(out, "gap")));
 	}
 
-	/** A post's record as a {@link Post}; null for none. */
 	public static Post post(AMap<AString, ACell> p) {
 		if (p == null) return null;
-		return new Post(num(p.get(Strings.create("n")), -1), num(p.get(Strings.create("ts")), 0),
-			str(p.get(Strings.create("from"))), str(p.get(Strings.create("via"))), str(p.get(Strings.create("text"))));
+		return new Post(str(RT.getIn(p, "id")), num(RT.getIn(p, "ts"), 0), str(RT.getIn(p, "from")),
+			str(RT.getIn(p, "via")), str(RT.getIn(p, "text")), str(RT.getIn(p, "replyTo")),
+			str(RT.getIn(p, "signer")), str(RT.getIn(p, "fingerprint")));
 	}
 
 	private static boolean has(AVector<ACell> rights, String right) {

@@ -51,7 +51,7 @@
 		<!-- Covia venue runtime. Releases resolve from Maven Central; a SNAPSHOT
 		     (the current develop line) needs ../covia installed locally with
 		     all required modules (see README.md). Convex arrives through Covia
-		     as a Central release, so ../convex needs installing first only
+		     so ../convex needs installing first only
 		     while Covia's own convex.version is a SNAPSHOT. -->
 		<covia.version>0.13.0-SNAPSHOT</covia.version>
 		<flatlaf.version>3.8</flatlaf.version>
