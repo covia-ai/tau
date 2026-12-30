@@ -60,7 +60,10 @@ their own sizes. Colour has one meaning each: green for what is good or
 done, amber (with a lock or an hourglass) for what needs the owner or isn't
 available, red for danger and failure, sky for actions, and grey for hints
 only. Pop-up text wraps no wider than 440 (`Dialogs`) and is narrowed a
-little when its last line would hold one word.
+little when its last line would hold one word. A dialog is as tall as its
+form asks to be and can't be made smaller, so a form with a long list limits
+the list to `Dialogs.listHeight`: the list scrolls, and OK and Cancel stay on
+the screen.
 
 A screen is built from things, not from lines of text. A card is a raised
 surface: lit from above, with a faint edge that gives it a shape on the
