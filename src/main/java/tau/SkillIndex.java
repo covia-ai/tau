@@ -41,9 +41,15 @@ public final class SkillIndex {
 	 * @param children    revealed skills and directories, with Tau's generated branches expanded
 	 * @param shadowed    an earlier skill has this name, so the index shows that one
 	 * @param origin      what it stands in place of, when it is the owner's copy of a skill or their note that it is off; else null
+	 * @param instead     the skill found in its place, when it is shadowed; else null
 	 */
 	public record Skill(String name, String path, String skillset, String description,
-			List<String> tools, List<String> children, boolean shadowed, SkillCopies.Origin origin) {
+			List<String> tools, List<String> children, boolean shadowed, SkillCopies.Origin origin, Instead instead) {
+
+		public Skill(String name, String path, String skillset, String description,
+				List<String> tools, List<String> children, boolean shadowed, SkillCopies.Origin origin) {
+			this(name, path, skillset, description, tools, children, shadowed, origin, null);
+		}
 
 		public Skill(String name, String path, String skillset, String description,
 				List<String> tools, List<String> children, boolean shadowed) {
@@ -54,6 +60,24 @@ public final class SkillIndex {
 		public boolean off() {
 			return origin != null && origin.off();
 		}
+	}
+
+	/** The skill at {@code path}, found in place of a later one of its name, and why. */
+	public record Instead(String path, Why why) {
+	}
+
+	/** Why one skill is found in place of another. */
+	public enum Why {
+		/** The owner switched it off: what is found is the note saying so. */
+		OFF,
+		/** The owner has a copy of it, which they may have changed. */
+		COPY,
+		/** Two skills happen to share a name, and an earlier directory has the other. */
+		NAME
+	}
+
+	/** One of the owner's agents: the name it goes by, and the identity its mark is made from. */
+	public record Finder(String name, String did) {
 	}
 
 	/** What the venue says of an operation a skill grants: its {@code name} and one-line {@code description}, either possibly null. */
@@ -74,7 +98,9 @@ public final class SkillIndex {
 			return java.util.Map.of(); // the venue is closing: the skills still show, by reference
 		}
 		for (Skill s : index) {
-			for (String op : s.tools()) {
+			List<String> granted = new ArrayList<>(s.tools());
+			if (s.off() && s.origin().was() != null) granted.addAll(s.origin().was().tools());
+			for (String op : granted) {
 				if (out.containsKey(op)) continue;
 				try {
 					covia.grid.Asset asset = client.getAsset(op);
@@ -125,24 +151,26 @@ public final class SkillIndex {
 	 * null), saves that one. Only an agent's libraries are followed: a skill
 	 * it was given directly in its configuration is not counted.
 	 */
-	public static Map<String, List<String>> users(EmbeddedVenue venue, String userDID,
+	public static Map<String, List<Finder>> users(EmbeddedVenue venue, String userDID,
 			java.util.function.BiFunction<ACell, String, String> name, List<String> knownFor, List<Skill> known) {
 		Map<List<String>, List<Skill>> walked = new HashMap<>();
 		if (knownFor != null && known != null) walked.put(knownFor, known);
-		Map<String, List<String>> out = new HashMap<>();
+		Map<String, List<Finder>> out = new HashMap<>();
 		for (String agentId : venue.agents(userDID)) {
 			ACell record = venue.agentRecord(userDID, agentId);
 			if (record == null) continue;
-			String called = name.apply(record, agentId);
+			Finder finder = new Finder(name.apply(record, agentId),
+				covia.grid.Principals.agentDID(convex.core.data.Strings.create(userDID), convex.core.data.Strings.create(agentId)).toString());
 			List<Skill> index = walked.computeIfAbsent(skillsetsOf(record), libraries -> of(venue, userDID, record));
 			Set<String> found = new HashSet<>();
 			for (Skill skill : index) {
 				if (skill.shadowed() || !found.add(skill.path())) continue;
 				// Each agent once: two agents of one name are two lines.
-				out.computeIfAbsent(skill.path(), path -> new ArrayList<>()).add(called);
+				out.computeIfAbsent(skill.path(), path -> new ArrayList<>()).add(finder);
 			}
 		}
-		out.replaceAll((path, agents) -> agents.stream().sorted(String.CASE_INSENSITIVE_ORDER).toList());
+		out.replaceAll((path, agents) -> agents.stream()
+			.sorted(Comparator.comparing(Finder::name, String.CASE_INSENSITIVE_ORDER)).toList());
 		return Map.copyOf(out);
 	}
 
@@ -159,7 +187,7 @@ public final class SkillIndex {
 		private final String userDID;
 		final Map<String, List<Skill>> groups = new LinkedHashMap<>();
 		final List<Ref> pending = new ArrayList<>();
-		private final Map<String, ACell> named = new HashMap<>();
+		private final Map<String, Found> named = new HashMap<>();
 		private final Set<String> seenPaths = new HashSet<>();
 
 		Walk(EmbeddedVenue venue, String userDID) {
@@ -173,7 +201,7 @@ public final class SkillIndex {
 			if (!skill.children().equals(List.of(dir)) || !groups.containsKey(dir)) return skill;
 			List<String> paths = groups.get(dir).stream().map(Skill::path).toList();
 			return new Skill(skill.name(), skill.path(), skill.skillset(), skill.description(),
-				skill.tools(), paths, skill.shadowed(), skill.origin());
+				skill.tools(), paths, skill.shadowed(), skill.origin(), skill.instead());
 		}
 
 		void run() {
@@ -216,12 +244,41 @@ public final class SkillIndex {
 		/** Files the skill under its directory, marks a namesake shadowed, and queues what it reveals. */
 		private void place(Found f) {
 			Skill s = f.skill();
-			ACell prior = named.putIfAbsent(s.name(), f.cell());
-			boolean shadowed = prior != null && !prior.equals(f.cell());
+			Found prior = named.putIfAbsent(s.name(), f);
+			boolean shadowed = prior != null && !prior.cell().equals(f.cell());
 			groups.computeIfAbsent(s.skillset(), k -> new ArrayList<>()).add(shadowed
-				? new Skill(s.name(), s.path(), s.skillset(), s.description(), s.tools(), s.children(), true, s.origin())
+				? new Skill(s.name(), s.path(), s.skillset(), s.description(), s.tools(),
+					led(s.name(), s.children()), true, s.origin(), instead(prior.skill(), f))
 				: s);
 			if (prior == null) pending.addAll(f.reveals());
+		}
+
+		private Instead instead(Skill first, Found second) {
+			SkillCopies.Origin of = first.origin();
+			Why why = (of == null) ? Why.NAME : of.off() ? Why.OFF
+				// One skill can be listed in several places: a copy of it made from any of them stands for all.
+				: of.path().equals(second.skill().path()) || second.cell().equals(venue.resolve(userDID, of.path())) ? Why.COPY : Why.NAME;
+			return new Instead(first.path(), why);
+		}
+
+		/** What a skill whose reveals are not followed would lead to: {@code children}, with Tau's generated branch as the skills in it. */
+		private List<String> led(String name, List<String> children) {
+			String dir = SkillLibrary.BRANCH + name;
+			if (!children.equals(List.of(dir)) || !(venue.resolve(userDID, dir) instanceof AMap<?, ?> set)) return children;
+			List<String> out = new ArrayList<>();
+			for (long i = 0; i < set.count(); i++) out.add(dir + "/" + set.entryAt(i).getKey());
+			return out.stream().sorted().toList();
+		}
+
+		private SkillCopies.Origin origin(String name, ACell cell) {
+			SkillCopies.Origin of = SkillCopies.origin(cell, at -> venue.resolve(userDID, at));
+			if (of == null || !of.off()) return of;
+			ACell was = SkillCopies.before(cell, at -> venue.resolve(userDID, at));
+			if (was == null) return of;
+			List<String> children = new ArrayList<>(strings(RT.getIn(was, "skill", "skills")));
+			children.addAll(strings(RT.getIn(was, "skill", "skillsets")));
+			return of.with(new SkillCopies.Was(str(RT.getIn(was, "description")), strings(RT.getIn(was, "skill", "tools")),
+				led(name, List.copyOf(children)), SkillCopies.kept(cell) != null));
 		}
 
 		private Found describe(String name, String path, String dir, ACell cell) {
@@ -234,7 +291,7 @@ public final class SkillIndex {
 			for (String s : sets) reveals.add(new Ref(true, s));
 			return new Found(new Skill(name, path, dir,
 				str(RT.getIn(cell, "description")), strings(RT.getIn(cell, "skill", "tools")),
-				List.copyOf(children), false, SkillCopies.origin(cell, at -> venue.resolve(userDID, at))), cell, List.copyOf(reveals));
+				List.copyOf(children), false, origin(name, cell)), cell, List.copyOf(reveals));
 		}
 	}
 

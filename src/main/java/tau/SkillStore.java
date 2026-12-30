@@ -51,7 +51,7 @@ public final class SkillStore {
 		ready(venue, owner);
 		if (!Objects.equals(kept(venue, owner, path), base)) {
 			throw new IllegalStateException((base == null) ? "You already have a skill there. Open it to change it."
-				: "This skill was changed while you were editing. Copy your text, cancel, and edit it again.");
+				: "This skill has changed since you opened it, so nothing was saved. If you were editing, copy your text, cancel, and edit it again.");
 		}
 		venue.clientAs(owner).run("v/ops/covia/write", Maps.of("path", path, "value", value)).get(30, TimeUnit.SECONDS);
 	}

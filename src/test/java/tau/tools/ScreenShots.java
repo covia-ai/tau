@@ -334,6 +334,16 @@ public final class ScreenShots {
 			screens.editOwnSkill();
 			shoot(window, out, mode, "skills-editing", size);
 		}
+		// The owner's copy of a skill, the original, and both once it is switched off.
+		for (String at : List.of("copy", "original", "off", "original-off")) {
+			screens.ownCopy(at.endsWith("off"));
+			for (Dimension size : SIZES) {
+				screens.resize(size);
+				screens.goTo(tau.ui.nav.NavPoint.of("skills", at.startsWith("original") ? "v/skills/tau-root" : "w/skills")
+					.to(at.startsWith("original") ? "v/skills/tau-root/covia-grid" : "w/skills/covia-grid"));
+				shoot(window, out, mode, "skills-" + at, size);
+			}
+		}
 		System.out.println("Screenshots written to " + out.toAbsolutePath());
 		return scratch;
 	}
@@ -1027,6 +1037,17 @@ public final class ScreenShots {
 				return null;
 			});
 			Thread.sleep(800);
+		}
+
+		/** The owner's copy of one of Tau's skills, in use or switched off. */
+		void ownCopy(boolean off) throws Exception {
+			Tau app = app();
+			String path = "w/skills/covia-grid", from = "v/skills/tau-root/covia-grid", owner = app.actingPrincipal();
+			convex.core.data.ACell now = tau.SkillStore.read(app.venue(), owner, path), original = tau.SkillStore.read(app.venue(), owner, from);
+			convex.core.data.ACell copy = tau.SkillCopies.of(from, original, original);
+			tau.SkillStore.write(app.venue(), owner, path, now, off ? tau.SkillCopies.off("covia-grid", path, copy) : copy);
+			app.refreshSkills();
+			Thread.sleep(1500);
 		}
 
 		static <T> List<T> all(java.awt.Container c, Class<T> type) {

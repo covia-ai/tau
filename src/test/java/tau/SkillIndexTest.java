@@ -185,6 +185,75 @@ class SkillIndexTest {
 			.findFirst().orElseThrow(() -> new AssertionError(name + " under " + skillset + " is listed: " + skills));
 	}
 
+	private static List<String> names(List<SkillIndex.Finder> agents) {
+		return agents.stream().map(SkillIndex.Finder::name).toList();
+	}
+
+	/** A copy or a skill the owner wrote, switched off, is a note to every agent, and says to the owner alone what it is. */
+	@Test
+	void anOwnSkillSwitchedOffIsOnlyANoteToAgents() throws Exception {
+		String did = Identity.of("skill-kept").userDID(venue.did()), coding = "v/skills/tau-work/coding";
+		new ChatSession(venue.clientAs(did), new AppConfig.Chat("kept-agent", AppConfig.DEFAULT_OPERATION,
+			AppConfig.ECHO_LLM_OPERATION, "You are a test assistant."), "Kept").ensureAgent();
+		ACell record = venue.agentRecord(did, "kept-agent"), original = venue.resolve(did, coding);
+		ACell inner = Maps.of("name", "house-style", "description", "INNER", "content", Maps.of("inline", "INNER TEXT"));
+		ACell copy = SkillCopies.of(coding, original, RT.ensureMap(original).assoc(Strings.create("house-style"), inner));
+		ACell own = Maps.of("name", "report", "description", "MINE", "content", Maps.of("inline", "MY TEXT"),
+			"skill", Maps.of("tools", Vectors.of(Strings.create("v/ops/covia/read"))));
+		SkillStore.write(venue, did, "w/skills/coding", null, copy);
+		SkillStore.write(venue, did, "w/skills/report", null, own);
+		SkillIndex.Skill given = one(SkillIndex.of(venue, did, record), "coding", "v/skills/tau-work");
+		assertEquals(new SkillIndex.Instead("w/skills/coding", SkillIndex.Why.COPY), given.instead());
+
+		assertTrue(load(did, "report").toString().contains("MY TEXT"), "on, an agent gets the text, so its absence below means something");
+		assertFalse(load(did, "report").toolOps().isEmpty());
+		SkillStore.write(venue, did, "w/skills/coding", copy, SkillCopies.off("coding", "w/skills/coding", copy));
+		SkillStore.write(venue, did, "w/skills/report", own, SkillCopies.off("report", "w/skills/report", own));
+		List<SkillIndex.Skill> skills = SkillIndex.of(venue, did, record);
+		assertEquals(new SkillIndex.Instead("w/skills/coding", SkillIndex.Why.OFF), one(skills, "coding", "v/skills/tau-work").instead());
+		SkillIndex.Skill off = one(skills, "coding", ChatSession.USER_SKILLSET), report = one(skills, "report", ChatSession.USER_SKILLSET);
+		assertEquals(coding, off.origin().path(), "a copy still names what it was copied from");
+		assertEquals(RT.getIn(original, "description").toString(), off.origin().was().description());
+		assertTrue(off.origin().was().kept());
+		assertEquals(new SkillCopies.Was("MINE", List.of("v/ops/covia/read"), List.of(), true), report.origin().was());
+		assertTrue(SkillIndex.tools(venue, did, List.of(report)).containsKey("v/ops/covia/read"), "its tools go by name");
+		for (String name : List.of("coding", "report")) {
+			Skills.ResolvedSkill loaded = load(did, name);
+			assertTrue(loaded.toolOps().isEmpty(), name);
+			assertFalse((loaded.toString() + one(skills, name, ChatSession.USER_SKILLSET).description()).contains("MY TEXT"), name);
+			assertEquals("Switched off by the owner. Don't load it.", one(skills, name, ChatSession.USER_SKILLSET).description());
+		}
+		assertTrue(skills.stream().noneMatch(s -> s.name().equals("house-style")), "nothing kept in the note is found");
+
+		SkillStore.write(venue, did, "w/skills/coding", venue.resolve(did, "w/skills/coding"),
+			SkillCopies.kept(venue.resolve(did, "w/skills/coding")));
+		assertEquals(copy, venue.resolve(did, "w/skills/coding"), "byte for byte");
+	}
+
+	/** A skill that was switched off says what it is as it did when on, and one whose original has gone says that. */
+	@Test
+	void aNoteSaysWhatItSwitchedOff() throws Exception {
+		String did = Identity.of("skill-was").userDID(venue.did()), remember = "v/skills/tau-root/covia-grid";
+		new ChatSession(venue.clientAs(did), new AppConfig.Chat("was-agent", AppConfig.DEFAULT_OPERATION,
+			AppConfig.ECHO_LLM_OPERATION, "You are a test assistant."), "Was").ensureAgent();
+		ACell record = venue.agentRecord(did, "was-agent");
+		SkillIndex.Skill on = one(SkillIndex.of(venue, did, record), "covia-grid", TauSkillsAdapter.ROOT);
+		SkillStore.write(venue, did, "w/skills/covia-grid", null, SkillCopies.off("covia-grid", remember));
+		SkillStore.write(venue, did, "w/skills/lost", null, SkillCopies.off("lost", "v/skills/tau-root/lost"));
+		List<SkillIndex.Skill> skills = SkillIndex.of(venue, did, record);
+		SkillCopies.Was was = one(skills, "covia-grid", ChatSession.USER_SKILLSET).origin().was();
+		assertEquals(on.description(), was.description());
+		assertEquals(on.tools(), was.tools());
+		assertEquals(java.util.Set.copyOf(on.children()), java.util.Set.copyOf(was.children()));
+		assertFalse(was.children().isEmpty());
+		assertFalse(was.kept());
+		assertNull(one(skills, "lost", ChatSession.USER_SKILLSET).origin().was());
+
+		// Two skills of one name with nothing else to do with each other.
+		SkillStore.write(venue, did, "w/skills/coding", null, Maps.of("name", "coding", "description", "Mine."));
+		assertEquals(SkillIndex.Why.NAME, one(SkillIndex.of(venue, did, record), "coding", "v/skills/tau-work").instead().why());
+	}
+
 	/** Each skill is listed against the owner's agents whose libraries lead to it; a shadowed one against none. */
 	@Test
 	void namesTheAgentsThatCanFindEachSkill() throws Exception {
@@ -198,8 +267,10 @@ class SkillIndexTest {
 			"value", Maps.of("name", "coding", "description", "How this user likes code written.")))
 			.get(5, TimeUnit.SECONDS).future().get(5, TimeUnit.SECONDS);
 		var users = SkillIndex.users(venue, did, (record, id) -> id, null, null);
-		assertEquals(List.of("first-agent", "second-agent"), users.get("w/skills/coding"));
+		assertEquals(List.of("first-agent", "second-agent"), names(users.get("w/skills/coding")));
+		assertEquals(covia.grid.Principals.agentDID(Strings.create(did), Strings.create("first-agent")).toString(),
+			users.get("w/skills/coding").getFirst().did(), "each with the identity its mark is made from");
 		assertEquals(null, users.get("v/skills/tau-work/coding"), "the shipped namesake is found by nobody");
-		assertEquals(List.of("first-agent", "second-agent"), users.get("v/skills/tau-root/work"));
+		assertEquals(List.of("first-agent", "second-agent"), names(users.get("v/skills/tau-root/work")));
 	}
 }

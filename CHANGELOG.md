@@ -46,8 +46,10 @@ identity.
   room
   ([NOTIFICATIONS.md](docs/NOTIFICATIONS.md#telling-the-owner)).
 - **Switch off a skill you don't want.** On the
-  Skills screen you can switch off a skill Tau came with, and on again, delete
-  your own, and see when the original of one you copied has changed since
+  Skills screen you can switch off any skill, your own copies included, and
+  on again: what you wrote is kept, and the page goes on saying what the skill
+  is for. A copy leads to its original, and says when that has changed since;
+  the original leads to your copy; and deleting asks first
   ([SKILLS.md](docs/SKILLS.md)).
 - **An Unrestricted agent beside your connections is your choice.** Tau no
   longer refuses it: it tells you what the agent could do, and keeps each
