@@ -61,7 +61,9 @@ public final class ComparedSkills {
 	 * assistant gets Tau's skill of the same name and never Covia's. Tau's
 	 * {@code claude-code} says where a job in Tau differs from Covia's
 	 * {@code claudecode}, and Tau's {@code hitl} covers telling the owner,
-	 * which is Covia's {@code notifications}.
+	 * which is Covia's {@code notifications}. Tau's {@code recovery-phrase}
+	 * and {@code etch} say only what Tau chose, and lean on the last three,
+	 * their children, for how the algorithms work.
 	 */
 	public static final Map<String, String> WATCHED = watched(
 		"v/skills/agents/hitl", "hitl",
@@ -73,7 +75,10 @@ public final class ComparedSkills {
 		"v/skills/ops-tools/mcp-tokens", "mcp-tokens",
 		"v/skills/root/skills", "skills",
 		"v/skills/adapters/claudecode", "claude-code",
-		"v/skills/agents/notifications", "hitl");
+		"v/skills/agents/notifications", "hitl",
+		"v/skills/crypto-details/bip39-details", "recovery-phrase",
+		"v/skills/crypto-details/slip10", "recovery-phrase",
+		"v/skills/venue/storage-encryption", "etch");
 
 	/** One watched skill that is not as kept: what is wrong, and each place its text changed, if it is its text. */
 	record Finding(String address, String problem, List<String> places) {
