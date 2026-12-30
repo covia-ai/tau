@@ -1389,6 +1389,42 @@ class WebGatewayTest {
 		assertFalse(chats.transcriptPrivate(did, chats.session(did, "researcher", Strings.create(researcher.sessionId()))));
 	}
 
+	/** The venue lists the jobs an agent waits for in each of its chats; one with no result yet brings nothing with it. */
+	@Test
+	void aCardLeftOpenInOneChatDoesNotMakeTheOthersPrivate() throws Exception {
+		AString owner = owner("web-waiting");
+		String did = owner.toString();
+		ChatSession chat = new ChatSession(venue.clientAs(did),
+			new AppConfig.Chat("Tau", AppConfig.DEFAULT_OPERATION, WebModel.OPERATION, "You are Tau."), "Sam")
+			.withCaps(AgentPermissions.ASSISTANT);
+		run("v/ops/covia/write", Maps.of("path", "w/notes/plan", "value", "the plan"), RequestContext.of(owner));
+		givingUpSoon(() -> chat.send(WebModel.steps(
+			new String[] { "invoke_tool", "{\"name\":\"v/ops/covia/read\",\"input\":{\"path\":\"w/notes/plan\"}}" },
+			new String[] { "invoke_tool", "{\"name\":\"v/ops/tau/fetch\",\"input\":{\"url\":\"" + b.origin() + "waiting-card\"}}" })));
+		assertEquals(1, open(owner), "one card, left open");
+
+		chat.reset();
+		chat.send(WebModel.steps(new String[] { "invoke_tool",
+			"{\"name\":\"v/ops/tau/fetch\",\"input\":{\"url\":\"" + b.origin() + "waiting-other\"}}" }));
+		PrivateChats chats = venue.engine().findAdapter(WebGateway.class).chats();
+		AVector<ACell> turns = PrivateChats.conversation(chats.session(did, "Tau", Strings.create(chat.sessionId())));
+		ACell listing = null;
+		for (long i = 0; i < turns.count(); i++) {
+			if ("get_job_results".equals(String.valueOf(RT.getIn(turns.get(i), "name")))) listing = turns.get(i);
+		}
+		assertNotNull(listing, "the new chat was given the other's waiting job: " + turns);
+		assertFalse(PrivateChats.deliveredPrivate(listing), String.valueOf(listing));
+		assertTrue(b.got("GET /waiting-other"), "opened without asking: " + b.seen);
+		assertEquals(1, open(owner), "and no second card");
+
+		// A job that has ended brings its result or its error, whatever else is still waiting.
+		String waiting = String.valueOf(RT.getIn(listing, "content"));
+		for (String ended : List.of("job 0x12 COMPLETE:\nthe plan", "job 0x12 FAILED: no such file as w/diary", "")) {
+			ACell brings = Maps.of("role", "tool", "name", "get_job_results", "content", waiting + "\n\n" + ended);
+			assertTrue(PrivateChats.deliveredPrivate(brings), ended);
+		}
+	}
+
 	@Test
 	void aSubgoalGivenPrivateDataMakesItsChatPrivateAndWhatItRanIsListedOnce() throws Exception {
 		AString owner = owner("web-subgoals");

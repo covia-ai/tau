@@ -109,7 +109,10 @@ setup warnings, such as two skills of one name, appear in the creation
 dialog in Covia's words (`ChatSession.createWarnings`). What it knows of the owner
 in `w/memory` it shares with their other agents. Each turn, the read-only
 `tau-context` load (`v/ops/tau/context`) tells it who its owner is, its own agentId, and the
-day, date and time zone at the start of the session. The load's words on manner,
+day, date and time zone at the start of the session. It also says that a job
+listed as waiting is usually another chat's, so an approval left open in one
+chat isn't answered about in the rest
+([covia#1036](https://github.com/covia-ai/covia/issues/1036)). The load's words on manner,
 such as answering ordinary questions directly, hold only where the agent's own
 instructions and the owner don't say otherwise.
 
