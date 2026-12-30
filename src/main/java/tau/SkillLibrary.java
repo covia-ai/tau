@@ -76,7 +76,7 @@ final class SkillLibrary {
 	static final String IN_TAU_STORE = """
 
 		## In Tau
-		- Tau itself turns the store's encryption on, at every start, with Etch v3 and ChaCha20, and has no setting that turns it off. So what this says of a default, and of asking the operator, does not hold here: you can tell the owner that Tau encrypts the store. Tau does not encrypt the index.
+		- Tau itself turns the store's encryption on, at every start, with Etch v3 and ChaCha20, and has no setting that turns it off. So what this says of a default does not hold here, and you need not read the venue's report first: you can tell the owner that Tau encrypts the store. That report is where it shows for this store; if the owner wants it checked and you can't read it, Eir can (the diagnostics skill, under system). Tau does not encrypt the index.
 		- The store's key is made from the owner's seed at each start and kept in no file. The seed is on the same disk, wrapped under the vault passphrase.
 		- Tau's etch skill has the rest: system, then harness or backups.
 		""";

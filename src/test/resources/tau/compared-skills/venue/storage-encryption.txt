@@ -31,4 +31,4 @@ Encryption at rest protects a stolen disk or a copied file, as long as the keys 
 - Neither can be rotated in place yet.
 
 ### For this venue
-Only the operator can confirm that this store is encrypted. If you can't tell, say so rather than assure someone that their data is. This is separate from encryption in transit (HTTPS), and from encrypting a message to someone (ecies skill).
+`v/ops/venue/show-config` says whether this venue's store is encrypted, as `storage.stateEncrypted`, read from the store itself. If you can't call it, say you don't know rather than assure someone that their data is encrypted. This is separate from encryption in transit (HTTPS), and from encrypting a message to someone (ecies skill).

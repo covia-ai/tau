@@ -20,7 +20,9 @@ import convex.core.data.AMap;
 import convex.core.data.AString;
 import convex.core.data.Maps;
 import convex.core.data.Strings;
+import convex.core.data.prim.CVMBool;
 import convex.core.data.prim.CVMLong;
+import convex.core.lang.RT;
 import covia.api.Fields;
 import covia.venue.Config;
 
@@ -46,6 +48,7 @@ class StartupTest {
 				assertTrue(report.problems().isEmpty(), "with no model chosen there is nothing to check: " + report.problems());
 				assertNull(first.agentRecord(first.did(), Thor.AGENT_ID), "and no god is made before one is");
 				assertNull(first.startupRepair(), "nor is Eir asked anything");
+				assertEquals(CVMBool.TRUE, reportsEncrypted(first), "the venue's own report says the store Tau keyed is encrypted");
 
 				first.tau().saveModel(TASK_LLM);
 				Gods.ensureAll(first, SharedVenue.GOD_LLM);
@@ -59,6 +62,7 @@ class StartupTest {
 
 			try (EmbeddedVenue second = launch(home)) {
 				Startup.Report report = second.startup();
+				assertEquals(CVMBool.TRUE, reportsEncrypted(second), "and says so again of the same store reopened");
 				assertTrue(report.upgraded(), "an older build's store is an upgrade: " + report);
 				assertTrue(report.setupChanged(), "with an older agent setup");
 				assertEquals(Strings.create(AgentSetup.fingerprint()), second.tau().startupSetup(),
@@ -76,6 +80,12 @@ class StartupTest {
 				assertNotNull(second.startupRepair().get(TIMEOUT_SECONDS, TimeUnit.SECONDS), "and she answers");
 			}
 		}
+	}
+
+	/** Whether the venue's own report of its settings says its store is encrypted. */
+	private static ACell reportsEncrypted(EmbeddedVenue venue) throws Exception {
+		return RT.getIn(venue.operator().invoke("v/ops/venue/show-config", Maps.empty())
+			.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS), "storage", "stateEncrypted");
 	}
 
 	/** Launches the venue as Tau does: the store keyed from the seed. */
