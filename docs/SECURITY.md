@@ -122,6 +122,10 @@ Tau requests Etch v3 with the ChaCha20 cipher and does not encrypt the
 index, so the root radix index and file-layout metadata are plaintext; data
 records, including their content-address keys and encodings, are encrypted.
 File size and layout are therefore visible to someone who copies the file.
+The venue says whether its store is encrypted in its own report of its
+settings (`v/ops/venue/show-config`, as `storage.stateEncrypted`), which it
+reads from the store itself. Odin and Eir can read that report, and
+`StartupTest` holds that it is true of a store launched as Tau launches it.
 
 Etch v3 is not a whole-file AEAD container. Its dual-copy header, including
 the root hash and clean-close state, is authenticated; ChaCha20 gives the body

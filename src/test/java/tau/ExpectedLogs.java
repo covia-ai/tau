@@ -13,9 +13,9 @@ public final class ExpectedLogs extends Filter<ILoggingEvent> {
 
 	private static final CopyOnWriteArrayList<Predicate<ILoggingEvent>> EXPECTED = new CopyOnWriteArrayList<>();
 	// Most test venues deliberately use an unencrypted temporary store.
-	private static final String UNENCRYPTED_VAULT = "Vault adapter is enabled for DLFS drive '{}' but this venue does "
-		+ "not declare an encrypted Etch policy. Vault contents may be stored "
-		+ "unencrypted; configure etch.cipher and key management for sensitive data.";
+	private static final String UNENCRYPTED_VAULT = "Vault adapter is enabled for DLFS drive '{}' but this venue's "
+		+ "store is not encrypted, so neither are the vault's contents. For sensitive data, set etch.cipher and "
+		+ "its key before the store is first created.";
 
 	public static Scope warn(Class<?> source, String messagePrefix) {
 		return expect(source.getName(), Level.WARN, messagePrefix);

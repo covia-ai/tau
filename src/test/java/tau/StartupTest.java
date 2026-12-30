@@ -20,7 +20,9 @@ import convex.core.data.AMap;
 import convex.core.data.AString;
 import convex.core.data.Maps;
 import convex.core.data.Strings;
+import convex.core.data.prim.CVMBool;
 import convex.core.data.prim.CVMLong;
+import convex.core.lang.RT;
 import covia.api.Fields;
 import covia.venue.Config;
 
@@ -46,6 +48,9 @@ class StartupTest {
 				assertTrue(report.problems().isEmpty(), "with no model chosen there is nothing to check: " + report.problems());
 				assertNull(first.agentRecord(first.did(), Thor.AGENT_ID), "and no god is made before one is");
 				assertNull(first.startupRepair(), "nor is Eir asked anything");
+				assertEquals(CVMBool.TRUE, RT.getIn(first.operator().invoke("v/ops/venue/show-config", Maps.empty())
+					.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS),
+					"storage", "stateEncrypted"), "the venue's own report says the store Tau keyed is encrypted");
 
 				first.tau().saveModel(TASK_LLM);
 				Gods.ensureAll(first, SharedVenue.GOD_LLM);

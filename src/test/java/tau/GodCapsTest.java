@@ -172,6 +172,9 @@ class GodCapsTest {
 			assertNotNull(done(god, "v/ops/file/roots", Maps.empty()), god.id());
 			assertNotNull(done(god, "v/ops/venue/show-config", Maps.empty()), god.id());
 		}
+		// The report tells an encrypted store from a plain one: this test venue's is plain (StartupTest has Tau's own).
+		assertEquals(CVMBool.FALSE, RT.getIn(done(Eir.GOD, "v/ops/venue/show-config", Maps.empty()), "storage", "stateEncrypted"),
+			"Eir can read whether the store is encrypted");
 	}
 
 	@Test
