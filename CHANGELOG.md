@@ -13,7 +13,8 @@ identity.
 
 - **Reply in [Rooms](docs/ROOMS.md).** Rename a room without losing its
   history or changing which tools can reach it. Choose *Collaborate* to
-  invite a tool into just that room. Tau now uses Convex Social. Earlier
+  invite a tool into just that room. When a post names one of your agents,
+  one press has it answer there. Tau now uses Convex Social. Earlier
   numbered rooms stay in the store but do not appear here. Create new rooms
   and replace room-specific grants and tool calls. Automatic forwarding
   into chats and pruning are no longer available.

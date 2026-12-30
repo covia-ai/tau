@@ -360,7 +360,7 @@ public final class EmbeddedVenue implements AutoCloseable {
 	}
 
 	/** As {@link #agentRecord(String, String)}, on {@code engine} — usable in the launch hook. */
-	static ACell agentRecord(Engine engine, String userDID, String agentId) {
+	public static ACell agentRecord(Engine engine, String userDID, String agentId) {
 		try {
 			User user = engine.getVenueState().users().user(Strings.create(userDID));
 			return (user == null) ? null : user.agent(agentId).getRecord();

@@ -20,7 +20,6 @@ import covia.adapter.token.TokenAdapter;
 import covia.adapter.token.TokenAdapter.Issued;
 import covia.api.Fields;
 import covia.exception.AuthException;
-import covia.grid.Principals;
 import covia.venue.Engine;
 import covia.venue.RequestContext;
 import tau.rooms.Rooms;
@@ -89,12 +88,8 @@ public final class Tokens {
 
 	/**
 	 * Whether {@code token} may now read or post in a room, asked of the venue
-	 * as the room asks it (in Covia): by the token's caps, whoever
-	 * made it, and never for one that has expired or whose maker is gone. What
-	 * a gate on its caps, or in a rule of the owner's, would say isn't known
-	 * until it is used, and counts as yes. Where anyone may read or post, a
-	 * token needs no authority over the room, only caps that cover it; there a gate on
-	 * its caps counts as no, since Covia offers no check that leaves it open.
+	 * as the room asks it ({@link Rooms#allows}): by the token's caps, whoever
+	 * made it, and never for one that has expired or whose maker is gone.
 	 */
 	private boolean reaches(AccessToken token, AString roomOwner, AString room, boolean anyoneReads, boolean anyonePosts) {
 		RequestContext holder;
@@ -103,11 +98,8 @@ public final class Tokens {
 		} catch (AuthException notStanding) {
 			return false;
 		}
-		AString resource = Strings.create(Principals.userOf(roomOwner) + "/" + Rooms.PATH + "/" + room);
-		return engine.authorityMayCover(holder, resource, Capability.CRUD_READ)
-			|| engine.authorityMayCover(holder, resource, Rooms.POST)
-			|| anyoneReads && (!holder.isNarrowed() || engine.admissionCovers(holder, resource, Capability.CRUD_READ))
-			|| anyonePosts && (!holder.isNarrowed() || engine.admissionCovers(holder, resource, Rooms.POST));
+		return Rooms.allows(engine, holder, roomOwner, room, Capability.CRUD_READ, anyoneReads)
+			|| Rooms.allows(engine, holder, roomOwner, room, Rooms.POST, anyonePosts);
 	}
 
 	/** How long a named token lasts unless the owner chooses otherwise: 30 days. */

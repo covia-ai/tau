@@ -3805,6 +3805,7 @@ public final class MainWindow extends JFrame {
 		}
 
 		@Override public void notify(String text) { app.notifyRoom(text); }
+		@Override public void openChat(String agent, String session) { openConversation(agent, session); }
 		@Override public void openAgent(tau.ui.orbit.Orbit.Node node) { openOrbitNode(node); }
 		@Override public String mainAgent() { return lastDefaultAgent; }
 	}

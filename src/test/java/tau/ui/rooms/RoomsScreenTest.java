@@ -385,6 +385,72 @@ class RoomsScreenTest {
 
 	}
 
+	/**
+	 * One press starts an agent on the post that asked it, in a chat of its own.
+	 * The echo model posts nothing, so the room says so and opens that chat;
+	 * once the agent does post, the line goes.
+	 */
+	@Test
+	void oneOfYourAgentsAnswersAtAPress() throws Exception {
+		AString me = user("rooms-ask");
+		agent(me, "scout");
+		Rooms rooms = new Rooms(engine(), me.toString());
+		rooms.create("press", null, false, false);
+		post(RequestContext.of(me), "press", "@scout which keeps best?");
+		RoomsScreen screen = screen(rooms);
+		Shown shown = open(screen, rooms, "press");
+		shown.await(1);
+		LinkedBlockingQueue<java.util.Optional<AskedLine.Turn>> turns = new LinkedBlockingQueue<>();
+		edt(() -> {
+			screen.onTurn = t -> turns.add(java.util.Optional.ofNullable(t));
+			return null;
+		});
+
+		press(screen, "Ask scout to answer");
+		assertNull(edt(() -> button(screen.openRoom(), "Ask scout to answer")), "a second press can't start it twice");
+		AskedLine.Turn ended = null;
+		while (ended == null || ended.working()) {
+			ended = turns.poll(WAIT, TimeUnit.SECONDS).orElseThrow(() -> new AssertionError("the echo model posted"));
+		}
+		assertNotNull(ended.session());
+		press(screen, "Open its chat");
+		assertEquals(List.of("scout " + ended.session()), opened, "the chat the press started is the one that opens");
+		var asked = (tau.SessionHistory.Message) tau.SessionHistory.snapshotOf(
+			shared.venue().agentRecord(me.toString(), "scout"), ended.session(), me.toString()).items().getFirst();
+		assertEquals("Room · #press", asked.origin(), "the chat shows it came from the room, not from words you typed");
+		assertFalse(asked.claimed(), "Tau vouches for that");
+		assertNotNull(edt(() -> button(screen.openRoom(), "Ask again")));
+
+		post(engine().context(me, Principals.agentDID(me, Strings.create("scout"))), "press", "the cheddar");
+		edt(() -> {
+			screen.viewChanged(rooms.view());
+			return null;
+		});
+		assertNull(edt(() -> screen.openRoom().askedText()), "it has posted since");
+	}
+
+	@Test
+	void onlyAnAgentThatCanAnswerIsOffered() throws Exception {
+		AString me = user("rooms-ask-who");
+		agent(me, "scout");
+		agent(me, "shut");
+		engine().jobs().invokeInternal("v/ops/agent/update", Maps.of("agentId", "shut",
+			"config", Maps.of("caps", convex.core.data.Vectors.of(convex.auth.ucan.Capability.create(Strings.create("w/"),
+				convex.auth.ucan.Capability.CRUD_READ)))), RequestContext.of(me)).get(WAIT, TimeUnit.SECONDS);
+		Rooms rooms = new Rooms(engine(), me.toString());
+		rooms.create("who", null, false, false);
+		Rooms.Room room = room(rooms, "who");
+		assertEquals(Rooms.Reach.CAN, rooms.reach(room, "scout"));
+		assertEquals(Rooms.Reach.NOT_ALLOWED, rooms.reach(room, "shut"));
+		collaborator(me, "who-bot", "who");
+		post(RequestContext.of(me), "who", "@scout, @shut and @who-bot please");
+		RoomsScreen screen = screen(rooms);
+		open(screen, rooms, "who").await(1);
+		assertNotNull(edt(() -> button(screen.openRoom(), "Ask scout to answer")));
+		assertNull(edt(() -> button(screen.openRoom(), "Ask shut to answer")), "it couldn't post");
+		assertNull(edt(() -> button(screen.openRoom(), "Ask who-bot to answer")), "nothing here can wake an outside tool");
+	}
+
 	@Test
 	void roomWaitLinksUseTheActingPrincipalsJobRecordsAndExpireOnSwitch() throws Exception {
 		AString me = user("rooms-wait-links"), other = user("rooms-wait-other");
@@ -803,6 +869,10 @@ class RoomsScreenTest {
 			public void notify(String text) {
 				notified.add(text);
 			}
+
+			public void openChat(String agent, String session) {
+				opened.add(agent + " " + session);
+			}
 		}));
 		screens.add(s);
 		edt(() -> {
@@ -882,6 +952,26 @@ class RoomsScreenTest {
 			}
 		}
 		return null;
+	}
+
+	private static AbstractButton button(Container c, String text) {
+		for (Component k : c.getComponents()) {
+			if (k instanceof AbstractButton b && text.equals(b.getText())) return b;
+			if (k instanceof Container inner) {
+				AbstractButton found = button(inner, text);
+				if (found != null) return found;
+			}
+		}
+		return null;
+	}
+
+	private static void press(RoomsScreen screen, String text) throws Exception {
+		edt(() -> {
+			AbstractButton b = button(screen.openRoom(), text);
+			assertNotNull(b, text);
+			b.doClick();
+			return null;
+		});
 	}
 
 	private static boolean hasCharacter(Component c) {

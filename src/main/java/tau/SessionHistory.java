@@ -609,8 +609,8 @@ public final class SessionHistory {
 		return (recorded != null) ? recorded : originOf(content);
 	}
 
-	/** The channels Tau writes on a message itself: the owner speaking here, and an Inbox answer. */
-	static final java.util.Set<String> OWN_CHANNELS = java.util.Set.of("voice", "inbox");
+	/** The channels Tau writes on a message itself: the owner speaking here, an Inbox answer, and a press in a room. */
+	static final java.util.Set<String> OWN_CHANNELS = java.util.Set.of("voice", "inbox", tau.rooms.Rooms.CHANNEL);
 
 	/**
 	 * Whether {@link #origin} took its answer from via metadata that only the

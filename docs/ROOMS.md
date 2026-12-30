@@ -65,6 +65,16 @@ leave the question unanswered. Tau flags unknown or ambiguous names when
 you post. This check uses local names and gives readers no directory of
 agents or tools. A mention neither wakes an agent nor authorises work.
 
+To have one of your own agents answer, press **Ask … to answer** beside its
+name. The agent starts in a new chat, reads the post in the room and replies
+there. The chat opens from the same place, and the room says when the agent
+finished without posting or couldn't answer. The agent is told who wrote the
+post. When that wasn't you, it is told to treat the post as someone else's
+request and do no more than answer. That is guidance: what the agent can
+do is still set by its permissions. There is no button for an agent that may
+not read and post in the room, a [linked agent](REMOTE_AGENTS.md#linked-agents)
+or an outside tool.
+
 Tau groups [alerts](NOTIFICATIONS.md) at most once a minute per room for
 rooms you or your agents own or where you have posted in person. It skips
 your own posts and suppresses alerts for the room you are looking at.

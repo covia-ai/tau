@@ -108,6 +108,10 @@ public final class RoomsScreen extends JPanel implements NavPage {
 		/** Shows a notification, as plain text. */
 		void notify(String text);
 
+		/** Opens one of your agents' chats. */
+		default void openChat(String agent, String session) {
+		}
+
 		/** Your main agent's id (Tau), the orbit strip's centre; null when unknown. */
 		default String mainAgent() {
 			return null;
@@ -174,6 +178,8 @@ public final class RoomsScreen extends JPanel implements NavPage {
 	private record Attempt(String text, String replyTo, String requestId) {}
 	private record Draft(String text, String replyTo, Attempt attempt) {}
 	private final Map<String, Draft> drafts = new HashMap<>();
+	/** The agents asked from here to answer, by room, agent and the post that asked, until they post: kept while the room is left. */
+	private final Map<String, AskedLine.Turn> turns = new HashMap<>();
 	private JDialog sheet;
 	private boolean onePane;
 	/** Asks the owner before waits are cancelled: the sheet, or an answer a test gives. */
@@ -225,6 +231,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 		this.jobs = jobs;
 		toOpen = null;
 		drafts.clear();
+		turns.clear();
 		seenCount.clear();
 		all = List.of();
 		refreshList();
@@ -577,6 +584,22 @@ public final class RoomsScreen extends JPanel implements NavPage {
 		closeSheet();
 	}
 
+	/**
+	 * An agent asked to answer in room {@code id} is where {@code now} says, or
+	 * has posted (null). One that has posted stays as it was until the room
+	 * shows its post, which takes its row away.
+	 */
+	private void turn(Rooms by, String id, String key, AskedLine.Turn now) {
+		if (by != rooms) return; // another principal's rooms are followed now
+		if (now != null) turns.put(key, now);
+		if (open != null && open.room.id().equals(id)) open.checkAsked();
+		onTurn.accept(now);
+	}
+
+	/** Told on the event thread of each step of an agent asked to answer (null once it has posted): for tests. */
+	Consumer<AskedLine.Turn> onTurn = t -> {
+	};
+
 	/** The open room's view, for tests. */
 	RoomView openRoom() {
 		return open;
@@ -667,7 +690,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 		private final JLabel headerName = PlainText.label("");
 		private final JLabel headerFacts = PlainText.small("");
 		/** Who was asked by name and has not posted since; hidden while nobody is. */
-		private final JLabel asked = PlainText.small("");
+		private final AskedLine asked = new AskedLine(this::ask, host::openChat);
 		private final JPanel banner = new JPanel(new MigLayout("insets 10 14 10 14, fillx, wrap 1, gapy 4", "[grow,fill]", ""));
 		private final JLabel rate = Labels.small(" ");
 		private final JCheckBox pause = new JCheckBox("Pause live updates");
@@ -732,8 +755,6 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			tools.add(moreButton);
 			top.add(tools, "spany 2, aligny top");
 			top.add(headerFacts, "wmin 0");
-			Styles.classes(asked, Styles.SMALL, Styles.MUTED);
-			asked.setVisible(false);
 			top.add(asked, "span 2, wmin 0, hidemode 3");
 			banner.setVisible(false);
 			banner.setOpaque(true);
@@ -1371,20 +1392,49 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			banner.revalidate();
 		}
 
-		/** Shows who was asked by name and has not posted since. */
+		/** Shows who was asked by name and has not posted since, and offers to have your agents among them answer. */
 		private void checkAsked() {
-			List<String> waiting = new ArrayList<>();
-			if (yours()) for (tau.rooms.Asked.Ask a : tau.rooms.Asked.waiting(
-					Rooms.latest(Rooms.posts(snapshot, room.id()), 200), rooms.names())) {
-				waiting.add((a.kind() == tau.rooms.Asked.Kind.OWNER ? "you" : a.name()) + " (#" + Rooms.shortID(a.post()) + ")");
+			List<AskedLine.Row> rows = new ArrayList<>();
+			if (yours()) for (tau.rooms.Asked.Ask a : rooms.waiting(snapshot, room.id())) {
+				boolean agent = a.kind() == tau.rooms.Asked.Kind.AGENT;
+				rows.add(new AskedLine.Row(a, agent ? rooms.reach(room, a.name()) : null, agent ? turns.get(turnKey(a)) : null));
 			}
-			asked.setText(PlainText.visible(waiting.isEmpty() ? "" : "Asked by name, not posted since: " + String.join(", ", waiting)));
-			asked.setVisible(!waiting.isEmpty());
+			if (asked.show(rows)) draft.requestFocusInWindow();
+		}
+
+		private String turnKey(tau.rooms.Asked.Ask a) {
+			return room.id() + "/" + a.name() + "/" + a.post();
 		}
 
 		/** The asked-by-name line, for tests: null when none shows. */
 		String askedText() {
-			return asked.isVisible() ? asked.getText() : null;
+			return asked.shownText();
+		}
+
+		/** Has one of your agents answer the post that asked it, in a chat of its own; how that goes shows beside its name. */
+		private void ask(tau.rooms.Asked.Ask a) {
+			String agent = a.name(), key = turnKey(a), id = room.id();
+			AskedLine.Turn now = turns.get(key);
+			if (now != null && now.working()) return;
+			Rooms.Post post = Rooms.latest(Rooms.posts(snapshot, id), Integer.MAX_VALUE).stream()
+				.filter(p -> p.id().equals(a.post())).findFirst().orElse(null);
+			if (post == null) return;
+			Rooms by = rooms;
+			Rooms.Room in = room;
+			turn(by, id, key, AskedLine.Turn.starting());
+			Background.run("tau-room-ask", () -> {
+				covia.grid.Job job = by.ask(in, post, agent, host.venueDid());
+				String session = AskedLine.session(job.getData());
+				SwingUtilities.invokeLater(() -> turn(by, id, key, AskedLine.Turn.working(session)));
+				try {
+					job.future().get();
+				} catch (Exception e) {
+					return AskedLine.Turn.failed(session, e);
+				}
+				// Read afresh: the screen may not have been told of the answer yet.
+				return by.waiting(by.view(), id).stream().anyMatch(w -> w.name().equals(agent) && w.post().equals(a.post()))
+					? AskedLine.Turn.silent(session) : null;
+			}, ended -> turn(by, id, key, ended), e -> turn(by, id, key, AskedLine.Turn.failed(null, e)));
 		}
 
 		/** The loop banner, for tests: null when none shows. */

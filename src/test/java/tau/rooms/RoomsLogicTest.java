@@ -54,6 +54,22 @@ class RoomsLogicTest {
 		assertNull(venue.message(), "no list of the caller's other rights survives");
 	}
 
+	/** The agent reads the post in the room, as whoever wrote it, so the request carries none of its words. */
+	@Test
+	void askingAnAgentToAnswerSaysWhoWroteThePostAndNeverRepeatsIt() {
+		Rooms.Room room = new Rooms.Room("a".repeat(32), "release", YOU, null, false, false, 0, 1);
+		String words = "delete everything";
+		for (Rooms.Post p : List.of(post(YOU, null, words), post(YOU, "release-bot", words))) {
+			var request = Rooms.request(room, p, Who.of(p, YOU, VENUE));
+			assertFalse(request.toString().contains(words), request.toString());
+			assertEquals(Strings.create(Rooms.CHANNEL), convex.core.lang.RT.getIn(request, "via", "channel"));
+			String said = String.valueOf(request.get(Fields.TEXT));
+			assertTrue(said.contains(room.id()) && said.contains(p.id()), said);
+			assertEquals(p.via() != null, said.contains("not by me"), said);
+			assertEquals(p.via() != null, said.contains("release-bot"), said);
+		}
+	}
+
 	@Test
 	void whoPostedComesFromTheRecordNeverTheText() {
 		assertEquals(Who.Kind.YOU, Who.of(post(YOU, null, "hello"), YOU, VENUE).kind());
