@@ -48,7 +48,8 @@ variant of a venue skill where talking to the owner or using the app calls for
 different judgement, and gives it the module's tools: `hitl` is one. `voice`
 and `speaking` hold that judgement for speech and bring the speech module's
 tools, and each names the module's own `speech` as a child for what the
-operations take and return. Protocol knowledge stays close to the venue's. A skill is optional depth: an
+operations take and return. `claude-code` does the same above the Claude Code
+module's `claudecode`. Protocol knowledge stays close to the venue's. A skill is optional depth: an
 agent may never load it, or may not be Tau's. Guidance needed every turn
 belongs in context or the message; a rule that must be enforced belongs in
 the operation's authority and validation checks.

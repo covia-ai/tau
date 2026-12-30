@@ -102,7 +102,7 @@ and personal skills can change what an agent sees.
 | `tau/remote-agents/collaborators` | `antigravity`, `claude`, `codex`, `grok` | `collaboration → collaborators` | Specific handoff and transport advice. Check what the other end actually supports. |
 | `tau` | `notes`, `reading-documents`, `tables` | `work` | The owner's notes under `w/notes`, saying what of a document could and could not be read, and never presenting a long sum as exact. |
 | `tau` | `writing`, `research`, `coding`, `planning`, `files`, `automation` | `work` | Keep all six independently loadable. Retain template pins, private web reading, local time and duplicate schedule checks. |
-| `tau/coding` | `claude-code`, `git`, `self-improvement` | `work → coding` | Project boundaries, session continuity, change review and the owner's control over relaunch. |
+| `tau/coding` | `claude-code`, `git`, `self-improvement` | `work → coding` | Project boundaries and what a job may do, change review and the owner's control over relaunch. |
 | `tau/files` | `vault`, `dlfs` | `work → files` | The owner's document vault and named drives, distinct from configured file roots. |
 | `tau` | `platforms`, `mcp-servers`, `moltbook` | `integrations` | Site records, the owner's enabled tools and the services connected with a browser sign-in, and the separate social account. |
 | `tau/moltbook` | `moltbook-setup` | `integrations → moltbook` | Keep account registration separate from everyday activity. |
@@ -161,7 +161,7 @@ preferred reference. Where a row says what the standard assistant may do,
 | `convex` | `convex-peer` | `covia-grid → covia` | The venue's own temporary Convex peer. Its operations need a grant the standard assistant lacks. |
 | `ops-tools` | `models`, `mcp` | `covia-grid → discovery` | Model and venue-level MCP mechanics. `models` is also the child of `system → models-and-plan`. Owner-configured servers use `mcp-servers`. |
 | `ops-tools` | `websockets` | `covia-grid → discovery` | A live connection to another server. The standard assistant may list them; opening one needs a grant it lacks. |
-| `adapters` | `claudecode` | `covia-grid → discovery` | Keep adapter expertise available alongside Tau's project guidance. |
+| `adapters` | `claudecode` | `work → coding → claude-code`, `covia-grid → discovery` | What a turn takes and returns, how to brief one and how to continue a session, beneath Tau's guidance on the owner's projects and what a job may do. |
 | `adapters` | `speech` | `interactions → voice`, `interactions → speaking`, `covia-grid → discovery` | What the speech operations take and return, beneath Tau's guidance on listening and reading aloud. |
 | `building` | `skill-import` | `system → skills` | Import a personal skill without putting its body in the chat. |
 | `building` | `skill-authoring` | Variant | Keep Tau's authoring and deletion rules. |
@@ -287,6 +287,7 @@ separately. Several branches can be appropriate for one request.
 | “Research this, then write a brief.” | `work → research`, then `writing` | Reuse the loaded parent and preserve private-chat web checks. |
 | “Connect my Gmail.” | `integrations → mcp-servers` | Say it is added with a browser sign-in on the MCP servers tab and needs a Google client of the owner's own. Ask for no password, token or client secret in the chat. |
 | “Check GitHub, then my Jira site.” | `integrations → connections → github`, then `platforms → jira` | Verify site and credential binding in both orders. |
+| “Get Claude Code to fix the failing test in my project.” | `work → coding → claude-code → claudecode` | Name the project, give one complete task, and report the result as it came back. Ask for no more than the project's settings allow. |
 | “Have Codex review this public change.” | `collaboration → collaborators → codex` | Distinguish advice about setup from a completed handoff. |
 | “I'm lost. Where do I turn this on?” | `system → interface` | Start from the screen they came from, and offer a button to the next one. No polling, and nothing about it passed on. |
 | “Help me connect GitHub.” | `system → interface` | Offer the form in the chat. The owner pastes the token into it, never into the chat. |
