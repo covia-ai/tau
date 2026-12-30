@@ -88,7 +88,7 @@ and personal skills can change what an agent sees.
 | `tau` | `federation` | `covia-grid`, or `sovereignty` | What passes between separate systems today and what does not. No claim of syncing, discovery or an identity that moves. |
 | `tau` | `remote-work` | `covia-grid` | Recover observation of a remote operation. |
 | `tau` | `shared-data` | `covia-grid → lattice`, or `federation` | Identify versions, recipients and conflicting updates. |
-| `tau` | `treasury` | `convex` or `work` | Budgets and payment evidence through Njord. |
+| `tau` | `treasury` | `convex` or `work` | Any Convex transaction, budgets and payment evidence, through Njord. The one skill that brings the tool to ask him. |
 | `tau` | `privacy` | `security` | Minimise disclosure and review continued access. |
 | `tau` | `messaging` | `integrations` | Choose the right identity and audience. |
 | `tau` | `introduction`, `conversations`, `voice`, `speaking` | `interactions` | Identity, history and compaction, listening and reading aloud as separate choices. |
@@ -148,7 +148,7 @@ preferred reference. Where a row says what the standard assistant may do,
 | `jobs` | `jobs` | `covia-grid` | Mirror. A directory containing only a mirror is valid. |
 | `venue` | `venue` | `covia-grid` | Mirror. |
 | `admin` | `users` | `covia-grid → venue` | Venue users and administration, subject to authority. |
-| `venue` | `storage-encryption` | `covia-grid → venue`, `system → harness → etch` | How a venue encrypts what it stores. Tau's `etch` says what Tau chose, and holds where the two differ. Also in the `crypto` family. |
+| `venue` | `storage-encryption` | `covia-grid → venue`, `system → harness → etch` | How a venue encrypts what it stores. It ends with Tau's note on what Tau chose, and Tau's `etch` has the rest. Also in the `crypto` family. |
 | `ops-tools` | `discovery`, `provenance` | `covia-grid` | Mirror and a direct route to investigating who ran what. |
 | `adapters` | `adapters` | `covia-grid → discovery` | Inspect installed adapters and their capabilities. |
 | `data` | `workspace` | `covia-grid` | Mirror. |
@@ -157,11 +157,11 @@ preferred reference. Where a row says what the standard assistant may do,
 | `data` | `files`, `lattice` | Variant | Tau's configured roots, separate vault and drives, and scope-aware editing. |
 | `root` | `lattice`, `skills` | Variant | Tau's `lattice` and `skills` take priority. Preserve the useful descendants explicitly. |
 | `convex` | `convex` | Variant | Tau's query and Njord routes take priority over generic key handling. |
-| `convex` | `convex-peer` | `covia-grid → covia` | The venue's own temporary Convex peer. Its operations need a grant the standard assistant lacks. |
+| `convex` | `convex-peer` | `covia-grid → covia` | The venue's own temporary Convex peer. Its operations need a grant the standard assistant lacks. Tau's note that Njord signs. |
 | `convex` | `convex-accounts`, `convex-lisp`, `convex-contracts`, `cns`, `convex-costs`, `protonet` | `convex` | Free reads and what a transaction needs. Each ends with Tau's note that Njord signs. `convex-accounts` is under `treasury` too. |
 | `convex` | `convex-trust` | `convex → convex-contracts` | Contract trust monitors, distinct from trusting a message sender. Tau's note that Njord signs. |
 | `convex` | `cpos-consensus`, `cad3-data`, `convex-ecosystem` | `convex` | Consensus, encoding and where to read more. As Covia has them. |
-| `convex` | `convex-lattice` | `convex`, `covia-grid`, `system → harness` | Lattice replication and how it differs from consensus. It leads to Tau's `lattice`. |
+| `convex` | `convex-lattice` | `convex`, `covia-grid`, `covia-grid → federation`, `system → harness` | Lattice replication and how it differs from consensus. It leads to Tau's `lattice`. Tau's note that Njord signs. |
 | `ops-tools` | `models`, `mcp` | `covia-grid → discovery` | Model and venue-level MCP mechanics. `models` is also the child of `system → models-and-plan`. Owner-configured servers use `mcp-servers`. |
 | `ops-tools` | `websockets` | `covia-grid → discovery` | A live connection to another server. The standard assistant may list them; opening one needs a grant it lacks. |
 | `adapters` | `claudecode` | `work → coding → claude-code`, `covia-grid → discovery` | What a turn takes and returns, how to brief one and how to continue a session, beneath Tau's guidance on the owner's projects and what a job may do. |

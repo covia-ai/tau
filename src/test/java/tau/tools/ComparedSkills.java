@@ -63,8 +63,8 @@ public final class ComparedSkills {
 	 * {@code claudecode}, and Tau's {@code hitl} covers telling the owner,
 	 * which is Covia's {@code notifications}. Tau's {@code recovery-phrase}
 	 * and {@code etch} say only what Tau chose, and lean on the next three,
-	 * their children, for how the algorithms work. The last eleven are the
-	 * children of Tau's {@code convex}, which says in Covia's place how a
+	 * their children, for how the algorithms work. The last eleven are
+	 * beneath Tau's {@code convex}, which says in Covia's place how a
 	 * transaction is sent, and has a line on what each of them holds.
 	 */
 	public static final Map<String, String> WATCHED = watched(

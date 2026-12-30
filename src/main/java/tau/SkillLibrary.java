@@ -54,19 +54,19 @@ final class SkillLibrary {
 		""";
 
 	/**
-	 * What Covia's Convex skills leave to the venue: who signs. Tau's
-	 * {@code convex} is the skill they point to, and it sends every transaction
-	 * through Njord.
+	 * What Covia's Convex skills leave to the venue: who signs, and who its
+	 * operator is. Tau's {@code convex} is the skill they point to, and it
+	 * sends every transaction through Njord.
 	 */
 	static final String IN_TAU_CONVEX = """
 
 		## In Tau
-		Only Njord, the treasurer, signs: he holds the owner's keys, and signs and pays within the owner's limits. Every other agent holds no Convex key, and where this calls for a transaction asks him. Tau's convex skill has how, and treasury has the tool and what to tell him.
+		Only Njord, the treasurer, signs: he holds the owner's keys, and signs and pays within the owner's limits. Every other agent holds no Convex key, and where this calls for a transaction asks him. Tau's convex skill has how, and treasury has the tool and what to tell him. The owner is also this venue's operator.
 		""";
-	/** Covia's Convex skills that have the reader send a transaction. */
+	/** Covia's Convex skills that speak of sending a transaction. Two of them are listed where Tau's {@code convex} is not the parent. */
 	private static final Set<String> SENDS_TRANSACTIONS = Stream.of("convex-accounts", "convex-lisp", "convex-contracts",
-		"convex-trust", "cns", "convex-costs", "protonet").map(name -> TauSkillsAdapter.COVIA_CONVEX + "/" + name)
-		.collect(Collectors.toUnmodifiableSet());
+		"convex-trust", "cns", "convex-costs", "protonet", "convex-lattice", "convex-peer")
+		.map(name -> TauSkillsAdapter.COVIA_CONVEX + "/" + name).collect(Collectors.toUnmodifiableSet());
 
 	/**
 	 * What Covia's skill on storage encryption can't know of a venue: that Tau
@@ -153,7 +153,7 @@ final class SkillLibrary {
 	/**
 	 * The section Tau puts at the end of Covia's skill at {@code path}, or
 	 * null: {@link #IN_TAU} for a service, {@link #IN_TAU_CONVEX} where a
-	 * Convex skill has the reader send a transaction, and {@link #IN_TAU_STORE}
+	 * Convex skill speaks of sending a transaction, and {@link #IN_TAU_STORE}
 	 * for storage encryption at either of its addresses.
 	 */
 	static String addedInTau(String path) {

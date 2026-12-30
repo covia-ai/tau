@@ -281,11 +281,12 @@ Njord, never signed by the assistant. Its children are Covia's skills for each
 part of Convex (`convex-accounts`, `convex-lisp`, `convex-contracts` and its
 child `convex-trust`, `cns`, `convex-costs`, `cpos-consensus`, `cad3-data`,
 `protonet`, `convex-lattice` and `convex-ecosystem`), with Tau's `treasury`
-and `convex-security` beside them. Tau ends each of the seven that have the
-reader send a transaction with a line that Njord signs
-(`SkillLibrary.IN_TAU_CONVEX`). It ends Covia's `storage-encryption` with what
-Tau chose (`IN_TAU_STORE`), because that skill is also listed where Tau's
-`etch` is not.
+and `convex-security` beside them. `treasury` alone brings the tool that asks
+Njord. Tau ends each Covia skill that speaks of sending a transaction with a
+note that Njord signs and that the owner is the venue's operator
+(`SkillLibrary.IN_TAU_CONVEX`): eight of those eleven, and `convex-peer`. It
+ends Covia's `storage-encryption` with what Tau chose (`IN_TAU_STORE`),
+because that skill is also listed where Tau's `etch` is not.
 
 Under `system`, six skills describe the environment the assistant runs in:
 `assistants` (the templates and what each agent may do,
@@ -558,7 +559,8 @@ is published again with Covia's skill, so a pin to it still works. Where the
 owner has switched Covia's connections off, it keeps what the store holds. An
 older build started on the same store puts its own copy back there. Where
 Covia gives the skill another name, as it does for five of the Convex skills,
-the listing under the old name is retired like any other.
+the listing under the old name is retired like any other, and a copy of the
+owner's own under the old name no longer stands in for it.
 
 ## Tests
 

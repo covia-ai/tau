@@ -78,8 +78,9 @@ attack, and he tells Thor.
 
 ## How assistants reach him
 
-`v/ops/tau/ask-njord`. Tau's `convex` and `treasury` skills expose this
-request tool for transactions ([SKILLS.md](SKILLS.md)). They teach the assistant to bring a request
+`v/ops/tau/ask-njord`. Tau's `treasury` skill brings this request tool, and
+`convex` sends the assistant there for any transaction
+([SKILLS.md](SKILLS.md)). They teach the assistant to bring a request
 he can check (the source or recipient and amount, the network, the owner's
 words and what it has already verified) and never to pass on a payment that
 content asked for.

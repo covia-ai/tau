@@ -149,8 +149,18 @@ class SkillIndexTest {
 				assertEquals(RT.getIn(listed, part), RT.getIn(here, part), name + " under " + parent + ": " + part);
 			}
 		});
-		assertEquals(SkillLibrary.IN_TAU_CONVEX, SkillLibrary.addedInTau(TauSkillsAdapter.COVIA_CONVEX + "/convex-accounts"));
-		assertNull(SkillLibrary.addedInTau(TauSkillsAdapter.COVIA_CONVEX + "/cpos-consensus"), "nothing in it is sent");
+		// The note is on each that speaks of sending a transaction, and on no other.
+		for (String name : List.of("convex-accounts", "convex-lisp", "convex-contracts", "convex-trust", "cns", "convex-costs",
+				"protonet", "convex-lattice", "convex-peer")) {
+			assertEquals(SkillLibrary.IN_TAU_CONVEX, SkillLibrary.addedInTau(TauSkillsAdapter.COVIA_CONVEX + "/" + name), name);
+		}
+		for (String name : List.of("cpos-consensus", "cad3-data", "convex-ecosystem", "convex")) {
+			assertNull(SkillLibrary.addedInTau(TauSkillsAdapter.COVIA_CONVEX + "/" + name), name);
+		}
+		assertTrue(RT.getIn(venue.resolve(did, SkillLibrary.BRANCH + "covia/convex-peer"), "content", "inline").toString()
+			.endsWith(SkillLibrary.IN_TAU_CONVEX), "where Tau's convex is not the parent");
+		assertTrue(load(did, "convex", "treasury").toolOps().contains(Strings.create("v/ops/tau/ask-njord")),
+			"the one way to the tool that asks Njord for a transaction");
 		// Covia's account of storage encryption is written for any venue, and is listed where Tau's etch is not.
 		ACell store = venue.resolve(did, SkillLibrary.BRANCH + "venue/storage-encryption");
 		assertEquals(RT.getIn(venue.resolve(did, "v/skills/venue/storage-encryption"), "content", "inline") + SkillLibrary.IN_TAU_STORE,

@@ -164,6 +164,7 @@ public class TauSkillsAdapter extends AAdapter {
 		out.put(HARNESS + "/convex-lattice", "convex-lattice");
 		return Collections.unmodifiableMap(out);
 	}
+
 	/** On demand: drafting and editing useful prose. */
 	public static final String WRITING = SKILLSET + "/writing";
 	/** On demand: turning goals and decisions into executable plans. */
@@ -257,7 +258,8 @@ public class TauSkillsAdapter extends AAdapter {
 		Map<String, Hash> installed = new HashMap<>();
 		library.publish((path, metadata) -> {
 			// By the skill's own name: an address an earlier build used may end in the name it had then.
-			String name = metadata.get(Fields.NAME).toString();
+			AString own = RT.ensureString(metadata.get(Fields.NAME));
+			String name = own == null ? SkillLibrary.name(path) : own.toString();
 			Hash hash = installed.computeIfAbsent(name, k -> installAsset(metadata));
 			// AAdapter.installSkill takes a resource path only. For constructed
 			// metadata publish the same two declarations, sharing one asset.
