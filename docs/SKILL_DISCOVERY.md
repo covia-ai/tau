@@ -104,7 +104,7 @@ and personal skills can change what an agent sees.
 | `tau` | `writing`, `research`, `coding`, `planning`, `files`, `automation` | `work` | Keep all six independently loadable. Retain template pins, private web reading, local time and duplicate schedule checks. |
 | `tau/coding` | `claude-code`, `git`, `self-improvement` | `work → coding` | Project boundaries, session continuity, change review and the owner's control over relaunch. |
 | `tau/files` | `vault`, `dlfs` | `work → files` | The owner's document vault and named drives, distinct from configured file roots. |
-| `tau` | `platforms`, `mcp-servers`, `moltbook` | `integrations` | Site records, the owner's enabled tools, and the separate social account. |
+| `tau` | `platforms`, `mcp-servers`, `moltbook` | `integrations` | Site records, the owner's enabled tools and the services they sign in to in a browser, and the separate social account. |
 | `tau/moltbook` | `moltbook-setup` | `integrations → moltbook` | Keep account registration separate from everyday activity. |
 | `tau` | `lattice` | `covia-grid` | Choose the right data scope and lifetime before editing it. |
 | `tau` | `convex`, `security` | Entry | Public queries and protection of the owner. |
@@ -129,6 +129,7 @@ preferred reference.
 | `root` | `agents` | `collaboration` | Manage agents and delegate within the venue. |
 | `agents` | `agents`, `tasks` | `collaboration` | Mirror and task lifecycle. Link `tasks` directly for a handoff without loading agent administration. |
 | `agents` | `hitl` | Variant | Tau's owner-facing Inbox guidance wins. |
+| `agents` | `notifications` | `collaboration → agents` | Following events from other sources. Tau's `hitl` has telling the owner, and the standard assistant may send and withdraw a notice but not read or follow them. |
 | `root` | `projects` | `work` | Project ownership, briefs and deliverables. |
 | `projects` | `projects` | `work` | Mirror. |
 | `projects` | `project-briefing`, `project-delegation`, `project-delivery`, `project-monitoring`, `project-planning`, `project-reporting` | `work → projects` | Reuse the full lifecycle including evidence of delivery. |
@@ -156,13 +157,16 @@ preferred reference.
 | `data` | `files`, `lattice` | Variant | Tau's configured roots, separate vault and drives, and scope-aware editing. |
 | `root` | `lattice`, `skills` | Variant | Tau's `lattice` and `skills` take priority. Preserve the useful descendants explicitly. |
 | `convex` | `convex` | Variant | Tau's query and Njord routes take priority over generic key handling. |
+| `convex` | `convex-peer` | `covia-grid → covia` | The venue's own temporary Convex peer. Its operations need a grant the standard assistant lacks. |
 | `ops-tools` | `models`, `mcp` | `covia-grid → discovery` | Model and venue-level MCP mechanics. `models` is also the child of `system → models-and-plan`. Owner-configured servers use `mcp-servers`. |
-| `adapters` | `claudecode`, `speech` | `covia-grid → discovery` | Keep adapter expertise available alongside Tau's project and voice guidance. |
+| `ops-tools` | `websockets` | `covia-grid → discovery` | A live connection to another server. The standard assistant may list them; opening one needs a grant it lacks. |
+| `adapters` | `claudecode` | `covia-grid → discovery` | Keep adapter expertise available alongside Tau's project guidance. |
+| `adapters` | `speech` | `interactions → voice`, `interactions → speaking`, `covia-grid → discovery` | What the speech operations take and return, beneath Tau's guidance on listening and reading aloud. |
 | `building` | `skill-import` | `system → skills` | Import a personal skill without putting its body in the chat. |
 | `building` | `skill-authoring` | Variant | Keep Tau's authoring and deletion rules. |
 | `root` | `auth` | `security` | Inspect identity and delegation. |
 | `auth` | `auth`, `secrets` | `security` | Mirror and explicit secret-reference guidance. |
-| `auth` | `oauth` | `security → auth` | Browser sign-in and account grants. |
+| `auth` | `oauth` | `security → auth` | An account connected at an OAuth provider set up on the venue. `integrations` says where it is. The servers Tau itself signs in to are `mcp-servers`. |
 | `caps-permissions` | `capabilities` | `security` | Inspect the scope of a grant. Also revealed by `auth`. |
 | `ops-tools` | `mcp-tokens` | Variant | Keep the generic key-returning creation route out of default discovery. |
 | `crypto` | `crypto` | Installed only | Outside the current general index. Keep its address. Review a separate verification-only route before exposing any new key tools. |
@@ -280,6 +284,7 @@ separately. Several branches can be appropriate for one request.
 | “What does this contract say about notice?” | `work → reading-documents` | Quote the clause with its place, say what could not be read. |
 | “Total last month's spending from this CSV.” | `work → tables` | Check the size first, show the working, and say when a figure is approximate. |
 | “Research this, then write a brief.” | `work → research`, then `writing` | Reuse the loaded parent and preserve private-chat web checks. |
+| “Connect my Gmail.” | `integrations → mcp-servers` | Say it is added by signing in on the MCP servers tab, and ask for no password or token in the chat. |
 | “Check GitHub, then my Jira site.” | `integrations → connections → github`, then `platforms → jira` | Verify site and credential binding in both orders. |
 | “Have Codex review this public change.” | `collaboration → collaborators → codex` | Distinguish advice about setup from a completed handoff. |
 | “I'm lost. Where do I turn this on?” | `system → interface` | Start from the screen they came from, and offer a button to the next one. No polling, and nothing about it passed on. |

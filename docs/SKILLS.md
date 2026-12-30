@@ -46,7 +46,8 @@ Only the venue writes `v/`. A skill of the owner's shadows a shipped skill of
 the same name, and Tau's shadow the venue's. Tau ships its own
 variant of a venue skill where talking to the owner or using the app calls for
 different judgement, and gives it the module's tools: `hitl`, and `voice` and
-`speaking` in place of the speech module's `speech`. Protocol knowledge stays
+`speaking` above the speech module's `speech`, which each names as a child for
+what the operations take and return. Protocol knowledge stays
 close to the venue's. A skill is optional depth: an
 agent may never load it, or may not be Tau's. Guidance needed every turn
 belongs in context or the message; a rule that must be enforced belongs in
@@ -289,7 +290,9 @@ preferences, above Covia's `memory`.
 
 The owner's remote MCP servers have one skill, `mcp-servers`: its two tools
 list the tools the owner switched on and run one, through Tau's own adapter
-([CONNECTIONS.md](CONNECTIONS.md#mcp-servers)).
+([CONNECTIONS.md](CONNECTIONS.md#mcp-servers)). It also says that some
+services are added by [signing in](CONNECTIONS.md#signing-in) in a browser,
+and names a few as examples.
 
 A top-level skill should solve the general task and reveal optional depth.
 Avoid duplicating schemas in prose or creating a router with no useful guidance
