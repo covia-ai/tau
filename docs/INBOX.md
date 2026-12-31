@@ -206,14 +206,14 @@ plan?" or "Delete your file report.md in the vault?", its description names
 the agent ("Tau wants to replace your note plan."), and the exact path and
 operation are kept under a folded *Details* line. *Approve* is the primary,
 *Decline* the secondary and *Reject…* a small button, which asks for an
-optional reason. An answered card keeps its answer line ("Allow it? →
+optional reason and starts from the comment you have typed. An answered card keeps its answer line ("Allow it? →
 Approved") and any comment, and drops the choices it offered.
 
 The requests the owner meets:
 
 | Card | Raised by | Choices |
 |---|---|---|
-| A question from an agent or a god | its `v/ops/hitl/request` | each ask in turn: free text, *Approve* or *Decline*, one of several options, or checkboxes; *Answer* sends them all with an optional comment, from the card's one labelled comment box, and *Reject…* turns the request down. A single yes-or-no ask gets *Approve* and *Decline* buttons instead. An ask for a token says Tau can't sign one yet, and a grant offered with an answer is conferred only if its *Also grant …* box is ticked |
+| A question from an agent or a god | its `v/ops/hitl/request` | each ask in turn: free text, *Approve* or *Decline*, one of several options, or checkboxes; *Answer* sends them all with an optional comment, from the card's one labelled comment box, and *Reject…* turns the request down. A single yes-or-no ask gets *Approve* and *Decline* buttons instead. An ask for a token says Tau can't sign one yet, and when it must be answered the card offers only *Reject…*. A grant offered with an answer is conferred only if its *Also grant …* box is ticked and the answer is yes |
 | "Replace …?", "Delete …?" or "Give … permissions?" | the change gate ([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)); a permissions card lists what the agent would be able to do | *Approve*, *Decline*, *Reject…*; *Always allow* too, on an overwrite or a delete in a place the card names ([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)); expires after 7 days |
 | "Create the access token …?", "Make …?" and the like | one of Tau's privileged operations, when the owner's setting or the call itself asks ([PERMISSIONS.md](PERMISSIONS.md)) | *Approve*, *Decline*, *Reject…*; expires after 7 days, or when the call says |
 | "Open a link to …?", "Start an email to …?" or "Copy text to your clipboard?" | one of your agents ([NAVIGATION.md](NAVIGATION.md#what-an-agent-can-ask-to-do-on-your-desktop)), the link or text in full in monospace | *Approve*, which does it there and then, *Decline*, *Reject…*; expires after 24 hours |

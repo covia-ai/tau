@@ -866,7 +866,9 @@ venue: the values operations resolve as `s/<name>`: your provider API keys,
 the Moltbook API key and the Discord bot token live here, alongside anything
 stored with `secret:set`.
 Names are listed openly; add or replace a value by name, or forget one. A
-value is shown behind the vault-passphrase gate for that sitting. If the
+value is shown behind the vault-passphrase gate until you leave the page, and
+one you copy is cleared from the clipboard after a minute if nothing else was
+copied meanwhile. If the
 passphrase is remembered on this computer, the gate opens without asking,
 as it does for the primary seed. Acting as the
 venue operator (Identity → switch user) shows the operator's store instead.

@@ -278,6 +278,7 @@ public final class AccessPanel extends SettingsPage {
 	private Watcher.Watch<?> watch;
 	/** Bumped on every rebuild of the list, so a slow reveal never lands on replaced rows. */
 	private long version;
+	private final ShownSecrets shownKeys = new ShownSecrets(this);
 
 	public AccessPanel(Host host) {
 		super("Connect a tool…");
@@ -1055,6 +1056,7 @@ public final class AccessPanel extends SettingsPage {
 	private void show(List<Row> tokens) {
 		version++;
 		listed = tokens.stream().map(Row::name).collect(java.util.stream.Collectors.toSet());
+		shownKeys.clear();
 		tokenList.removeAll();
 		rowLabels.clear();
 		if (tokens.isEmpty()) {
@@ -1105,14 +1107,28 @@ public final class AccessPanel extends SettingsPage {
 		revoke.setToolTipText("Stop this token working, on work it already started too");
 		final String[] shown = { null };
 
+		Runnable mask = () -> {
+			shown[0] = null;
+			key.setText(MASK);
+			eye.setShown(false);
+		};
+		shownKeys.add(() -> {
+			if (shown[0] == null) return;
+			mask.run();
+			clearNote(); // which says it is shown
+		});
+
 		eye.addActionListener(e -> {
 			if (shown[0] != null) {
-				shown[0] = null;
-				key.setText(MASK);
-				eye.setShown(false);
+				mask.run();
 				return;
 			}
+			int visit = shownKeys.visit();
 			fetchGated(row.name(), "show the key of", eye, k -> {
+				if (visit != shownKeys.visit()) {
+					clearNote();
+					return;
+				}
 				shown[0] = k;
 				key.setText(k);
 				eye.setShown(true);
@@ -1246,6 +1262,7 @@ public final class AccessPanel extends SettingsPage {
 		if (watch != null) watch.close();
 		watch = null;
 		version++;
+		shownKeys.clear();
 		tokenList.removeAll();
 		tokenList.revalidate();
 		tokenList.repaint();

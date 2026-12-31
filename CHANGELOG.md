@@ -43,6 +43,13 @@ identity.
   permissions: allowed, ask me first, or off. You can have it ask before it
   posts in a room or runs Claude Code, or stop asking before it replaces a file
   ([IDENTITY.md](docs/IDENTITY.md#what-an-agent-may-do)).
+- **Screens that do what they say.** An answer in the Inbox can carry the
+  permission offered with it, and your comment goes along when you turn a
+  request down ([INBOX.md](docs/INBOX.md)). A room's form comes back with what
+  you typed when it can't be saved, and Enter in it creates or saves the room ([ROOMS.md](docs/ROOMS.md)). A secret or key
+  you show is hidden again when you leave its page
+  ([CONFIGURATION.md](docs/CONFIGURATION.md#secrets)). *Left this computer*
+  tells you when it is still reading, and *Stop tracking* on Peers stops.
 - **Told when a reply is ready.** Ask for something long and get on with
   something else: Tau tells you when the reply comes, or fails, in a chat you
   aren't looking at, and a click opens that chat

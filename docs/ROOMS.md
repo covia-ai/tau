@@ -16,7 +16,9 @@ read and reply without sharing a chat. Open **Rooms** and choose **New room**.
 ## Rights
 
 The principal who creates the room owns it. Only that principal can change
-its settings or delete it, with `admin/social/room`. Deletion removes the
+its settings or delete it, with `admin/social/room`. If a new room or a change
+to one can't be saved, its form opens again with what you typed. A name can be
+up to 256 bytes of UTF-8 text, and a description up to 4,000. Deletion removes the
 whole local history. There is no operation to prune individual posts.
 
 Covia checks rights under the room owner's account. Creation needs

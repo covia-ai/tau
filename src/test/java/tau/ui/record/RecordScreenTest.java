@@ -293,6 +293,33 @@ class RecordScreenTest {
 	}
 
 	@Test
+	void nothingIsSaidToHaveLeftOrNotUntilItHasLooked() throws Exception {
+		List<CompletableFuture<List<tau.Departures.Step>>> reads = new ArrayList<>();
+		RecordScreen[] s = new RecordScreen[1];
+		onEdt(() -> {
+			s[0] = new RecordScreen(new RecordScreen.Host() {
+				@Override public void openInJobs(String id) { }
+				@Override public void copy(String text) { }
+				@Override public CompletableFuture<List<tau.Departures.Step>> departures() {
+					reads.add(new CompletableFuture<>());
+					return reads.getLast();
+				}
+			});
+			s[0].showLeft(true);
+			s[0].setRows(day); // the jobs arrive meanwhile
+		});
+		assertEquals("Reading what has left this computer…", s[0].stateText());
+		reads.getLast().completeExceptionally(new java.io.IOException("not now"));
+		settle();
+		onEdt(() -> s[0].setRows(day));
+		assertTrue(s[0].stateText().startsWith("Couldn't read what left"), "a failed look isn't an empty one: " + s[0].stateText());
+		onEdt(s[0]::shown);
+		reads.getLast().complete(List.of());
+		settle();
+		assertEquals(RecordScreen.NOTHING_LEFT, s[0].stateText(), "said once it has looked");
+	}
+
+	@Test
 	@OnEventThread
 	void theRecordFollowsTheJobsStatusAndKeepsTheOriginalCode() {
 		var table = screen.table();

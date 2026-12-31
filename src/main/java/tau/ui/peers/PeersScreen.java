@@ -259,10 +259,7 @@ public final class PeersScreen extends JPanel {
 			syncPause();
 		});
 		reset.addActionListener(e -> map.resetLayout());
-		follow.addActionListener(e -> {
-			String you = map.acting();
-			map.track(you != null && !you.equals(map.tracking()) ? you : null);
-		});
+		follow.addActionListener(e -> map.track(map.tracking() != null ? null : map.acting())); // as its tip says
 		// Where the view is, then moving about the map, then the map itself.
 		header.action(view);
 		header.group(label(button("zoom-out", "Zoom out (or scroll)", () -> map.zoomStep(false)), "Zoom out"));

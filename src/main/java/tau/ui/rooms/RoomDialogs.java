@@ -1,7 +1,10 @@
 package tau.ui.rooms;
 
 import java.awt.Component;
+import java.nio.charset.StandardCharsets;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import javax.swing.JCheckBox;
 import javax.swing.JPanel;
@@ -32,18 +35,52 @@ final class RoomDialogs {
 		form.add(read, "split 2");
 		form.add(post);
 		form.add(Labels.small("Public access applies to anyone who can reach this Home."), "skip, wmin 0");
-		while (Dialogs.choose(parent, heading, form, create ? "Create room" : "Save", "Cancel")) {
+		save(() -> Dialogs.confirm(parent, heading, form, create ? "Create room" : "Save"), () -> problem(title.getText(), description.getText()), () -> {
 			String name = title.getText().strip(), text = description.getText();
-			if (name.isEmpty()) {
-				Dialogs.warn(parent, heading, "Give the room a name.");
+			boolean anyoneReads = read.isSelected(), anyonePosts = post.isSelected();
+			return () -> create ? rooms.create(name, text, anyoneReads, anyonePosts)
+				: rooms.update(room.id(), name, text, anyoneReads, anyonePosts);
+		}, updated -> made.accept(updated.id()), why -> Dialogs.warn(parent, heading, why), parent::isShowing);
+	}
+
+	/**
+	 * Asks with a form until it is cancelled or what it holds is saved. A save
+	 * that fails says why and asks again, with what was typed still in the
+	 * form, unless the room has gone or its owner has left the screen.
+	 *
+	 * @param accepted shows the form; false when it is cancelled
+	 * @param problem  what is wrong with what it holds, before it is saved; null for nothing
+	 * @param call     reads the form, on the event thread, into the call to make off it
+	 */
+	static void save(BooleanSupplier accepted, Supplier<String> problem, Supplier<Background.Call<Rooms.Room>> call,
+			Consumer<Rooms.Room> saved, Consumer<String> warn, BooleanSupplier stillHere) {
+		while (accepted.getAsBoolean()) {
+			String wrong = problem.get();
+			if (wrong != null) {
+				warn.accept(wrong);
 				continue;
 			}
-			boolean anyoneReads = read.isSelected(), anyonePosts = post.isSelected();
-			Background.run("tau-room-edit", () -> create ? rooms.create(name, text, anyoneReads, anyonePosts)
-				: rooms.update(room.id(), name, text, anyoneReads, anyonePosts),
-				updated -> made.accept(updated.id()), e -> Dialogs.warn(parent, heading, words(e)));
+			Background.run("tau-room-edit", call.get(), saved, e -> {
+				if (!stillHere.getAsBoolean()) return;
+				warn.accept(words(e));
+				if (Rooms.failure(e).kind() != Rooms.Kind.GONE && stillHere.getAsBoolean()) {
+					save(accepted, problem, call, saved, warn, stillHere);
+				}
+			});
 			return;
 		}
+	}
+
+	/** Why a room can't have this name and description, in words to act on; null when it can. The venue's own limits count UTF-8 bytes. */
+	static String problem(String name, String description) {
+		if (name.isBlank()) return "Give the room a name.";
+		if (bytes(name) > Rooms.MAX_NAME_BYTES) return "That name is too long. Shorten it and try again.";
+		if (bytes(description) > Rooms.MAX_DESCRIPTION_BYTES) return "That description is too long. Shorten it and try again.";
+		return null;
+	}
+
+	private static int bytes(String text) {
+		return text.strip().getBytes(StandardCharsets.UTF_8).length;
 	}
 
 	static void delete(Component parent, Rooms rooms, Rooms.Room room, Runnable after) {
