@@ -62,6 +62,16 @@ service refuses or can't be reached.
   well, Tau says the service doesn't accept this computer's sign-in, and the
   plan stays linked.
 
+## What the plan page shows
+
+*Settings → Plan* draws the last status the service sent (`PlanStatus`, `GET
+/v1/plan`): what is used this month and today, as percentages. When the
+service is still finding out what some calls cost, one more line says how much
+is set aside for them (`monthCheckingPercent` and `dayCheckingPercent`). It
+counts towards the limits beside what is used, and what a call didn't cost
+comes back once its cost is known. The line is left out under 1%, and with a
+service that doesn't send it.
+
 ## Included models
 
 Included models are named `v/models/included/<vendor>/<model>`. An

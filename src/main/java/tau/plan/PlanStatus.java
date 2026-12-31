@@ -12,12 +12,14 @@ import java.util.Map;
  * {@code serviceStopped} is the operator's stop switch, on for every account.
  * {@code endedAt} is when an ended plan ended, which for a plan cancelled at
  * once comes before {@code periodEnd}; null while it runs, or from a service
- * that does not send it.
+ * that does not send it. {@code monthChecking} and {@code dayChecking} are the
+ * parts of the month's usage and of the daily limit held for calls whose cost the
+ * service is still finding out: 0 from a service that does not send them.
  */
 public record PlanStatus(String planName, State state, boolean cancelAtPeriodEnd, Instant periodEnd, Instant graceUntil,
 		String pausedReason, int monthPercent, int dayPercent, Instant resetsAt, Instant dayResetsAt,
 		int dailyLimitPercent, boolean backgroundAllowed, List<IncludedModel> models, Refusal lastRefusal,
-		Instant fetchedAt, String raw, boolean serviceStopped, Instant endedAt) {
+		Instant fetchedAt, String raw, boolean serviceStopped, Instant endedAt, int monthChecking, int dayChecking) {
 
 	public enum State {
 		ACTIVE, PAST_DUE, PAUSED, ENDED;
@@ -62,7 +64,7 @@ public record PlanStatus(String planName, State state, boolean cancelAtPeriodEnd
 	PlanStatus shown() {
 		return new PlanStatus(planName, state, cancelAtPeriodEnd, periodEnd, graceUntil, pausedReason, monthPercent,
 			dayPercent, resetsAt, dayResetsAt, dailyLimitPercent, backgroundAllowed, models, lastRefusal, null, null,
-			serviceStopped, endedAt);
+			serviceStopped, endedAt, monthChecking, dayChecking);
 	}
 
 	@SuppressWarnings("unchecked")
@@ -87,7 +89,8 @@ public record PlanStatus(String planName, State state, boolean cancelAtPeriodEnd
 			num(usage, "dayPercent"), time(usage, "resetsAt"), time(usage, "dayResetsAt"),
 			usage.containsKey("dailyLimitPercent") ? num(usage, "dailyLimitPercent") : 100,
 			!Boolean.FALSE.equals(m.get("backgroundAllowed")), List.copyOf(models), refusal, time(m, "fetchedAt"), json,
-			Boolean.TRUE.equals(m.get("serviceStopped")), time(m, "endedAt"));
+			Boolean.TRUE.equals(m.get("serviceStopped")), time(m, "endedAt"),
+			num(usage, "monthCheckingPercent"), num(usage, "dayCheckingPercent"));
 	}
 
 	@SuppressWarnings("unchecked")
