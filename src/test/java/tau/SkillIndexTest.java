@@ -15,8 +15,8 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 
 import tau.chat.ChatSession;
 import convex.core.data.ACell;
-import convex.core.data.Maps;
 import convex.core.data.AString;
+import convex.core.data.Maps;
 import convex.core.data.Strings;
 import convex.core.data.Vectors;
 import convex.core.lang.RT;
@@ -76,8 +76,9 @@ class SkillIndexTest {
 		assertTrue(security.toolOps().contains(store) && security.toolOps().contains(alert), "security alone: " + security.toolOps());
 		assertEquals(Vectors.of(store), load(did, "security", "keeping-secrets").toolOps());
 		assertEquals(Vectors.of(alert), load(did, "security", "reporting-attacks").toolOps());
-		assertEquals(load(did, "security", "secrets").id(), load(did, "security", "keeping-secrets", "secrets").id(),
-			"Covia's account of the store is beneath both");
+		ACell beneath = venue.resolve(did, SkillLibrary.BRANCH + "keeping-secrets/secrets");
+		assertTrue(beneath != null, "keeping-secrets lists Covia's account of the store");
+		assertEquals(venue.resolve(did, SkillLibrary.BRANCH + "security/secrets"), beneath, "the same skill beneath both");
 	}
 
 	@Test

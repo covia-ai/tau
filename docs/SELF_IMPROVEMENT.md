@@ -111,7 +111,8 @@ back.
 
 The loop and the agents also leave alone, without the owner's word: any
 agent's caps and the startup pass that repairs them, the security skill and
-secret handling, what memory holds, which provider receives the owner's data,
+the two beneath it that hold its detail (`keeping-secrets` and
+`reporting-attacks`), secret handling, what memory holds, which provider receives the owner's data,
 and history ([GODS.md](GODS.md), [LAUNCH.md](LAUNCH.md#the-startup-pass)).
 
 ## Where things are

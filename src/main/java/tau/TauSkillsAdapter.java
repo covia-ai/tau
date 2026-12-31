@@ -109,7 +109,8 @@ public class TauSkillsAdapter extends AAdapter {
 	 * confirming before anything irreversible or outward-facing, untrusted
 	 * content, and telling Thor. Grants the secret-store write and the alert to
 	 * Thor; reveals {@link #KEEPING_SECRETS}, {@link #REPORTING_ATTACKS},
-	 * {@link #CONVEX_SECURITY} and Covia's {@code secrets}.
+	 * {@link #CONVEX_SECURITY}, {@link #MCP_TOKENS}, {@code privacy} and Covia's
+	 * {@code secrets}, {@code auth} and {@code capabilities}.
 	 */
 	public static final String SECURITY = SKILLSET + "/security";
 	/**
