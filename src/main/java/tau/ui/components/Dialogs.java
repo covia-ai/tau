@@ -2,6 +2,9 @@ package tau.ui.components;
 
 import java.awt.Component;
 import java.awt.FontMetrics;
+import java.awt.GraphicsConfiguration;
+import java.awt.Insets;
+import java.awt.Toolkit;
 import java.awt.Window;
 import java.awt.event.HierarchyEvent;
 import java.awt.event.HierarchyListener;
@@ -44,6 +47,12 @@ public final class Dialogs {
 
 	/** The widest a pop-up's text runs before it wraps, unscaled. */
 	public static final int TEXT_WIDTH = 440;
+
+	/** What a dialog adds above and below its form, with a little air: the title bar, the buttons, and the space round them, unscaled. */
+	static final int AROUND_FORM = 150;
+
+	/** The shortest a scrolling list is made, and the screen taken where there is none to ask, unscaled. */
+	private static final int LEAST_LIST = 120, SMALL_SCREEN = 640;
 
 	private Dialogs() {
 	}
@@ -264,6 +273,24 @@ public final class Dialogs {
 	public static int choose(Component parent, String title, Object message, String... actions) {
 		return JOptionPane.showOptionDialog(parent, body(message), title, JOptionPane.DEFAULT_OPTION,
 			JOptionPane.QUESTION_MESSAGE, null, actions, actions[actions.length - 1]);
+	}
+
+	/** The height left for a window on the screen {@code parent} is on, menu bar and dock taken off. */
+	public static int screenHeight(Component parent) {
+		GraphicsConfiguration screen = (parent == null) ? null : parent.getGraphicsConfiguration();
+		if (screen == null) return UIScale.scale(SMALL_SCREEN);
+		Insets taken = Toolkit.getDefaultToolkit().getScreenInsets(screen);
+		return screen.getBounds().height - taken.top - taken.bottom;
+	}
+
+	/**
+	 * The tallest a form's scrolling list may be, so that the dialog's buttons
+	 * stay on a screen with {@code screenHeight} left, where the form holds
+	 * {@code beside} more. A dialog is as tall as its form asks to be, and the
+	 * owner can't make it smaller, so a long list needs this.
+	 */
+	public static int listHeight(int screenHeight, int beside) {
+		return Math.max(UIScale.scale(LEAST_LIST), screenHeight - beside - UIScale.scale(AROUND_FORM));
 	}
 
 	/** A form in a dialog with OK and Cancel; true when accepted. */

@@ -1,5 +1,6 @@
 package tau.ui.inspect;
 
+import java.awt.Dimension;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -10,6 +11,9 @@ import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JRadioButton;
+import javax.swing.JScrollPane;
+
+import com.formdev.flatlaf.util.UIScale;
 
 import convex.core.data.ACell;
 import net.miginfocom.swing.MigLayout;
@@ -28,6 +32,9 @@ import tau.ui.components.SelectableText;
  * its own could still allow what the wider one only asks about.
  */
 final class RightsEditor {
+
+	/** The narrowest the words above the choices run, unscaled. */
+	private static final int WIDTH = 520;
 
 	private final ACell caps;
 	private final Map<Right, Choice> chosen;
@@ -124,17 +131,30 @@ final class RightsEditor {
 	static void ask(JComponent parent, String name, ACell caps, boolean unrestricted, boolean isPrivate, boolean standard, String maker,
 			Consumer<Map<Right, Choice>> save) {
 		RightsEditor editor = new RightsEditor(caps, isPrivate, standard);
-		JPanel all = new JPanel(new MigLayout("insets 8, fillx, wrap 1, gapy 8", "[grow,fill]", ""));
-		all.setOpaque(false);
-		all.add(SelectableText.description(words(name, unrestricted, isPrivate, maker)).small(), "wmin 0, w 520::");
-		all.add(Scrolls.vertical(editor.form), "wmin 0, h 420::");
-		if (!Dialogs.form(parent, "What " + name + " may do", all)) return;
+		if (!Dialogs.form(parent, "What " + name + " may do", editor.under(words(name, unrestricted, isPrivate, maker), Dialogs.screenHeight(parent)))) return;
 		Map<Right, Choice> before = AgentRights.of(caps), next = editor.chosen();
 		if (!unrestricted) next.entrySet().removeIf(e -> before.get(e.getKey()) == e.getValue());
 		if (!next.isEmpty()) save.accept(next);
 	}
 
-	private static String words(String name, boolean unrestricted, boolean isPrivate, String maker) {
+	/** The choices under {@code words}, scrolling where they don't all fit a dialog on a screen {@code screenHeight} tall. */
+	JPanel under(String words, int screenHeight) {
+		SelectableText intro = SelectableText.description(words).small();
+		// Sized first, as its height follows its width.
+		intro.setSize(UIScale.scale(WIDTH), Short.MAX_VALUE);
+		int most = Dialogs.listHeight(screenHeight, intro.getPreferredSize().height + UIScale.scale(24));
+		JScrollPane list = Scrolls.vertical(form);
+		Dimension whole = list.getPreferredSize();
+		// The bar takes its width from the choices, which would cut the longest short.
+		if (whole.height > most) list.setPreferredSize(new Dimension(whole.width + list.getVerticalScrollBar().getPreferredSize().width, most));
+		JPanel all = new JPanel(new MigLayout("insets 8, fillx, wrap 1, gapy 8", "[grow,fill]", ""));
+		all.setOpaque(false);
+		all.add(intro, "wmin 0, w " + WIDTH + "::");
+		all.add(list, "wmin 0, hmin 0");
+		return all;
+	}
+
+	static String words(String name, boolean unrestricted, boolean isPrivate, String maker) {
 		return (unrestricted ? name + " is Unrestricted now. Once saved, it may do only what is chosen here. " : "")
 			+ (maker != null ? AgentInspector.madeBy(name, maker) + " " : "")
 			+ "Ask me first waits in your Inbox, scheduled runs included. For writing, it asks before replacing something, not for something new. "

@@ -1,5 +1,6 @@
 package tau.ui.components;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Component;
@@ -56,6 +57,32 @@ class PopupLayoutTest {
 			assertTrue(tool.clamps());
 			check(theme + " tool description", tool, problems);
 			assertTrue(problems.isEmpty(), String.join("\n  ", problems));
+		}
+	}
+
+	/** The dialog of what an agent may do, on screens from small to large: the buttons stay in view, and a large one shows more. */
+	@Test
+	void aLongListLeavesTheButtonsOnTheScreen() {
+		for (String theme : List.of(LAF.TAU_DARK, LAF.TAU_LIGHT)) {
+			LAF.init(theme, null, null, false, null);
+			int before = 0;
+			for (int screen : new int[] { 560, 700, 800, 1000, 5000 }) {
+				int room = UIScale.scale(screen);
+				JComponent form = tau.ui.inspect.RightsForms.longest(room);
+				JOptionPane pane = new JOptionPane(form, JOptionPane.PLAIN_MESSAGE, JOptionPane.OK_CANCEL_OPTION);
+				laidOut(pane, pane.getPreferredSize().width);
+				int height = pane.getHeight() + UIScale.scale(32);
+				assertTrue(height <= room, theme + ": " + height + " on a screen with " + room);
+				javax.swing.JScrollPane list = (javax.swing.JScrollPane) form.getComponent(1);
+				assertTrue(list.getHeight() >= before, "a taller screen never shows less");
+				before = list.getHeight();
+				boolean all = list.getViewport().getViewSize().height <= list.getViewport().getHeight();
+				assertEquals(screen == 5000, all, theme + ": all in view at " + screen);
+				if (!all) assertTrue(list.getVerticalScrollBar().isVisible(), "a bar shows there is more");
+				List<String> problems = new ArrayList<>();
+				check(theme + " at " + screen, pane, problems);
+				assertTrue(problems.isEmpty(), String.join("\n  ", problems));
+			}
 		}
 	}
 
