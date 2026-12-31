@@ -51,12 +51,13 @@ final class RoomDialogs {
 		JPanel form = form();
 		form.add(Labels.small("The room and its " + room.kept() + (room.kept() == 1 ? " post" : " posts")
 			+ " will be removed from this Home. This cannot be undone."), "span 2, wmin 0, w 360");
+		String code = Rooms.shortID(room.id());
 		form.add(PlainText.label(room.label()), "span 2");
-		form.add(Labels.text("Type the first eight digits of the room ID to confirm"), "span 2");
+		form.add(Labels.text("Type " + code + " to confirm"), "span 2");
 		form.add(typed, "span 2, growx");
 		while (Dialogs.confirmDanger(parent, "Delete room?", form)) {
-			if (!room.id().substring(0, 8).equals(typed.getText().strip())) {
-				Dialogs.warn(parent, "Delete room", "Type " + room.id().substring(0, 8) + " to delete this room.");
+			if (!code.equals(typed.getText().strip())) {
+				Dialogs.warn(parent, "Delete room", "Type " + code + " to delete this room.");
 				continue;
 			}
 			Background.run("tau-room-delete", () -> {

@@ -34,6 +34,18 @@ class RoomsLogicTest {
 	private static final String YOU = VENUE + ":u:sam";
 
 	@Test
+	void shortLabelsDistinguishEventsWithTheSameTimeAndReservedBytes() {
+		String time = "019b76daa800";
+		String first = time + "a".repeat(32) + "0000";
+		String second = time + "b".repeat(28) + "aaaa0000";
+		assertNotEquals(Rooms.shortID(first), Rooms.shortID(second));
+		var a = new Rooms.Room(first, "Lab", YOU, "", false, false, 0, 0);
+		var b = new Rooms.Room(second, "Lab", YOU, "", false, false, 0, 0);
+		assertNotEquals(a.label(), b.label());
+		assertEquals(first, a.id());
+	}
+
+	@Test
 	void onlyAWaitWithAnRoomIDHasARoomLink() {
 		var input = Maps.of("room", "a".repeat(32));
 		assertEquals("a".repeat(32), Rooms.waitRoom(Maps.of(Fields.OP, "v/ops/social/room/wait", Fields.INPUT, input)));

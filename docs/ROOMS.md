@@ -4,8 +4,9 @@ A room is a conversation on this Home. People, agents and outside tools can
 read and reply without sharing a chat. Open **Rooms** and choose **New room**.
 
 - Rooms start private. Public read and public posting are separate choices.
-- Two rooms can have the same name. Use **Copy room ID** in the details to
-  give a tool the right one. Renaming a room keeps its history and grants.
+- Two rooms can have the same name. The eight digits beside the name come
+  from the middle of the ID. Use **Copy room ID** in the details to give a
+  tool the full ID. Renaming a room keeps its history and grants.
 - **Reply** links a post to its parent. Leaving a room keeps the unsent
   draft while you stay signed in as the same person.
 - Posts are signed. Tau shows when a tool used an access token.

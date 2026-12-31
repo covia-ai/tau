@@ -53,7 +53,7 @@ public final class Rooms {
 	public record Room(String id, String name, String owner, String description, boolean anyoneReads, boolean anyonePosts,
 			long created, long kept) {
 		public String label() {
-			return name + " · " + id.substring(0, Math.min(8, id.length()));
+			return name + " · " + shortID(id);
 		}
 
 		/** Whether {@code principal} itself owns it: only then may it moderate the room (docs/ROOMS.md, Rights). */
@@ -77,8 +77,11 @@ public final class Rooms {
 		}
 	}
 
+	/** Display only. The middle avoids the time prefix and reserved suffix of Social event IDs. */
 	public static String shortID(String id) {
-		return id.substring(Math.max(0, id.length() - 8));
+		if (id.length() <= 8) return id;
+		int start = (id.length() - 8) / 2;
+		return id.substring(start, start + 8);
 	}
 
 	public record Page(String room, List<Post> posts, String observation, boolean more, boolean gap) {

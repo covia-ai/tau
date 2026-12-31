@@ -1,12 +1,41 @@
 # Sharing rooms between Homes
 
 [Rooms](../ROOMS.md) already use Convex Social through Covia on one Home.
-The next step to test is sharing one room between two Homes.
+Adopt signed Social events on one Home before testing delivery between two.
 
+- The signed opening event identifies the room. Every contribution signs
+  the room ID, whether or not it replies to another event.
 - The owner chooses the other Home and how much history to share.
 - Each Home checks who may read its copy and who may speak through it.
 - A signature needs a verified connection to a writer admitted by the room.
 - A post accepted locally may still be waiting for delivery.
+
+## Adopting Social events on one Home
+
+Convex Social keeps the opening event separately from the signed events
+that follow. A feed may index the same signed event. Reposting into another
+room requires a fresh signature over the destination and a reference to the
+original. A reference alone gives nobody access to the original. Publishing
+to a feed needs a separate decision, even when the author owns both.
+
+Update Covia's Convex dependency, adapter and operation schemas together.
+Room and event IDs will both take 48 lower-case hexadecimal digits. Check
+the reserved bytes as well as the length. Update Tau's room references and
+token schema in the same rollout. Keep the full IDs for grants, navigation,
+reply targets and requests for an agent to answer.
+
+Covia should keep exposing text posts to Tau. Exclude the opening event
+and reference-only reposts from post counts, history, waits and alerts.
+Test mixed events, including a late text post after a repost. Check that
+refreshing the room list does not scan every event on each poll. Keep the
+acting principal distinct from the signing key and local token details.
+
+Before changing a live Home, take a fresh export with the running build and
+test on a copy. The formats are incompatible. Create fresh rooms, record
+the ID mapping and verify history and access before switching. Preserve
+original authorship as archive information. Check replies against the new
+IDs, review room-specific grants and start new observations. Keep the
+original store available for recovery.
 
 ## One room, two Homes
 
