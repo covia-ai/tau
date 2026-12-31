@@ -2,6 +2,7 @@ package tau;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -77,7 +78,7 @@ class SkillIndexTest {
 		assertEquals(Vectors.of(store), load(did, "security", "keeping-secrets").toolOps());
 		assertEquals(Vectors.of(alert), load(did, "security", "reporting-attacks").toolOps());
 		ACell beneath = venue.resolve(did, SkillLibrary.BRANCH + "keeping-secrets/secrets");
-		assertTrue(beneath != null, "keeping-secrets lists Covia's account of the store");
+		assertNotNull(beneath, "keeping-secrets lists Covia's account of the store");
 		assertEquals(venue.resolve(did, SkillLibrary.BRANCH + "security/secrets"), beneath, "the same skill beneath both");
 	}
 
