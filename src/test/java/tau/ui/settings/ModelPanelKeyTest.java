@@ -220,9 +220,9 @@ class ModelPanelKeyTest {
 	@OnEventThread
 	void aDiscardedKeyIsForgottenAndAClosedQuestionKeepsIt() {
 		page.keyField().setText(KEY);
-		page.leaving((title, text) -> CLOSED);
+		assertFalse(page.leaving((title, text) -> CLOSED), "they stay");
 		assertEquals(KEY.length(), page.keyField().getPassword().length, "no answer discards nothing");
-		page.leaving((title, text) -> DISCARD);
+		assertTrue(page.leaving((title, text) -> DISCARD));
 		assertEquals(0, page.keyField().getPassword().length);
 		assertEquals(List.of(), handler.done);
 	}

@@ -269,6 +269,37 @@ class RoomsScreenTest {
 		assertEquals("Public room", caption(screen), "as soon as the room is opened to others");
 	}
 
+	@Test
+	void aLongNameIsCutShortInsideTheListRatherThanRunOffItsEdge() throws Exception {
+		AString me = user("rooms-long-name");
+		Rooms rooms = new Rooms(engine(), me.toString());
+		rooms.create("A very long room name ".repeat(11).strip(), "It says a great deal about itself. ".repeat(6), false, false);
+		RoomsScreen screen = screen(rooms);
+		edt(() -> {
+			screen.viewChanged(rooms.view());
+			screen.setSize(1100, 700);
+			layOut(screen);
+			javax.swing.JList<?> list = list(screen);
+			assertTrue(list.getModel().getSize() > 0);
+			assertTrue(list.getPreferredSize().width > list.getParent().getWidth(), "the name is wider than the list");
+			assertEquals(list.getParent().getWidth(), list.getWidth(), "yet its row is not");
+			return null;
+		});
+	}
+
+	private static void layOut(java.awt.Container in) {
+		in.doLayout();
+		for (Component c : in.getComponents()) if (c instanceof java.awt.Container k) layOut(k);
+	}
+
+	private static javax.swing.JList<?> list(java.awt.Container in) {
+		for (Component c : in.getComponents()) {
+			if (c instanceof javax.swing.JList<?> l) return l;
+			if (c instanceof java.awt.Container k && list(k) != null) return list(k);
+		}
+		return null;
+	}
+
 	/** The words under the open room's orbit strip. */
 	private static String caption(RoomsScreen screen) throws Exception {
 		return edt(() -> orbit(screen.openRoom()).caption());

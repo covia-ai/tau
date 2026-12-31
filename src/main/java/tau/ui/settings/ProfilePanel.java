@@ -107,12 +107,13 @@ public final class ProfilePanel extends SettingsPage {
 	private boolean revealed;
 	private long identityVersion;
 	private String baselineDid;
-	private boolean wasShowing;
-	/** Asks a question by its title and text: 0 to save, 1 to discard, anything else to leave the name as typed. For tests to answer. */
+	/** The question about an unsaved name is on screen: nothing else moves the owner meanwhile. */
+	private boolean asking;
+	/** Asks a question by its title and text: 0 to save, 1 to discard, anything else to stay with the name as typed. For tests to answer. */
 	java.util.function.ToIntBiFunction<String, String> ask = (title, text) -> {
 		// Save is last, where Enter lands: a name does no harm saved, and is what they typed.
-		int chosen = Dialogs.choose(this, title, text, new String[] { "Discard", "Save" });
-		return (chosen == 1) ? 0 : (chosen == 0) ? 1 : -1;
+		int chosen = Dialogs.choose(this, title, text, new String[] { "Keep editing", "Discard", "Save" });
+		return (chosen == 2) ? 0 : (chosen == 1) ? 1 : -1;
 	};
 	java.util.function.BiConsumer<String, String> warn = (title, text) -> Dialogs.warn(this, title, text);
 
@@ -180,15 +181,6 @@ public final class ProfilePanel extends SettingsPage {
 	}
 
 	private void build() {
-		addHierarchyListener(e -> {
-			if ((e.getChangeFlags() & java.awt.event.HierarchyEvent.SHOWING_CHANGED) == 0) return;
-			if (isShowing()) {
-				wasShowing = true;
-			} else if (wasShowing) {
-				wasShowing = false;
-				javax.swing.SwingUtilities.invokeLater(this::offerToSaveOnLeave);
-			}
-		});
 		Documents.onChange(nameField, this::updateDirty);
 		primary.setEnabled(false);
 		primary.setToolTipText("Save your name");
@@ -211,7 +203,7 @@ public final class ProfilePanel extends SettingsPage {
 		principal.addActionListener(e -> {
 			Principal chosen = (Principal) principal.getSelectedItem();
 			if (refreshing || chosen == null) return;
-			if (chosen.operator() != actingAsOperator && !leaving()) {
+			if (chosen.operator() != actingAsOperator && !mayLeave()) {
 				showActing(); // they stay with the name they are typing
 				return;
 			}
@@ -276,31 +268,42 @@ public final class ProfilePanel extends SettingsPage {
 		}
 	}
 
-	/** The page has stopped showing: asks about a name not saved, as Models does about a key. */
-	private void offerToSaveOnLeave() {
-		// Only when the owner moved elsewhere in the window: not while it hides, locks or quits.
-		java.awt.Window w = javax.swing.SwingUtilities.getWindowAncestor(this);
-		if (w != null && w.isShowing() && !isShowing()) leaving();
+	/**
+	 * Before the owner leaves the page or switches user: with a name typed but
+	 * not saved, asks whether to save it, since otherwise it goes and nothing
+	 * says so.
+	 *
+	 * @return false when they stay, with the name as typed: they answered neither, or it couldn't be saved
+	 */
+	boolean mayLeave() {
+		if (asking) return false;
+		if (!nameChanged()) return true;
+		asking = true;
+		try {
+			if (askToSave()) return true;
+		} finally {
+			asking = false;
+		}
+		nameField.requestFocusInWindow();
+		return false;
 	}
 
-	/**
-	 * Leaving with a name typed but not saved: asks whether to save it, since
-	 * otherwise it goes and nothing says so.
-	 *
-	 * @return false when the owner answered neither, so the name stays as typed
-	 */
-	boolean leaving() {
-		if (!nameChanged()) return true;
+	private boolean askToSave() {
 		String typed = nameField.getText().trim();
-		switch (ask.applyAsInt("Save the new name?", (actingAsOperator ? "You changed the operator's name to \"" : "You changed your name to \"")
-			+ typed + "\" in Settings → Identity but didn't save it.")) {
+		long version = identityVersion;
+		int answer = ask.applyAsInt("Save the new name?", (actingAsOperator ? "You changed the operator's name to \"" : "You changed your name to \"")
+			+ typed + "\" but didn't save it.");
+		if (version != identityVersion && !nameChanged()) return true; // it went with a lock or a change of user meanwhile
+		switch (answer) {
 			case 0 -> {
 				try {
 					host.saveNameOnLeaving(typed);
 				} catch (RuntimeException e) {
-					warn.accept("Name not saved", "The new name couldn't be saved. It is still in Settings → Identity, to try again.");
+					warn.accept("Name not saved", "The new name couldn't be saved. It is still here, to try again.");
 					return false;
 				}
+				baselineName = typed;
+				updateDirty();
 			}
 			case 1 -> nameField.setText(baselineName);
 			default -> {

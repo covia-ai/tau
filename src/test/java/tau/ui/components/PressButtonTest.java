@@ -41,6 +41,28 @@ class PressButtonTest {
 	}
 
 	@Test
+	void aButtonWhoseActionAskedInADialogLetsGoAndTakesTheNextPress() {
+		AtomicInteger opens = new AtomicInteger(), clicks = new AtomicInteger();
+		PressButton row = new PressButton("A").onPress(() -> {
+			opens.incrementAndGet();
+			// A dialog runs the events behind it until it is answered, and has the mouse's release.
+			var dialog = java.awt.Toolkit.getDefaultToolkit().getSystemEventQueue().createSecondaryLoop();
+			javax.swing.SwingUtilities.invokeLater(dialog::exit);
+			dialog.enter();
+		});
+		row.addActionListener(e -> clicks.incrementAndGet());
+		var model = row.getModel();
+		model.setArmed(true);
+		model.setPressed(true);
+		assertFalse(model.isPressed());
+		assertFalse(model.isArmed());
+		assertEquals(0, clicks.get(), "letting go is not a click");
+		model.setArmed(true);
+		model.setPressed(true);
+		assertEquals(2, opens.get(), "the next press is taken");
+	}
+
+	@Test
 	void draggingOutAndBackInDuringOnePressDoesNotRepeatIt() {
 		AtomicInteger opens = new AtomicInteger();
 		PressButton row = new PressButton("A").onPress(opens::incrementAndGet);

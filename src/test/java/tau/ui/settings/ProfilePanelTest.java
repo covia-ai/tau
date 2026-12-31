@@ -56,21 +56,21 @@ class ProfilePanelTest {
 	@tau.ui.OnEventThread
 	void aNameNotSavedIsAskedAboutOnLeaving() {
 		answer = 0;
-		org.junit.jupiter.api.Assertions.assertTrue(typing("Samira").leaving());
+		org.junit.jupiter.api.Assertions.assertTrue(typing("Samira").mayLeave());
 		assertEquals(List.of("leave Samira"), did, "saved without changing the chat on screen");
 		answer = 1;
 		ProfilePanel page = typing("Samira");
-		org.junit.jupiter.api.Assertions.assertTrue(page.leaving());
+		org.junit.jupiter.api.Assertions.assertTrue(page.mayLeave());
 		assertEquals("Sam", find(page, javax.swing.JTextField.class).getText(), "discarded");
 		answer = -1;
 		page = typing("Samira");
-		org.junit.jupiter.api.Assertions.assertFalse(page.leaving());
+		org.junit.jupiter.api.Assertions.assertFalse(page.mayLeave());
 		assertEquals("Samira", find(page, javax.swing.JTextField.class).getText(), "a closed question leaves it as typed");
 		assertEquals(3, asked.size());
 		assertEquals(1, did.size());
 		// Nothing to ask about: as it was, or empty.
-		typing("Sam ").leaving();
-		typing(" ").leaving();
+		typing("Sam ").mayLeave();
+		typing(" ").mayLeave();
 		assertEquals(3, asked.size());
 	}
 
@@ -89,7 +89,7 @@ class ProfilePanelTest {
 		field.setText("Night shift");
 		page.clearSensitive();
 		assertEquals("", field.getText(), "nothing is left for whoever unlocks next");
-		org.junit.jupiter.api.Assertions.assertTrue(page.leaving());
+		org.junit.jupiter.api.Assertions.assertTrue(page.mayLeave());
 		assertEquals(List.of(), asked);
 	}
 
@@ -109,6 +109,33 @@ class ProfilePanelTest {
 
 	@Test
 	@tau.ui.OnEventThread
+	void onlyOneQuestionIsAskedAtATimeAndASavedNameIsNotAskedAboutAgain() {
+		ProfilePanel page = typing("Samira");
+		page.ask = (title, text) -> {
+			asked.add(title);
+			org.junit.jupiter.api.Assertions.assertFalse(page.mayLeave(), "something else tries to move meanwhile");
+			return 0;
+		};
+		org.junit.jupiter.api.Assertions.assertTrue(page.mayLeave());
+		org.junit.jupiter.api.Assertions.assertTrue(page.mayLeave());
+		assertEquals(1, asked.size());
+		assertEquals(List.of("leave Samira"), did);
+	}
+
+	@Test
+	@tau.ui.OnEventThread
+	void aNameThatWentWithALockIsNotSavedForWhoeverIsNext() {
+		ProfilePanel page = typing("Samira");
+		page.ask = (title, text) -> {
+			page.clearSensitive();
+			return 0;
+		};
+		org.junit.jupiter.api.Assertions.assertTrue(page.mayLeave());
+		assertEquals(List.of(), did);
+	}
+
+	@Test
+	@tau.ui.OnEventThread
 	void aNameThatCannotBeSavedOnLeavingIsKept() {
 		ProfilePanel page = new ProfilePanel(new Idle() {
 			@Override public void saveNameOnLeaving(String name) { throw new IllegalStateException("no"); }
@@ -117,7 +144,7 @@ class ProfilePanelTest {
 		page.ask = (title, text) -> 0;
 		page.refresh("Sam", VENUE + ":u:sam", VENUE, "00", false, false, null);
 		find(page, javax.swing.JTextField.class).setText("Samira");
-		org.junit.jupiter.api.Assertions.assertFalse(page.leaving());
+		org.junit.jupiter.api.Assertions.assertFalse(page.mayLeave());
 		assertEquals(List.of("Name not saved"), asked);
 		assertEquals("Samira", find(page, javax.swing.JTextField.class).getText());
 	}
