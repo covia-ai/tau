@@ -52,6 +52,23 @@ class AgentModelFormTest {
 		assertEquals(new AgentModelForm.Choice(CLAUDE), odd.choice());
 	}
 
+	/** Whom the change reaches and whose key pays are read before Save, so neither is in the small print. */
+	@Test
+	void whoChangesAndWhoseKeyPaysAreInOrdinaryText() {
+		AgentModelForm form = form(new AgentModel(CLAUDE, AgentModel.Source.OWN, null, null), null, false);
+		assertEquals("Only Scout changes.", form.reach().getText());
+		assertEquals("Uses your Anthropic key, shared by all your agents.", form.key().getText());
+		int body = new javax.swing.JLabel().getFont().getSize();
+		assertEquals(body, form.reach().getFont().getSize());
+		assertEquals(body, form.key().getFont().getSize());
+		form.models().selectModelOp(LOCAL);
+		assertEquals("Needs no key.", form.key().getText());
+		AgentModelForm followed = new AgentModelForm(new AgentModelForm.Subject("Scout",
+			new AgentModel(CLAUDE, AgentModel.Source.OWN, null, null), null, List.of("Kit", "Bo"), List.of(), false),
+			Map.of(), List.of(), p -> true);
+		assertEquals("Only Scout changes, with the agents that follow it: Kit, Bo.", followed.reach().getText());
+	}
+
 	@Test
 	void aPrivateAgentStaysOnAModelHere() {
 		AgentModelForm form = form(new AgentModel(LOCAL, AgentModel.Source.OWN, null, null), null, true);

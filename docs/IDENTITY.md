@@ -137,9 +137,10 @@ the info button beside it open this page, as Cmd-I (Ctrl-I) does.
 `AgentModel` reads an agent's model from its record, and where it comes from:
 
 - **Its own.** An agent the owner made keeps the model it was given, whatever
-  the default becomes. *Change model* on its page, or the model's name by the
-  message box in its chat, changes it for that agent alone, from its next
-  message. The form's title names the agent.
+  the default becomes. *Change model* on its page, or the model's name with
+  the arrow above the message box in its chat, changes it for that agent
+  alone, from its next message. The form's title names the agent, its first
+  line says who changes, and the line under the choice says whose key pays.
 - **The owner's default**, chosen in *Settings → Models*
   ([ONBOARDING.md](ONBOARDING.md#settings-afterwards)). The standard assistant
   follows it, or can be given a model of its own in the same form, and put back
