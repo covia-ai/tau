@@ -18,20 +18,45 @@ room requires a fresh signature over the destination and a reference to the
 original. A reference alone gives nobody access to the original. Publishing
 to a feed needs a separate decision, even when the author owns both.
 
-Update Covia's Convex dependency, adapter and operation schemas together.
-Room and event IDs will both take 48 lower-case hexadecimal digits. Check
-the reserved bytes as well as the length. Update Tau's room references and
-token schema in the same rollout. Keep the full IDs for grants, navigation,
-reply targets and requests for an agent to answer.
+### First check who can write
 
-Covia should keep exposing text posts to Tau. Exclude the opening event
-and reference-only reposts from post counts, history, waits and alerts.
-Test mixed events, including a late text post after a repost. Check that
-refreshing the room list does not scan every event on each poll. Keep the
-acting principal distinct from the signing key and local token details.
+Convex Social at `bb6703046` accepts a direct key and an indirect DID with
+an authenticated key binding. Its `RoomManager` rejects the hosted DIDs
+that [Tau and Covia use](../IDENTITY.md). A user such as
+`<venue>:u:sample` and an agent such as `<venue>:u:sample:g:scout` start
+with `did:key:` when the venue does. The complete string cannot be decoded
+as a key. Supplying a resolver through `Rooms.withAuthorities` alone cannot
+fix this because the writer grant fails before the resolver runs.
 
-Before changing a live Home, take a fresh export with the running build and
-test on a copy. The formats are incompatible. Create fresh rooms, record
+Agree how to represent a hosted principal in a signed event before
+changing Covia's Convex dependency. Preserve direct key verification and
+the distinction between the author, the venue signing for it and the
+local token used. Give each author its own writer grant. Test the owner
+and an agent posting through the same key, a sibling refused on that
+key and history still readable when a grant closes.
+
+### Keep the desktop and tools in step
+
+- Update Covia's adapter and operation schemas together with Tau's room
+  references and token schema. Room and event IDs both take 48 lower-case
+  hexadecimal digits. Use `SignedSocialEvent.validID` to check the decoded
+  bytes and `shortID` for the twelve display digits. Keep full IDs for
+  grants, navigation, replies and requests for an agent to answer.
+- Use the text view for chat. `Room.history` returns newest first, excluding
+  the boundary. Covia presents each page oldest first. Use
+  `visitNewPosts` for late arrivals. The full event index also contains
+  reposts, so Covia's `RoomHistory` cannot assume each entry has text.
+  Keep the opening event and reference-only reposts out of unread counts,
+  alerts and agent prompts. Test a late text post after a repost.
+- Retain a `Rooms` collection in Covia and bind it to each fixed snapshot
+  so successive room listings can reuse counts. Check that refreshing
+  the room list does not scan every event on each poll.
+
+### Protect existing rooms
+
+Check the stored format before opening the room collection. The formats
+are incompatible. Take a fresh export with the running build and test
+on a copy before changing a live Home. Create fresh rooms, record
 the ID mapping and verify history and access before switching. Preserve
 original authorship as archive information. Check replies against the new
 IDs, review room-specific grants and start new observations. Keep the
