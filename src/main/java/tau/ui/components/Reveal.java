@@ -193,6 +193,12 @@ public class Reveal extends JButton {
 		return (getModel() != null && getModel().isRollover()) ? Theme.foreground() : Theme.muted();
 	}
 
+	/** With room for its text at a fractional scale, as every labelled button has. */
+	@Override
+	public Dimension getPreferredSize() {
+		return Buttons.labelSize(this, super.getPreferredSize());
+	}
+
 	@Override
 	public Dimension getMaximumSize() {
 		return getPreferredSize();
@@ -211,7 +217,9 @@ public class Reveal extends JButton {
 			float w = UIScale.scale(1.5f);
 			g2.setStroke(new BasicStroke(w));
 			int arc = UIScale.scale(6);
-			g2.drawRoundRect(1, 1, getWidth() - 3, getHeight() - 3, arc, arc);
+			// Whole where the row starts a little outside its line, to put its arrow under the words above.
+			int left = Math.max(1, 1 - getX());
+			g2.drawRoundRect(left, 1, getWidth() - 2 - left, getHeight() - 3, arc, arc);
 		} finally {
 			g2.dispose();
 		}

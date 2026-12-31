@@ -220,7 +220,8 @@ public final class ScreenShots {
 			for (Dimension size : SIZES) {
 				screens.resize(size);
 				screens.inspect("AGENT");
-				screens.scrollToText("What it may do");
+				screens.press("Show the list");
+				screens.scrollToText("What Tau may do");
 				shoot(window, out, mode, "trust-caps-assistant", size);
 				screens.scrollToText("Needs an extra grant");
 				shoot(window, out, mode, "trust-caps-assistant-more", size);
@@ -236,7 +237,7 @@ public final class ScreenShots {
 				screens.resize(size);
 				screens.inspect("OVERVIEW");
 				screens.inspect("AGENT");
-				screens.scrollToText("What it may do");
+				screens.scrollToText("What Tau may do");
 				shoot(window, out, mode, "trust-caps-unrestricted", size);
 			}
 			screens.dialog(out.resolve(mode).resolve("trust-caps-use-scoped.png"), () -> {
@@ -905,6 +906,25 @@ public final class ScreenShots {
 				return null;
 			});
 			Thread.sleep(600);
+		}
+
+		/** Presses the first button on screen that reads {@code text}; nothing when there is none. */
+		void press(String text) throws Exception {
+			onEdt(() -> {
+				javax.swing.AbstractButton b = button(window.getContentPane(), text);
+				if (b != null) b.doClick();
+				return null;
+			});
+			Thread.sleep(500);
+		}
+
+		private static javax.swing.AbstractButton button(java.awt.Container in, String text) {
+			for (java.awt.Component c : in.getComponents()) {
+				if (!c.isShowing()) continue;
+				if (c instanceof javax.swing.AbstractButton b && text.equals(b.getText())) return b;
+				if (c instanceof java.awt.Container k && button(k, text) instanceof javax.swing.AbstractButton b) return b;
+			}
+			return null;
 		}
 
 		/** Scrolls the first label or text on screen that contains {@code text} into view, near the top. */

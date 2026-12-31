@@ -110,8 +110,8 @@ read-only workspace access, the time limit on a tool call and taking tasks
 (`SetupDefaults`). The agent's configuration records a hash of what Tau last gave it
 for each (`tauDefaults`), and of the instructions the app last set, so a later default is told apart from a change. An
 agent from before that record keeps a part that is none of the defaults Tau
-ever gave. The agent's page, under *Details*, names the parts that were changed and
-offers Tau's default back for each. The owner changes them there too
+ever gave. The agent's page names the parts that were changed, each on the card it belongs to, and
+offers Tau's default back for each. The owner changes them from those cards too
 (`SetupEditor`): the always-on tools and the read-only workspace access, the
 libraries in the order they are searched and any single skills, and what the
 agent has in every turn, which is the skills always loaded, added or taken away
@@ -609,7 +609,7 @@ at the top of the workspace that the item is in, with everything inside it
 names it, and replacing and deleting are allowed separately. The agent's rights
 do not change: the gate still rules on every call and looks the change up in
 the owner's list (`TauAdapter.allowedChanges`), which no agent can change and
-which an agent's entries leave when it is deleted. The agent's page shows its own under *Always allowed*, each with *Ask me first
+which an agent's entries leave when it is deleted. The list on the agent's page shows its own under *Always allowed*, each with *Ask me first
 again*. It is never offered for renaming or deleting a drive, stored keys, access tokens,
 permissions, agents and their conversations, or an operation whose effect or
 place the gate can't tell.
