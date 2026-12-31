@@ -57,7 +57,8 @@ identity.
   ([IDENTITY.md](docs/IDENTITY.md)). It asks before forgetting your Moltbook
   account or the sites allowed in a chat, and before removing a Claude Code
   folder ([INTEGRATIONS.md](docs/INTEGRATIONS.md)). Files opens the preview of
-  a file on a personal drive, and says when a place is read-only
+  a file on a personal drive, says when a place is read-only, and deletes with
+  a Mac's own delete key, after asking
   ([CONFIGURATION.md](docs/CONFIGURATION.md)).
 - **Switch off a skill you don't want.** On the
   Skills screen you can switch off a skill Tau came with, and on again, delete

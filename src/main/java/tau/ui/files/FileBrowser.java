@@ -221,7 +221,7 @@ public final class FileBrowser extends JPanel implements NavPage {
 		files.addMouseListener(menus);
 		key(files, "ENTER", "open", this::openSelection);
 		key(files, "F2", "rename", () -> { List<Item> items = selection(); if (items.size() == 1) actions.rename(items.get(0)); });
-		key(files, "DELETE", "delete", () -> actions.delete(selection()));
+		for (String key : FileActions.DELETE_KEYS) key(files, key, "delete", () -> actions.delete(selection()));
 		key(files, "shift F10", "menu", this::menuAtSelection);
 		key(files, "CONTEXT_MENU", "menu", this::menuAtSelection);
 		// Drag rows onto a folder, in the list or the sidebar; drop files from
@@ -255,7 +255,11 @@ public final class FileBrowser extends JPanel implements NavPage {
 		});
 		up.addActionListener(e -> { if (current != null) go(current.parent()); });
 		refresh.addActionListener(e -> refresh());
-		previewToggle.addActionListener(e -> setPreviewShown(!previewShown));
+		previewToggle.addActionListener(e -> {
+			setPreviewShown(!previewShown);
+			// Back to the file it was on, so Enter opens that rather than pressing this button again.
+			if (!previewShown) focusList.run();
+		});
 		shortcut("alt UP", "up", () -> { if (current != null) go(current.parent()); });
 		shortcut("F5", "refresh", this::refresh);
 		shortcut("ctrl shift N", "newFolder", () -> { if (current != null && !refreshing) actions.newFolder(current); });
@@ -596,6 +600,9 @@ public final class FileBrowser extends JPanel implements NavPage {
 	java.util.function.Consumer<String> refuse = text -> Toast.show(contents, text, "lock", Tone.MUTED);
 
 	void refuse(String why) { refuse.accept(why); }
+
+	/** Gives the list the keyboard. */
+	Runnable focusList = files::requestFocusInWindow;
 
 	/** Shows the preview of the selected file, opening its pane if it is closed. */
 	void preview() {

@@ -63,7 +63,7 @@ final class FileActions {
 		if (one != null && !one.folder()) item(menu, "Save a copy…", null, () -> saveCopy(one.location()));
 		if (menu.getComponentCount() > 0) menu.addSeparator();
 		if (one != null) item(menu, "Rename…", "F2", () -> rename(one)).setEnabled(writable);
-		item(menu, "Delete", "DELETE", () -> delete(items)).setEnabled(writable);
+		item(menu, "Delete", DELETE_KEYS.get(0), () -> delete(items)).setEnabled(writable);
 		return menu;
 	}
 
@@ -85,6 +85,10 @@ final class FileActions {
 		}
 		return menu;
 	}
+
+	/** The keys that delete, the one the menu shows first. A Mac's delete key is Backspace, and few Macs have the other one. */
+	static final List<String> DELETE_KEYS = com.formdev.flatlaf.util.SystemInfo.isMacOS
+		? List.of("BACK_SPACE", "meta BACK_SPACE", "DELETE") : List.of("DELETE");
 
 	/** Whether {@code item} opens: a folder, or a file on this computer. Any other file is previewed. */
 	static boolean opens(Item item) {

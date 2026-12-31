@@ -739,7 +739,8 @@ you were ([NAVIGATION.md](NAVIGATION.md)). The filter searches names in the curr
 Select a file for details and a literal UTF-8 text preview, limited to the
 first 64 KiB; select several with Ctrl or Shift and the preview says what they
 come to. The preview sits beside the contents in wide windows and below
-them in narrow ones; its eye button hides it to make more room, and opening a
+them in narrow ones; its eye button hides it to make more room and returns the
+keyboard to the list, and opening a
 personal drive's file (double-click or Enter) brings it back. Very small
 windows show the directory or the preview, switched with the eye button.
 Refresh (F5, or Ctrl+R, ⌘R on a Mac)
@@ -747,7 +748,7 @@ re-reads storage, restoring the open tree branches and current location.
 Browsing creates no jobs or model calls and performs no background scan.
 
 Right-click a file or folder to open it, show it in the system's file
-manager, save a copy, rename it (F2) or delete it (Delete). Right-click
+manager, save a copy, rename it (F2) or delete it (Delete, or ⌫ on a Mac, which asks first). Right-click
 elsewhere in a folder, or a folder in the sidebar, to make a folder
 (Ctrl+Shift+N) or add files. Opening a file in its own app and showing it in
 the file manager are offered for folders on this computer; a personal drive's

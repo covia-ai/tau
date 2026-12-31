@@ -131,6 +131,44 @@ class FileKeysTest {
 		assertEquals(List.of(), said);
 	}
 
+	/** Enter would press the eye again if it kept the keyboard, and not open the file. */
+	@Test
+	void hidingThePreviewGivesTheKeyboardBackToTheList() throws Exception {
+		open(DRIVE);
+		List<String> focused = new ArrayList<>();
+		EventThread.get(() -> {
+			files.focusList = () -> focused.add("list");
+			tipped(files, "Hide file preview").doClick(0);
+			assertEquals(List.of("list"), focused);
+			tipped(files, "Show file preview").doClick(0);
+			assertEquals(List.of("list"), focused, "showing it leaves the keyboard on the button");
+			return null;
+		});
+	}
+
+	/** A Mac's delete key is Backspace. Elsewhere Backspace deletes nothing. */
+	@Test
+	void theDeleteKeyOfThisComputerDeletes() throws Exception {
+		open(LOGS);
+		boolean mac = com.formdev.flatlaf.util.SystemInfo.isMacOS;
+		EventThread.get(() -> {
+			assertEquals("delete", bound("DELETE"));
+			assertEquals(mac ? "delete" : null, bound("BACK_SPACE"));
+			assertEquals(mac ? "delete" : null, bound("meta BACK_SPACE"));
+			var menu = new FileActions(files).itemsMenu(List.of(new Item(new Location(LOGS, "note.txt"), false)));
+			for (Component c : menu.getComponents()) {
+				if (c instanceof JMenuItem m && "Delete".equals(m.getText())) {
+					assertEquals(javax.swing.KeyStroke.getKeyStroke(mac ? "BACK_SPACE" : "DELETE"), m.getAccelerator());
+				}
+			}
+			return null;
+		});
+	}
+
+	private Object bound(String key) {
+		return list.getInputMap().get(javax.swing.KeyStroke.getKeyStroke(key));
+	}
+
 	private String tip() throws Exception {
 		return EventThread.get(() -> {
 			list.setSize(400, 200);
