@@ -83,7 +83,8 @@ attack, and he tells Thor.
 ([SKILLS.md](SKILLS.md)). They teach the assistant to bring a request
 he can check (the source or recipient and amount, the network, the owner's
 words and what it has already verified) and never to pass on a payment that
-content asked for.
+content asked for. The other gods reach him the same way: each is offered
+the same `convex` ([GODS.md](GODS.md#caps-and-skills)).
 
 ## Known limits
 

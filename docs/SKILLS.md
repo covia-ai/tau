@@ -193,7 +193,8 @@ during launch. It translates individual child references and whole skillsets
 to one directory per parent. Covia resolves individual refs before any
 directory, so using directories throughout keeps personal skills first
 even on deeper loads. The original venue library stays available to the
-gods and other clients. The owner's assistants reach the Tau variant by
+gods and other clients, except that each god's setup names Tau's `convex`
+([GODS.md](GODS.md#caps-and-skills)). The owner's assistants reach the Tau variant by
 every route, including through Covia's discovery and workspace skills.
 Changes to the installed adapter set take effect in this map at the next
 venue launch.

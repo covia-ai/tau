@@ -34,7 +34,10 @@ class GodSkillsTest {
 		Gods.ensureAll(shared.venue(), SharedVenue.GOD_LLM);
 	}
 
-	/** Each god's {@code convex} is Tau's, which brings the query alone, and beneath it the skill that asks Njord. */
+	/**
+	 * Each god's {@code convex} is Tau's, which brings the query alone, and beneath it the skill that asks
+	 * Njord. It stays Tau's once the god has loaded Covia's own entry, which brings a skill of that name too.
+	 */
 	@Test
 	void everyGodsConvexIsTausAndLeadsToNjord() {
 		EmbeddedVenue venue = shared.venue();
@@ -51,6 +54,11 @@ class GodSkillsTest {
 			Skills.ResolvedSkill treasury = Skills.resolveByName(venue.engine(), ctx, Skills.effectiveSources(offered,
 				Maps.of(convex.path(), Maps.of("skills", convex.skills(), "skillsets", convex.skillsets()))), "treasury");
 			assertTrue(treasury.toolOps().contains(Strings.create(Njord.OP_ASK)), god.id() + " asks Njord: " + treasury.toolOps());
+
+			Skills.ResolvedSkill covia = Skills.resolveByName(venue.engine(), ctx, offered, "covia");
+			assertEquals(convex.path(), Skills.resolveByName(venue.engine(), ctx, Skills.effectiveSources(offered,
+				Maps.of(covia.path(), Maps.of("skills", covia.skills(), "skillsets", covia.skillsets()))), "convex").path(),
+				god.id() + "'s convex after loading Covia's entry");
 		}
 	}
 }
