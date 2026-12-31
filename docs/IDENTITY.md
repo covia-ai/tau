@@ -113,33 +113,54 @@ day, date and time zone at the start of the session. The load's words on manner,
 such as answering ordinary questions directly, hold only where the agent's own
 instructions and the owner don't say otherwise.
 
-An agent's page, its Agent tab, reads in three blocks. At the top, who it
-is: its mark, name and run state, its permissions as a chip (*Scoped* in
-green, *Unrestricted* in amber) with a *Change permissions* button (*See
-what it may do* when there is no choice to offer), its model, with *Change
-model* and where that model comes from, and whose key it uses
-([An agent's model](#an-agents-model)). The
-standard assistant is made by its first message; until then the tab says it
-hasn't started. Then what
-it may do: three tiles that say how far its permissions reach, how many
-things it does outright and how many ask the owner first, then each
-permission, with those that ask under *Asks you first*, and the buttons that
-change them. Everything
-technical (Id, Agent ID, owner, operation, tasks, timeline, the limit on one
-turn, the system prompt, what is in every turn, always-on tools, skill libraries, and the raw
-summary) is kept under a *Details* fold, where the owner can also change what is in every
-turn, the tools and the libraries ([SKILLS.md](SKILLS.md#what-the-assistant-starts-with)); *Unavailable* stays in view, in
-red, whenever it has entries. In a chat, the agent's name in the header and
-the info button beside it open this page, as Cmd-I (Ctrl-I) does.
+An agent's page, its Agent tab, is a card for each thing the owner can make
+their own, each with a button that says what it does (`AgentCards`,
+`SettingCard`). At the top, always in view, is who it is: its mark, name, run
+state, kind, Agent ID, where it lives and when it was last active, with *Stop*
+while it works. What went wrong comes next, in red, whenever there is
+something: its last error, and what it is set up with that is *Unavailable*.
+Then the cards:
+
+- **How it works**: the first lines of its instructions, with *Show more*, and
+  whether they are the owner's or Tau's. *Edit* opens them on the card itself,
+  to change there (`InstructionsEditor`). While they are open the page stays as
+  it is, whatever the agent does meanwhile, and leaving it with words not saved
+  asks first: another tab, agent or user, locking, and closing Tau. Instructions
+  that something else changed meanwhile are not written over, and a save that
+  fails keeps the words, with why. *Start from Tau's default* types the default
+  over them, which undo takes back.
+- **What it may do**: *Scoped* in green or *Unrestricted* in amber, how many
+  things it does outright and how many wait for the owner's yes. *Show the
+  list* has every permission, those that ask under *Asks you first*, and the
+  buttons for each. *Choose* sets them one by one.
+- **Model**: its name, where it comes from and whose key it uses
+  ([An agent's model](#an-agents-model)). *Change* asks for another.
+- **What it always knows**: what is in every turn. *Change* edits it.
+- **Tools and skills**: how many tools are always ready and where it finds
+  skills, with *Show the list*. *Change tools* and *Change skills* edit them
+  ([SKILLS.md](SKILLS.md#what-the-assistant-starts-with)).
+
+The cards name Tau's own tools and context in plain words, and what the owner
+added as it is kept. Everything technical is under *Technical details*: Id,
+Agent ID, owner, operation, tasks, timeline, the limit on one turn, the exact
+address of all that the cards name, and the raw summary. What came of a change
+is said on its own card, and in the chat. A card without a button is one the
+owner can't change there: a god's page says that Tau looks after it, and an
+envoy's says which parts make it an envoy.
+
+The standard assistant is made by its first message; until then the tab says
+it hasn't started. In a chat, the agent's name in the header and the info
+button beside it open this page, as Cmd-I (Ctrl-I) does.
 
 ### An agent's model
 
 `AgentModel` reads an agent's model from its record, and where it comes from:
 
 - **Its own.** An agent the owner made keeps the model it was given, whatever
-  the default becomes. *Change model* on its page, or the model's name by the
-  message box in its chat, changes it for that agent alone, from its next
-  message. The form's title names the agent.
+  the default becomes. *Change* on its page's *Model* card, or the model's name with
+  the arrow above the message box in its chat, changes it for that agent
+  alone, from its next message. The form's title names the agent, its first
+  line says who changes, and the line under the choice says whose key pays.
 - **The owner's default**, chosen in *Settings → Models*
   ([ONBOARDING.md](ONBOARDING.md#settings-afterwards)). The standard assistant
   follows it, or can be given a model of its own in the same form, and put back
@@ -161,7 +182,7 @@ another provider clears that key, with the address and options meant for the
 last one, so no provider is sent another's key. A model whose provider has no
 key yet is refused in the form.
 
-*Limit on one turn*, under *Details*, is how many tool steps the agent may
+*Limit on one turn*, under *Technical details*, is how many tool steps the agent may
 take before its turn is stopped (`TurnLimit`). *Change limit* writes the
 agent's own `config.maxToolIterations`; an empty field takes it away, so the
 agent follows the default, which the page and the field both show: the
@@ -232,7 +253,7 @@ Unrestricted is not offered with it. Its model is an Ollama model, chosen from
 those Ollama reports installed, and Ollama must answer at a loopback address.
 The agent is created with `config.privateAgent`; whether it is still private
 is read from its record each time (`PrivateAgent.state`): its caps a subset of
-the template's and its model local; *Change model* accepts no other. The chat shows "Stays on this computer"
+the template's and its model local; the form that changes it accepts no other. The chat shows "Stays on this computer"
 while it is, and its page says when it no longer is. `PrivateAgentTest` walks
 the venue's catalogue to show the caps cover no operation that reaches off
 the computer. See [PRIVACY-ON-YOUR-MACHINE.md](PRIVACY-ON-YOUR-MACHINE.md).
@@ -259,7 +280,7 @@ author does not hold, and an agent it makes without caps gets none.
 **The agents it makes** think with its authority, not the owner's: Covia runs
 an agent's model calls as whoever made it. One whose config names no model
 runs on the assistant's, the one the owner chose, and follows it when the owner
-chooses another. So its page has no *Change model*, and names the assistant
+chooses another. So its *Model* card has no button, and names the assistant
 instead. For those calls the assistant holds two grants
 (`ModelUse`): the use of that model's key and the way to its provider, both
 bound to the provider's address and gated by `v/ops/tau/confirm-model`, which
@@ -269,7 +290,7 @@ other request there. The assistant could call the model itself. Tau binds the
 grants when the assistant is first ready in a launch and after each change of
 its model. `HelperAgentTest` runs all of this.
 
-What the set does not cover, listed on the agent's page as *Needs an extra
+What the set does not cover, in the list on the agent's page as *Needs an extra
 grant*: copying an agent (`agent:fork`), deleting a stored key, using a stored
 key or connected account it was not given, signing with a stored seed (Njord
 signs) or setting up a Discord or Telegram bot, seeing a stored key's value
@@ -314,7 +335,8 @@ isn't on an envoy's page, whose permissions are its remote agent's terms, or a
 god's.
 
 *Unrestricted* is an explicit, labelled choice: in the New agent dialog, and
-on an agent's page (*Make it Unrestricted…*), which says that
+on an agent's page (*Make it Unrestricted…*, under the list of what it
+may do), which says that
 its deletes and overwrites will not ask, scheduled runs included, and what it
 could do with anything the owner has connected. Tau then keeps each connected
 key that has one site to it ([CONNECTIONS.md](CONNECTIONS.md#what-your-agent-may-do-with-a-connection)). An

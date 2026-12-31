@@ -3,6 +3,8 @@ package tau.ui.inspect;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -83,8 +85,9 @@ class ReopenedChatTest {
 			ChatSession session = new ChatSession(venue.clientAs(owner), new AppConfig.Chat(AGENT, AppConfig.DEFAULT_OPERATION,
 				"v/ops/langchain/openai", ""), null, false);
 			ChatPanel chat = EventThread.get(ChatPanel::new);
+			SessionViewsTest.Idle idle = new SessionViewsTest.Idle();
 			SessionViews views = EventThread.get(() -> {
-				SessionViews v = new SessionViews(chat, new SessionViewsTest.Idle());
+				SessionViews v = new SessionViews(chat, idle);
 				v.showing = () -> true;
 				chat.setSession(session);
 				v.bind(venue, owner, session, List.of());
@@ -107,6 +110,20 @@ class ReopenedChatTest {
 				until(() -> chat.turnStatus() == null ? "gone" : null);
 				var reply = new SessionHistory.Message("assistant", "Done");
 				assertNotNull(until(() -> chat.shows(reply) ? "shown" : null));
+
+				// The same chat bound again, as when its owner goes by another name, leaves words being written on the agent's page.
+				EventThread.get(() -> {
+					views.setTabsVisible(true);
+					views.select(SessionViews.View.AGENT);
+					views.showAgent(AGENT, idle.agentVersion, AgentCardsTest.scout(), null, true);
+					AgentCards cards = views.agentCards();
+					cards.edit();
+					cards.editor().text().append(" More.");
+					views.bind(venue, owner, session, List.of());
+					assertSame(cards, views.agentCards());
+					assertTrue(cards.editing());
+					return null;
+				});
 			} finally {
 				EventThread.get(() -> {
 					views.close();

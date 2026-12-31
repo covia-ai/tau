@@ -1606,6 +1606,7 @@ public final class Tau {
 		String name = displayNameFor(agentId), model = (op == null) ? defaultModelOp() : op;
 		Thread.ofVirtual().name("tau-agent-model").start(() -> {
 			String note;
+			boolean saved = false;
 			try {
 				List<String> warnings = setAgentModel(v, did, agentId, model, standard ? (op != null) : null);
 				log.info("Agent '{}' now uses {}", agentId, model);
@@ -1624,16 +1625,13 @@ public final class Tau {
 						note += " " + tau.chat.ToolWarnings.sentence(Providers.shortLabel(model));
 					}
 				}
+				saved = true;
 			} catch (Exception e) {
 				log.warn("Could not change the model of agent {}: {}", agentId, e.toString());
 				note = "Couldn't change " + name + "'s model (" + rootMessage(e) + ").";
 			}
-			String text = note;
-			SwingUtilities.invokeLater(() -> {
-				window.agentChanged();
-				window.updateModelChip();
-				window.showSystemMessage(text);
-			});
+			settingChanged(agentId, tau.ui.inspect.AgentSetting.MODEL, saved, note, note);
+			SwingUtilities.invokeLater(() -> window.updateModelChip());
 		});
 	}
 
@@ -4487,6 +4485,21 @@ public final class Tau {
 		}
 	}
 
+	/** What each of {@code tools} without plain words of Tau's own calls itself, by address, where it says. */
+	static Map<String, String> toolTitles(EmbeddedVenue v, String did, List<String> tools) {
+		Map<String, String> out = new java.util.HashMap<>();
+		for (String tool : tools) {
+			if (tau.chat.SetupDefaults.plainTool(tool) != null) continue;
+			try {
+				AString title = convex.core.lang.RT.ensureString(convex.core.lang.RT.getIn(v.resolve(did, tool), covia.api.Fields.NAME));
+				if (title != null && !title.toString().isBlank()) out.put(tool, title.toString());
+			} catch (RuntimeException e) {
+				log.debug("No title for the tool {}: {}", tool, e.toString()); // its address is shown
+			}
+		}
+		return out;
+	}
+
 	/** Show the agent info screen for {@code agentId}. */
 	public void showAgentInfo(String agentId, int version) {
 		Venue c = client;
@@ -4510,6 +4523,7 @@ public final class Tau {
 						covia.venue.RequestContext.of(Strings.create(did))))
 					.using(agentModel(v, did, agentId, standardAssistantId()))
 					.searching(WebGateway.searchesFreely(v.engine(), did, agentId));
+				info = info.naming(toolTitles(v, did, info.tools()));
 			}
 			AgentInfo.Summary read = info;
 			tau.chat.AgentActivity.Call call = v.toolCall(did, agentId);
@@ -4655,29 +4669,51 @@ public final class Tau {
 	}
 
 	/**
-	 * Gives one of the owner's own agents new instructions, in force from its
-	 * next turn, and reads its Agent tab again.
+	 * Says what came of a change to an agent: {@code card} beside the setting on
+	 * its page, read again, and {@code note} in the chat. From any thread.
 	 */
-	public void setAgentInstructions(String agentId, String instructions) {
+	private void settingChanged(String agentId, tau.ui.inspect.AgentSetting setting, boolean saved, String note, String card) {
+		SwingUtilities.invokeLater(() -> {
+			window.agentChanged(agentId, setting, saved, card);
+			window.showSystemMessage(note);
+		});
+	}
+
+	/** What a saved setting's own card says of when it counts. */
+	private static String usedNext(String name) {
+		return "Saved. Used from " + name + "'s next message.";
+	}
+
+	/**
+	 * Gives one of the owner's own agents new instructions, in force from its
+	 * next message, and reads its Agent tab again. {@code from}: what they
+	 * were when the owner began; refused when they are no longer that.
+	 */
+	public void setAgentInstructions(String agentId, String from, String instructions) {
 		Venue c = client;
-		if (c == null || !instructionsEditable(agentId) || instructions == null || instructions.isBlank()) return;
+		EmbeddedVenue v = venue;
+		String did = userDID;
 		String name = displayNameFor(agentId);
+		if (c == null || v == null || did == null || !instructionsEditable(agentId) || instructions == null || instructions.isBlank()) {
+			String why = "Couldn't save " + name + "'s instructions: they can't be changed now.";
+			settingChanged(agentId, tau.ui.inspect.AgentSetting.INSTRUCTIONS, false, why, why);
+			return;
+		}
 		String configured = agentId.equals(defaultAgentId()) ? config.systemPromptFor(name) : null;
 		Thread t = new Thread(() -> {
 			String note;
+			boolean saved = false;
 			try {
-				setAgentInstructions(c, agentId, instructions.trim(), configured);
-				log.info("Changed the instructions of agent '{}'", agentId);
-				note = "Saved " + name + "'s instructions. They apply from its next turn.";
+				saved = changeInstructions(c, v, did, agentId, from, instructions.trim(), configured);
+				if (saved) log.info("Changed the instructions of agent '{}'", agentId);
+				note = saved ? "Saved " + name + "'s instructions. They apply from its next message."
+					: name + "'s instructions changed while you were writing, so yours aren't saved. Your words are still here: "
+						+ "copy them, cancel to see the change, then edit again.";
 			} catch (Exception e) {
 				log.warn("Could not change the instructions of agent {}: {}", agentId, e.toString());
 				note = "Couldn't save " + name + "'s instructions (" + rootMessage(e) + ").";
 			}
-			String text = note;
-			SwingUtilities.invokeLater(() -> {
-				window.agentChanged();
-				window.showSystemMessage(text);
-			});
+			settingChanged(agentId, tau.ui.inspect.AgentSetting.INSTRUCTIONS, saved, note, saved ? usedNext(name) : note);
 		}, "tau-agent-instructions");
 		t.setDaemon(true);
 		t.start();
@@ -4693,20 +4729,18 @@ public final class Tau {
 		String name = displayNameFor(agentId);
 		Thread t = new Thread(() -> {
 			String note;
+			boolean saved = false;
 			try {
 				setAgentTurnLimit(c, agentId, limit);
 				log.info("Agent '{}' now has {} tool steps a turn", agentId, (limit == null) ? "the default" : limit);
-				note = (limit == null) ? name + " now follows the default limit on tool steps, from its next turn."
-					: name + "'s limit on tool steps is now " + tau.model.TurnLimit.words(limit) + ", from its next turn.";
+				note = (limit == null) ? name + " now follows the default limit on tool steps, from its next message."
+					: name + "'s limit on tool steps is now " + tau.model.TurnLimit.words(limit) + ", from its next message.";
+				saved = true;
 			} catch (Exception e) {
 				log.warn("Could not change the turn limit of agent {}: {}", agentId, e.toString());
 				note = "Couldn't change " + name + "'s limit on tool steps (" + rootMessage(e) + ").";
 			}
-			String text = note;
-			SwingUtilities.invokeLater(() -> {
-				window.agentChanged();
-				window.showSystemMessage(text);
-			});
+			settingChanged(agentId, tau.ui.inspect.AgentSetting.LIMIT, saved, note, note);
 		}, "tau-agent-limit");
 		t.setDaemon(true);
 		t.start();
@@ -4725,19 +4759,17 @@ public final class Tau {
 		String name = displayNameFor(agentId);
 		Thread t = new Thread(() -> {
 			String note;
+			boolean saved = false;
 			try {
 				LinkedAgents.setAccepts(owner, agentId, who);
 				log.info("Linked agent '{}' now accepts {}", agentId, who);
 				note = "Who may message " + name + " is now: " + who.label.toLowerCase(java.util.Locale.ROOT) + ".";
+				saved = true;
 			} catch (Exception e) {
 				log.warn("Could not change who may message agent {}: {}", agentId, e.toString());
 				note = "Couldn't change who may message " + name + " (" + tau.ui.Problems.clean(LinkedAgents.reason(e)) + ").";
 			}
-			String text = note;
-			SwingUtilities.invokeLater(() -> {
-				window.agentChanged();
-				window.showSystemMessage(text);
-			});
+			settingChanged(agentId, tau.ui.inspect.AgentSetting.ACCEPTS, saved, note, note);
 		}, "tau-link-accepts");
 		t.setDaemon(true);
 		t.start();
@@ -4768,7 +4800,7 @@ public final class Tau {
 			}
 			String text = kept ? name + " has a new key, used from its next message."
 				: "Couldn't replace " + name + "'s key.";
-			SwingUtilities.invokeLater(() -> window.showSystemMessage(text));
+			settingChanged(agentId, tau.ui.inspect.AgentSetting.KEY, kept, text, text);
 		}, "tau-link-key");
 		t.setDaemon(true);
 		t.start();
@@ -4860,19 +4892,17 @@ public final class Tau {
 		String name = displayNameFor(change.agent());
 		Thread t = new Thread(() -> {
 			String note;
+			boolean saved = false;
 			try {
 				v.engine().findAdapter(TauAdapter.class).askAgain(Strings.create(did), change);
 				v.durable();
 				note = name + " asks you again before it may " + change.words() + ".";
+				saved = true;
 			} catch (RuntimeException e) {
 				log.warn("Could not take back that {} may always {}: {}", change.agent(), change.words(), e.toString());
 				note = "Couldn't change what " + name + " may do without asking (" + rootMessage(e) + ").";
 			}
-			String text = note;
-			SwingUtilities.invokeLater(() -> {
-				window.agentChanged();
-				window.showSystemMessage(text);
-			});
+			settingChanged(change.agent(), tau.ui.inspect.AgentSetting.PERMISSIONS, saved, note, note);
 		}, "tau-agent-permissions");
 		t.setDaemon(true);
 		t.start();
@@ -4889,20 +4919,18 @@ public final class Tau {
 		String name = displayNameFor(agentId);
 		Thread t = new Thread(() -> {
 			String note;
+			boolean saved = false;
 			try {
 				v.engine().findAdapter(TauAdapter.class).searchFreely(Strings.create(did), agentId, free);
 				v.durable();
 				log.info("Agent '{}' {} before it searches from a private chat", agentId, free ? "no longer asks" : "asks");
 				note = name + (free ? " searches the web without asking you first." : " asks you again before it searches from a private chat.");
+				saved = true;
 			} catch (RuntimeException e) {
 				log.warn("Could not change whether agent {} asks before it searches: {}", agentId, e.toString());
 				note = "Couldn't change what " + name + " may do without asking (" + rootMessage(e) + ").";
 			}
-			String text = note;
-			SwingUtilities.invokeLater(() -> {
-				window.agentChanged();
-				window.showSystemMessage(text);
-			});
+			settingChanged(agentId, tau.ui.inspect.AgentSetting.PERMISSIONS, saved, note, note);
 		}, "tau-agent-permissions");
 		t.setDaemon(true);
 		t.start();
@@ -4922,6 +4950,7 @@ public final class Tau {
 		boolean standard = agentId.equals(defaultAgentId());
 		Thread t = new Thread(() -> {
 			String note;
+			boolean saved = false;
 			try {
 				changeRights(v, did, agentId, standard, wasUnrestricted, chosen);
 				// One that was Unrestricted holds none of its connections' grants yet.
@@ -4929,15 +4958,12 @@ public final class Tau {
 				v.durable();
 				log.info("Agent '{}' has changed permissions: {}", agentId, chosen);
 				note = "Changed what " + name + " may do.";
+				saved = true;
 			} catch (Exception e) {
 				log.warn("Could not change the permissions of agent {}: {}", agentId, e.toString());
 				note = "Couldn't change " + name + "'s permissions (" + rootMessage(e) + ").";
 			}
-			String text = note;
-			SwingUtilities.invokeLater(() -> {
-				window.agentChanged();
-				window.showSystemMessage(text);
-			});
+			settingChanged(agentId, tau.ui.inspect.AgentSetting.PERMISSIONS, saved, note, note);
 		}, "tau-agent-permissions");
 		t.setDaemon(true);
 		t.start();
@@ -4984,6 +5010,7 @@ public final class Tau {
 	/** The work of {@link #setAgentPermissions}, on its own thread. */
 	private void changePermissions(Venue c, String agentId, String name, boolean unrestricted) {
 		String note;
+		boolean saved = false;
 		try {
 			EmbeddedVenue v = venue;
 			String less = unrestricted ? keptToLess(v.agentRecord(secretsDID(v), agentId)) : null;
@@ -5003,15 +5030,12 @@ public final class Tau {
 			note = unrestricted
 				? name + " is Unrestricted: its deletes and overwrites won't ask you first."
 				: name + " now uses the scoped set: overwrites and deletes ask you first.";
+			saved = true;
 		} catch (Exception e) {
 			log.warn("Could not change the permissions of agent {}: {}", agentId, e.toString());
 			note = "Couldn't change " + name + "'s permissions (" + rootMessage(e) + ").";
 		}
-		String text = note;
-		SwingUtilities.invokeLater(() -> {
-			window.agentChanged();
-			window.showSystemMessage(text);
-		});
+		settingChanged(agentId, tau.ui.inspect.AgentSetting.PERMISSIONS, saved, note, note);
 	}
 
 	/**
@@ -5053,6 +5077,15 @@ public final class Tau {
 			tau.chat.SetupDefaults.instructing(instructions, configured)));
 	}
 
+	/** The work of {@link #setAgentInstructions(String, String, String)}; false, with nothing written, when they have changed since {@code from}. */
+	static boolean changeInstructions(Venue client, EmbeddedVenue v, String did, String agentId, String from, String instructions,
+			String configured) throws Exception {
+		ACell held = convex.core.lang.RT.getIn(v.runningRecord(did, agentId), covia.api.Fields.CONFIG, "systemPrompt"); // as its page reads it
+		if (!java.util.Objects.equals(from, (held == null) ? null : held.toString())) return false;
+		setAgentInstructions(client, agentId, instructions, configured);
+		return true;
+	}
+
 	/**
 	 * Merges {@code change}, made on its page while it was configured as
 	 * {@code from}, into an agent's configuration, off the event thread, and
@@ -5066,19 +5099,20 @@ public final class Tau {
 		String name = displayNameFor(agentId);
 		Thread t = new Thread(() -> {
 			String note;
+			boolean saved = false;
 			List<String> warnings = List.of();
 			try {
 				warnings = changeSetup(c, v, did, agentId, from, change);
 				log.info("Agent '{}' has a changed setup: {}", agentId, change.getKeys());
-				note = "Changed " + name + "'s setup, from its next turn.";
+				note = "Changed " + name + "'s setup, from its next message.";
+				saved = true;
 			} catch (Exception e) {
 				log.warn("Could not change the setup of agent {}: {}", agentId, e.toString());
 				note = "Couldn't change " + name + "'s setup (" + rootMessage(e) + ").";
 			}
-			String text = note, check = String.join("\n\n", warnings);
+			settingChanged(agentId, tau.ui.inspect.AgentSetting.of(change), saved, note, saved ? usedNext(name) : note);
+			String check = String.join("\n\n", warnings);
 			SwingUtilities.invokeLater(() -> {
-				window.agentChanged();
-				window.showSystemMessage(text);
 				if (!check.isEmpty()) tau.ui.components.Dialogs.warn(window, "Changed setup",
 					tau.ui.components.Dialogs.message("Saved, but check " + name + "'s setup", check));
 			});
@@ -5124,19 +5158,17 @@ public final class Tau {
 		String name = displayNameFor(agentId);
 		Thread t = new Thread(() -> {
 			String note;
+			boolean saved = false;
 			try {
 				restoreAgentPart(c, agentId, part);
 				log.info("Agent '{}' follows Tau's {} again", agentId, part.key);
-				note = name + " now follows " + APP_NAME + "'s default for \"" + part.label + "\", from its next turn.";
+				note = name + " now follows " + APP_NAME + "'s default for \"" + part.label + "\", from its next message.";
+				saved = true;
 			} catch (Exception e) {
 				log.warn("Could not restore {} of agent {}: {}", part.key, agentId, e.toString());
 				note = "Couldn't change \"" + part.label + "\" for " + name + " (" + rootMessage(e) + ").";
 			}
-			String text = note;
-			SwingUtilities.invokeLater(() -> {
-				window.agentChanged();
-				window.showSystemMessage(text);
-			});
+			settingChanged(agentId, tau.ui.inspect.AgentSetting.of(part), saved, note, note);
 		}, "tau-agent-setup");
 		t.setDaemon(true);
 		t.start();
@@ -5679,7 +5711,7 @@ public final class Tau {
 	 */
 	public void onWindowClosing() {
 		if (keepInTray() && tray != null) hideToTray();
-		else exit();
+		else quit();
 	}
 
 	/** Minimise: to the tray when enabled and available, otherwise the usual taskbar minimise. */
@@ -6359,6 +6391,17 @@ public final class Tau {
 			window.setVisible(false);
 		}
 		if (unlockDialog != null) unlockDialog.dispose();
+	}
+
+	/** Ends Tau at the owner's word, unless they stay with changes they have not saved. From any thread. */
+	public void quit() {
+		SwingUtilities.invokeLater(() -> {
+			if (window != null && !locked && !window.leaveEdits()) {
+				showWindow(); // where the words are
+				return;
+			}
+			exit();
+		});
 	}
 
 	/** Stops the venue (flushing its state) and ends the process. */

@@ -54,7 +54,8 @@ public final class AgentModelForm extends JPanel {
 	private final Predicate<String> hasKey;
 	private final ModelSelector models = new ModelSelector();
 	private final JRadioButton follow = new JRadioButton(), own = new JRadioButton("A model of its own");
-	private final SelectableText key = SelectableText.description(" ").small().wrapAt(420);
+	private final SelectableText reach, key = new SelectableText(" ").wrapAt(400);
+	private final JPanel pays;
 	private final JLabel problem = Labels.small(" ", Styles.ERROR);
 
 	/** {@code hasKey}: whether the owner's key for a provider, by id, is stored. */
@@ -63,7 +64,9 @@ public final class AgentModelForm extends JPanel {
 		this.subject = subject;
 		this.hasKey = hasKey;
 		setOpaque(false);
-		add(SelectableText.description(reach(subject)).small().wrapAt(420), "wmin 0");
+		reach = Styles.classes(new SelectableText(reach(subject)).wrapAt(420), Styles.STRONG);
+		add(reach, "wmin 0");
+		add(SelectableText.description(rest(subject)).small().wrapAt(420), "wmin 0, gaptop -4, gapbottom 4");
 		boolean mayFollow = subject.defaultOp() != null;
 		if (mayFollow) {
 			follow.setText("Your default, " + Providers.shortLabel(subject.defaultOp()));
@@ -87,17 +90,25 @@ public final class AgentModelForm extends JPanel {
 		if (now == null || !now.equals(models.selectedModelOp())) models.modelField().setSelectedItem(null);
 		models.addSelectionListener(this::changed);
 		add(models, mayFollow ? "gapleft 22" : "");
-		add(key, "wmin 0");
+		pays = new JPanel(new MigLayout("insets 0, fillx, gapx 8", "[][grow,fill]", ""));
+		pays.setOpaque(false);
+		pays.add(Labels.icon(tau.ui.components.Lucide.icon("key-round", 16, tau.ui.components.Theme::muted)), "aligny top, gaptop 1");
+		pays.add(key, "wmin 0");
+		add(pays, "wmin 0, gaptop 4");
 		add(problem);
 		changed();
 	}
 
-	/** Who changes, and who does not. */
+	/** Who changes. */
 	private static String reach(Subject s) {
+		return "Only " + s.name() + " changes"
+			+ (s.followers().isEmpty() ? "" : ", with the agents that follow it: " + String.join(", ", s.followers())) + ".";
+	}
+
+	/** What it uses now, and who does not change. */
+	private static String rest(Subject s) {
 		return (s.now().op() == null ? "" : s.name() + " uses " + Providers.shortLabel(s.now().op()) + " now. ")
-			+ "Only " + s.name() + " changes"
-			+ (s.followers().isEmpty() ? "" : ", with the agents that follow it (" + String.join(", ", s.followers()) + ")")
-			+ ". Your default model and your other agents stay as they are."
+			+ "Your default model and your other agents stay as they are."
 			+ (s.stranded().isEmpty() ? "" : " " + s.name() + " made " + String.join(", ", s.stranded())
 				+ " for the model it uses now: they can't use that model once " + s.name() + " has another, until it changes theirs too.");
 	}
@@ -106,9 +117,17 @@ public final class AgentModelForm extends JPanel {
 		boolean chooses = !follow.isSelected();
 		models.setEnabled(chooses);
 		String op = chosen();
-		key.setText((op == null) ? " " : "Key: " + (subject.now().keepsKey(op) ? subject.now().keyWords()
-			: AgentModel.sharedKey(op)) + ".");
+		pays.setVisible(op != null);
+		key.setText((op == null) ? " " : pays(op));
 		problem.setText(" ");
+	}
+
+	/** Whose key pays for {@code op}, as a sentence. */
+	private String pays(String op) {
+		if (subject.now().keepsKey(op)) return "Uses a" + subject.now().keyWords().substring(1) + ".";
+		String shared = AgentModel.sharedKey(op);
+		if (shared.startsWith("Your ")) return "Uses your " + shared.substring(5) + ".";
+		return shared.equals("None needed") ? "Needs no key." : "Key: " + shared + ".";
 	}
 
 	/** The model the form is on now; null while none is chosen. */
@@ -137,6 +156,14 @@ public final class AgentModelForm extends JPanel {
 		if (follow.isSelected()) return follows ? null : new Choice(null);
 		String op = chosen();
 		return (!follows && op.equals(subject.now().op())) ? null : new Choice(op);
+	}
+
+	SelectableText reach() {
+		return reach;
+	}
+
+	SelectableText key() {
+		return key;
 	}
 
 	ModelSelector models() {

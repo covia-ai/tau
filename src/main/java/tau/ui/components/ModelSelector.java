@@ -163,7 +163,7 @@ public final class ModelSelector extends JPanel {
 			suggested = null; // a choice in force, even when it is the model Tau would suggest
 			Providers.Model current = listed(modelId);
 			if (current == null) {
-				current = new Providers.Model(modelId, modelId);
+				current = new Providers.Model(modelId, Providers.nameOf(selected, modelId));
 				((DefaultComboBoxModel<Providers.Model>) model.getModel()).addElement(current);
 			}
 			model.setSelectedItem(current);
@@ -413,12 +413,13 @@ public final class ModelSelector extends JPanel {
 		}
 	}
 
-	/** The label the provider itself gave this id, or the id. */
+	/** The label the provider itself gave this id, or the name the id makes. */
 	private String listedLabel(String providerId, String modelId) {
 		for (Providers.Model m : providerLists.getOrDefault(providerId, List.of())) {
 			if (m.id().equals(modelId)) return m.label();
 		}
-		return modelId;
+		Providers.Provider p = Providers.byId(providerId);
+		return (p == null) ? modelId : Providers.nameOf(p, modelId);
 	}
 
 	/** The model in the list with this id, or null. */

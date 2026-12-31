@@ -76,6 +76,41 @@ public final class Buttons {
 		return Styles.classes(toolbar(new Labelled(null)), Styles.SMALL);
 	}
 
+	/**
+	 * A compact control that shows a choice and opens it to be changed, as the
+	 * chat's model does: a {@link #toolbar} control with the arrow a drop-down
+	 * has after its text, so it reads as something to press.
+	 */
+	public static JButton opens() {
+		return Styles.classes(toolbar(new Opens()), Styles.SMALL);
+	}
+
+	/** A {@link Labelled} button with an arrow after its text, stronger under the pointer. */
+	@SuppressWarnings("serial")
+	private static final class Opens extends Labelled {
+		private static final int ARROW = 12, GAP = 4;
+		private final Icon arrow = Lucide.icon("chevron-down", ARROW,
+			() -> (getModel().isRollover() || isFocusOwner()) ? Theme.foreground() : Theme.muted());
+
+		Opens() {
+			super(null);
+			setHorizontalAlignment(LEADING);
+		}
+
+		@Override
+		public Dimension getPreferredSize() {
+			Dimension d = super.getPreferredSize();
+			return new Dimension(d.width + UIScale.scale(GAP + ARROW), d.height);
+		}
+
+		@Override
+		protected void paintComponent(java.awt.Graphics g) {
+			super.paintComponent(g);
+			int end = getWidth() - Math.max(getInsets().right, UIScale.scale(GAP));
+			arrow.paintIcon(this, g, end - arrow.getIconWidth(), (getHeight() - arrow.getIconHeight()) / 2);
+		}
+	}
+
 	/** A filter on the current view. Use a ButtonGroup for mutually exclusive choices. */
 	public static JToggleButton filter(String text, boolean selected) {
 		return toolbar(new Filter(text, selected));
@@ -191,7 +226,7 @@ public final class Buttons {
 
 	/**
 	 * An action inside the app: a small outlined button that acts on the
-	 * press, like the app's other navigation (Change permissions, Open
+	 * press, like the app's other navigation (Change tools, Open
 	 * Connections, Replace token…, Show in Jobs).
 	 */
 	public static PressButton action(String text, Runnable action) {
@@ -302,7 +337,7 @@ public final class Buttons {
 
 	/** A button named for a screen reader by its text, or by its tooltip when it shows only an icon. */
 	@SuppressWarnings("serial")
-	static final class Labelled extends JButton {
+	static class Labelled extends JButton {
 		Labelled(String text) {
 			super(text);
 		}

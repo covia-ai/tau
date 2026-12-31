@@ -157,6 +157,17 @@ class ModelSelectorTest {
 		assertEquals("gpt-invented", String.valueOf(convex.core.lang.RT.getIn(config, "model")));
 	}
 
+	/** The list names a model in words also when only its id is known: in force, or from the venue's catalogue. */
+	@Test
+	void aModelKnownOnlyByItsIdIsListedByAName() {
+		ModelSelector s = new ModelSelector();
+		s.selectModelOp("v/models/openai/gpt-withdrawn");
+		assertEquals("GPT Withdrawn", s.selectedModel().label());
+		s.offer(Map.of("openai", List.of("gpt-withdrawn", "gpt-9-1-mini")));
+		assertEquals("GPT 9.1 Mini", s.modelField().getItemAt(ids(s.modelField()).indexOf("gpt-9-1-mini")).label());
+		assertEquals("v/models/openai/gpt-withdrawn", s.selectedModelOp(), "a name changes nothing that runs");
+	}
+
 	@Test
 	void theProvidersListKeepsAWithdrawnOrTypedChoiceAndOutlastsTheCatalogue() {
 		ModelSelector s = new ModelSelector();

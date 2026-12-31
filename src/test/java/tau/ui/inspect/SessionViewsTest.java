@@ -2,6 +2,8 @@ package tau.ui.inspect;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -100,6 +102,111 @@ class SessionViewsTest {
 		});
 	}
 
+	/** While the owner writes on an agent's page, nothing that happens to the agent, and no way out, takes the words. */
+	@Test
+	void wordsBeingWrittenStayUntilTheOwnerLeavesThem() throws Exception {
+		SwingUtilities.invokeAndWait(() -> {
+			Idle host = new Idle();
+			SessionViews views = new SessionViews(new ChatPanel(), host);
+			boolean[] leave = { false };
+			int[] asked = { 0 };
+			views.discard = name -> {
+				asked[0]++;
+				return leave[0];
+			};
+			views.setTabsVisible(true);
+			views.setAgent("a");
+			views.select(View.AGENT);
+			views.showAgent("a", host.agentVersion, AgentCardsTest.scout(), null, true);
+			AgentCards cards = views.agentCards();
+			assertTrue(views.leaveEdits(), "nothing is being written");
+			cards.edit();
+			cards.editor().text().append(" More.");
+
+			views.agentChanged();
+			views.showAgent("a", host.agentVersion, AgentCardsTest.scout(), null, true);
+			assertSame(cards, views.agentCards(), "the page stays as it is");
+			views.agentChanged();
+			views.showAgent("a", host.agentVersion, null, null, false);
+			assertSame(cards, views.agentCards(), "and when the agent can't be read");
+			views.settingChanged("a", AgentSetting.MODEL, true, "Saved.");
+			assertTrue(cards.editing());
+
+			views.select(View.CONTEXT);
+			assertEquals(View.AGENT, views.front(), "the owner stayed");
+			assertEquals(1, asked[0]);
+			assertFalse(views.leaveEdits());
+			views.setInspectorDocked(true);
+			views.setInspectorDocked(false);
+			views.setTabsVisible(false);
+			views.setTabsVisible(true);
+			assertTrue(cards.editing(), "a window changing shape and a visit to Home are not leaving");
+			assertEquals(2, asked[0]);
+
+			views.select(View.AGENT);
+			views.settingChanged("a", AgentSetting.INSTRUCTIONS, false, "It didn't go through.");
+			assertTrue(cards.editing());
+			views.settingChanged("a", AgentSetting.INSTRUCTIONS, true, "Saved.");
+			assertFalse(cards.editing());
+			views.agentChanged();
+			views.showAgent("a", host.agentVersion, AgentCardsTest.scout(), null, true);
+			assertNotSame(cards, views.agentCards(), "saved, it shows what is kept");
+
+			AgentCards next = views.agentCards();
+			next.edit();
+			next.editor().text().append(" More.");
+			leave[0] = true;
+			views.select(View.CONTEXT);
+			assertEquals(View.CONTEXT, views.front());
+			assertFalse(next.editing());
+		});
+	}
+
+	/** The agent can be read again before word comes that the save went through: the page follows that reading all the same. */
+	@Test
+	void aSaveHeardOfAfterTheReadingShowsIt() throws Exception {
+		SwingUtilities.invokeAndWait(() -> {
+			Idle host = new Idle();
+			SessionViews views = new SessionViews(new ChatPanel(), host);
+			views.setTabsVisible(true);
+			views.setAgent("a");
+			views.select(View.AGENT);
+			views.showAgent("a", host.agentVersion, AgentCardsTest.scout(), null, true);
+			AgentCards cards = views.agentCards();
+			cards.edit();
+			cards.editor().text().append(" More.");
+			cards.editor().saveButton().doClick();
+			views.agentChanged();
+			views.showAgent("a", host.agentVersion, AgentCardsTest.scout(), null, true);
+			assertSame(cards, views.agentCards());
+			int read = host.agentVersion;
+			views.settingChanged("a", AgentSetting.INSTRUCTIONS, true, "Saved.");
+			assertFalse(cards.editing());
+			assertTrue(host.agentVersion > read, "read again, whoever else asks");
+			views.showAgent("a", host.agentVersion, AgentCardsTest.scout(), null, true);
+			assertNotSame(cards, views.agentCards());
+		});
+	}
+
+	/** Left without saving, the page is read again when the agent was read meanwhile. */
+	@Test
+	void whatWasReadMeanwhileShowsOnceTheEditorCloses() throws Exception {
+		SwingUtilities.invokeAndWait(() -> {
+			Idle host = new Idle();
+			SessionViews views = new SessionViews(new ChatPanel(), host);
+			views.setTabsVisible(true);
+			views.setAgent("a");
+			views.select(View.AGENT);
+			views.showAgent("a", host.agentVersion, AgentCardsTest.scout(), null, true);
+			views.agentCards().edit();
+			views.agentChanged();
+			views.showAgent("a", host.agentVersion, AgentCardsTest.scout(), null, true);
+			int read = host.agentVersion;
+			assertTrue(views.leaveEdits());
+			assertTrue(host.agentVersion > read);
+		});
+	}
+
 	/** A host that reads nothing, keeping the version of the last agent asked for. */
 	static final class Idle implements SessionViews.Host {
 		int agentVersion = -1;
@@ -114,7 +221,7 @@ class SessionViewsTest {
 		}
 
 		@Override
-		public void saveInstructions(String agentId, String instructions) {
+		public void saveInstructions(String agentId, String from, String instructions) {
 		}
 
 		@Override

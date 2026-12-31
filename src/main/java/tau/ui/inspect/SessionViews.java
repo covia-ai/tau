@@ -78,8 +78,11 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		/** Read what the agent is, answering through {@link #showAgent}. */
 		void loadAgent(String agentId, int version);
 
-		/** Give the agent new instructions, from its Agent tab. */
-		void saveInstructions(String agentId, String instructions);
+		/**
+		 * Give the agent new instructions, from its Agent tab, where they were
+		 * {@code from} when the owner began; answered through {@link #settingChanged}.
+		 */
+		void saveInstructions(String agentId, String from, String instructions);
 
 		/** Set how many tool steps the agent may take in one turn; null for the default. */
 		default void saveTurnLimit(String agentId, Long limit) {
@@ -322,6 +325,9 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 	/** Bind the live transcript and its subscription to this view's current agent. Event thread. */
 	public void bind(EmbeddedVenue venue, String owner, ChatSession session,
 			List<SessionHistory.Session> sessions) {
+		// The same agent of the same owner, bound again, as after a change of model: words being written on its page stay.
+		Component writing = owner.equals(account) && session.config().agentId().equals(agentId) && AgentInspector.editing(page())
+			? page() : null;
 		close();
 		this.session = session;
 		this.client = venue.clientAs(owner);
@@ -330,6 +336,10 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		host.sessionsChanged(sessions, sessionId);
 		String aid = session.config().agentId();
 		setAgent(aid);
+		if (writing != null) {
+			fill(slots.get(View.AGENT), (JComponent) writing);
+			unread = true;
+		}
 		agentRecord = () -> venue.agentRecord(owner, aid);
 		account = owner;
 		feed = new SessionFeed(owner, agentRecord, showing, this::updated);
@@ -659,14 +669,14 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 				}
 				if (docked) add(sideWrap, BorderLayout.EAST);
 			}
+			chosen = front;
+			inspected = page;
+			if (tabsVisible) {
+				if (docked) side.setSelectedComponent(slots.get(page));
+				select(front);
+			}
 		} finally {
 			rebuilding = false;
-		}
-		chosen = front;
-		inspected = page;
-		if (tabsVisible) {
-			if (docked) side.setSelectedComponent(slots.get(page));
-			select(front);
 		}
 		revalidate();
 		repaint();
@@ -703,12 +713,24 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 	}
 
 	private void onSelected() {
+		// Leaving the agent's page by a tab: the owner may stay with words they have not saved.
+		if (tabsVisible && !rebuilding && current() != View.AGENT && AgentInspector.editing(page()) && !leaveEdits()) {
+			rebuilding = true;
+			try {
+				if (docked) side.setSelectedComponent(slots.get(View.AGENT));
+				else tabs.setSelectedComponent(slots.get(View.AGENT));
+			} finally {
+				rebuilding = false;
+			}
+			return;
+		}
 		if (tabsVisible && !rebuilding) {
 			chosen = front();
 			View page = docked ? beside() : chosen;
 			if (page != View.CHAT) inspected = page;
 		}
 		View v = current();
+		if (v != View.AGENT && !rebuilding) outcome = null;
 		if (v == View.AGENT) readAgent();
 		else if (v.perSession()) readSession();
 	}
@@ -738,6 +760,8 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		this.agentId = agentId;
 		if (agentId != null && !agentId.equals(toPermissions)) toPermissions = null; // asked of another agent
 		agentVersion++;
+		outcome = null;
+		unread = false;
 		noteAgent((agentId == null) ? SessionViews::noAgent : SessionViews::reading);
 		if (current() == View.AGENT) readAgent();
 	}
@@ -746,6 +770,63 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 	public void agentChanged() {
 		agentVersion++;
 		if (current() == View.AGENT) readAgent();
+	}
+
+	/** What came of the owner's last change on the agent's page. */
+	private record Outcome(AgentSetting setting, boolean saved, String text) {
+	}
+
+	/** Said beside its setting on every reading, until the next change, another agent or another tab. */
+	private Outcome outcome;
+
+	/** The owner changed {@code setting} of an agent, or couldn't: its page says {@code text} beside it, now and when read again. */
+	public void settingChanged(String agentId, AgentSetting setting, boolean saved, String text) {
+		if (!Objects.equals(agentId, this.agentId)) return;
+		if (setting == AgentSetting.INSTRUCTIONS && AgentInspector.editing(page())) {
+			AgentInspector.said((JComponent) page(), setting, saved, text); // which closes the editor, once saved
+			if (!saved) return;
+		}
+		if (current() != View.AGENT) return;
+		outcome = new Outcome(setting, saved, text);
+		sayOutcome();
+	}
+
+	/** Asks whether to leave unsaved changes to an agent's instructions; for tests to answer. */
+	java.util.function.Predicate<String> discard = name -> Dialogs.confirm(this, "Unsaved changes",
+		"Your changes to how " + name + " works are not saved. Leave without saving them?", "Leave");
+	/** Whether the agent was read while its page was being edited, so the page shows less than was read. */
+	private boolean unread;
+
+	/** What the Agent tab shows, or null. */
+	private Component page() {
+		JPanel slot = slots.get(View.AGENT);
+		return (slot.getComponentCount() > 0) ? slot.getComponent(0) : null;
+	}
+
+	/** The cards of the agent's page, for tests. */
+	AgentCards agentCards() {
+		return AgentInspector.cards((JComponent) page());
+	}
+
+	/** The owner stopped editing without saving: what was read meanwhile is read again, to be shown. */
+	private void edited() {
+		if (!unread) return;
+		unread = false;
+		agentChanged();
+	}
+
+	/**
+	 * Whether the agent's page may go: true when nothing on it is unsaved, or
+	 * the owner says to leave what is, which closes the editor.
+	 */
+	public boolean leaveEdits() {
+		return !(page() instanceof JComponent page) || !AgentInspector.editing(page) || AgentInspector.cards(page).stopEditing();
+	}
+
+	private void sayOutcome() {
+		if (outcome != null && page() instanceof JComponent page) {
+			AgentInspector.said(page, outcome.setting(), outcome.saved(), outcome.text());
+		}
 	}
 
 	private void readSession() {
@@ -805,23 +886,34 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 			boolean editable, String beside) {
 		if (!Objects.equals(agentId, this.agentId) || version != agentVersion) return;
 		agentShown = version;
-		if (info == null) noteAgent(() -> unreadable("Couldn't read this agent"));
+		if (info == null) {
+			if (AgentInspector.editing(page())) unread = true;
+			else noteAgent(() -> unreadable("Couldn't read this agent"));
+		}
 		else {
 			JPanel slot = slots.get(View.AGENT);
-			java.awt.Component before = (slot.getComponentCount() > 0) ? slot.getComponent(0) : null;
+			java.awt.Component before = page();
 			JComponent now = AgentInspector.isLinked(info)
 				? AgentInspector.linkedView(info, call, () -> host.stopAgent(agentId), new AgentInspector.LinkActions(
 					who -> host.setLinkAccepts(agentId, who), secret -> host.replaceLinkKey(agentId, secret)))
 				: AgentInspector.view(info, call,
-				editable ? text -> host.saveInstructions(agentId, text) : null,
+				editable ? (from, text) -> host.saveInstructions(agentId, from, text) : null,
 				() -> host.stopAgent(agentId),
 				(info.standard() || editable) ? new AgentInspector.Choice(unrestricted -> host.setUnrestricted(agentId, unrestricted),
 					beside, editable ? (wide, chosen) -> host.setRights(agentId, wide, chosen) : null) : null,
 				host::askAgain, limit -> host.saveTurnLimit(agentId, limit), () -> host.changeModel(agentId),
 				part -> host.restorePart(agentId, part), free -> host.searchFreely(agentId, free),
 				editable ? (from, change) -> host.changeSetup(agentId, from, change) : null);
-			fill(slot, now);
-			AgentInspector.keepPlace(before, now);
+			AgentInspector.cards(now).whileEditing(discard, this::edited);
+			if (AgentInspector.editing(before)) {
+				// Left as it is while the owner writes on it; the rest of this reading shows once they are done.
+				AgentInspector.refreshHeader((JComponent) before, now);
+				unread = true;
+			} else {
+				fill(slot, now);
+				sayOutcome();
+				AgentInspector.keepPlace(before, now);
+			}
 		}
 		// Answered either way: a reading that couldn't be made leaves no scroll for a later opening.
 		boolean reveal = agentId.equals(toPermissions) && info != null;
