@@ -126,6 +126,36 @@ class PeersPhaseTest {
 		});
 	}
 
+	@Test
+	void theTrackButtonStopsWhateverIsTrackedThenTracksYou() throws Exception {
+		SwingUtilities.invokeAndWait(() -> {
+			String home = "did:web:home.example", you = home + ":u:sam";
+			var agents = List.of(new tau.peers.HomePeers.Agent("scout", "Scout", "RUNNING"));
+			var graph = new PeerGraph(tau.peers.HomePeers.of(home, "Home", "Operator", agents, you, "Sam", agents, null));
+			var screen = new PeersScreen(new tau.peers.PeerSource() {
+				@Override public PeerGraph graph() { return graph; }
+				@Override public AutoCloseable onChange(Runnable r) { return () -> { }; }
+			}, () -> graph, MapSettingsStore::memory, PeersScreen.Actions.NONE);
+			screen.reload();
+			SolarMap map = find(screen, SolarMap.class);
+			map.track(home);
+			JButton track = tipped(screen, "Stop tracking");
+			track.doClick(0);
+			org.junit.jupiter.api.Assertions.assertNull(map.tracking(), "it stops, as it says");
+			org.junit.jupiter.api.Assertions.assertEquals("Track your planet", track.getToolTipText());
+			track.doClick(0);
+			org.junit.jupiter.api.Assertions.assertEquals(you, map.tracking());
+		});
+	}
+
+	private static JButton tipped(Container c, String tip) {
+		for (Component k : c.getComponents()) {
+			if (k instanceof JButton b && tip.equals(b.getToolTipText())) return b;
+			if (k instanceof Container kc && tipped(kc, tip) != null) return tipped(kc, tip);
+		}
+		return null;
+	}
+
 	private static <T extends Component> T find(Container parent, Class<T> type) {
 		for (Component c : parent.getComponents()) {
 			if (type.isInstance(c)) return type.cast(c);

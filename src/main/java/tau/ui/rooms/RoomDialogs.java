@@ -1,7 +1,9 @@
 package tau.ui.rooms;
 
 import java.awt.Component;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import javax.swing.JCheckBox;
 import javax.swing.JPanel;
@@ -32,16 +34,36 @@ final class RoomDialogs {
 		form.add(read, "split 2");
 		form.add(post);
 		form.add(Labels.small("Public access applies to anyone who can reach this Home."), "skip, wmin 0");
-		while (Dialogs.choose(parent, heading, form, create ? "Create room" : "Save", "Cancel")) {
+		save(() -> Dialogs.choose(parent, heading, form, create ? "Create room" : "Save", "Cancel"), title::getText, () -> {
 			String name = title.getText().strip(), text = description.getText();
-			if (name.isEmpty()) {
-				Dialogs.warn(parent, heading, "Give the room a name.");
+			boolean anyoneReads = read.isSelected(), anyonePosts = post.isSelected();
+			return () -> create ? rooms.create(name, text, anyoneReads, anyonePosts)
+				: rooms.update(room.id(), name, text, anyoneReads, anyonePosts);
+		}, updated -> made.accept(updated.id()), why -> Dialogs.warn(parent, heading, why), parent::isShowing);
+	}
+
+	/**
+	 * Asks with a form until it is cancelled or what it holds is saved. A save
+	 * that fails says why and asks again, with what was typed still in the
+	 * form, unless the room has gone or its owner has left the screen.
+	 *
+	 * @param accepted shows the form; false when it is cancelled
+	 * @param call     reads the form, on the event thread, into the call to make off it
+	 */
+	static void save(BooleanSupplier accepted, Supplier<String> name, Supplier<Background.Call<Rooms.Room>> call,
+			Consumer<Rooms.Room> saved, Consumer<String> warn, BooleanSupplier stillHere) {
+		while (accepted.getAsBoolean()) {
+			if (name.get().isBlank()) {
+				warn.accept("Give the room a name.");
 				continue;
 			}
-			boolean anyoneReads = read.isSelected(), anyonePosts = post.isSelected();
-			Background.run("tau-room-edit", () -> create ? rooms.create(name, text, anyoneReads, anyonePosts)
-				: rooms.update(room.id(), name, text, anyoneReads, anyonePosts),
-				updated -> made.accept(updated.id()), e -> Dialogs.warn(parent, heading, words(e)));
+			Background.run("tau-room-edit", call.get(), saved, e -> {
+				if (!stillHere.getAsBoolean()) return;
+				warn.accept(words(e));
+				if (Rooms.failure(e).kind() != Rooms.Kind.GONE && stillHere.getAsBoolean()) {
+					save(accepted, name, call, saved, warn, stillHere);
+				}
+			});
 			return;
 		}
 	}

@@ -75,6 +75,9 @@ public final class RecordScreen extends JPanel {
 	/** The filter's name, on its button and in the words above the table. */
 	public static final String LEFT_FILTER = "Left this computer";
 	static final String NOTHING_LEFT = "Nothing has left this computer in this period.";
+	/** Said until the first answer, so nothing is claimed before the records have been read. */
+	static final String READING_LEFT = "Reading what has left this computer…";
+	static final String LEFT_UNREAD = "Couldn't read what left just now. Nothing was changed; it reads again on the next update.";
 
 	public interface Host {
 		void openInJobs(String jobId);
@@ -126,6 +129,8 @@ public final class RecordScreen extends JPanel {
 	/** Every step read that left, before the chosen hour narrows them. */
 	private List<tau.Departures.Step> allLeft = List.of();
 	private int leftGeneration;
+	/** Whether the steps that left have been read since this principal's Record opened, and whether the last read failed. */
+	private boolean leftRead, leftUnread;
 	private final JLabel state = Labels.small(" ");
 	private final HourStrip hours = new HourStrip();
 	/** The quiet row that shows or hides the hour strip: closed until opened, and remembered. */
@@ -307,7 +312,8 @@ public final class RecordScreen extends JPanel {
 		host.departures().whenComplete((steps, failure) -> SwingUtilities.invokeLater(() -> {
 			if (gen != leftGeneration) return;
 			if (failure != null) {
-				state.setText("Couldn't read what left just now. Nothing was changed; it reads again on the next update.");
+				leftUnread = true;
+				applyHour();
 				return;
 			}
 			setLeft(steps);
@@ -317,6 +323,8 @@ public final class RecordScreen extends JPanel {
 	/** Replace the steps that left: for the reader, and for tests. The chosen hour, if any, still narrows them. */
 	public void setLeft(List<tau.Departures.Step> steps) {
 		allLeft = List.copyOf(steps);
+		leftRead = true;
+		leftUnread = false;
 		applyHour();
 	}
 
@@ -340,6 +348,8 @@ public final class RecordScreen extends JPanel {
 		// The filtered table has a separate read that can complete after a principal switch.
 		leftGeneration++;
 		allLeft = List.of();
+		leftRead = false;
+		leftUnread = false;
 		setRows(List.of());
 	}
 
@@ -418,7 +428,7 @@ public final class RecordScreen extends JPanel {
 		showingBar.setVisible(h >= 0);
 		showing.setText(h >= 0 ? "Showing " + HourStrip.span(h) + " only ·" : " ");
 		if (left.isSelected()) {
-			state.setText(leftShown.isEmpty() ? NOTHING_LEFT
+			state.setText(leftUnread ? LEFT_UNREAD : !leftRead ? READING_LEFT : leftShown.isEmpty() ? NOTHING_LEFT
 				: leftShown.size() + (leftShown.size() == 1 ? " step" : " steps") + " left this computer"
 					+ (h >= 0 ? " from " + HourStrip.span(h) : "") + " · read from the venue's records on this computer");
 		} else if (all.isEmpty()) state.setText("Nothing recorded yet. Every job your agents run appears here.");

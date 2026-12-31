@@ -71,6 +71,9 @@ public final class SecretsPanel extends SettingsPage {
 	private final JPasswordField valueField = Fields.secret(new JPasswordField(24));
 	/** Bumped on every rebuild so a slow reveal never lands on replaced rows. */
 	private long version;
+	private final ShownSecrets shownValues = new ShownSecrets(this);
+	/** Puts a value on the clipboard, for a minute; for tests to watch. */
+	java.util.function.Consumer<String> toClipboard = Clipboard::copySecret;
 
 	public SecretsPanel(Host host) {
 		super("Save secret");
@@ -138,6 +141,7 @@ public final class SecretsPanel extends SettingsPage {
 	public void refresh(List<String> names) {
 		shown = List.copyOf(names);
 		version++;
+		shownValues.clear();
 		rows.removeAll();
 		if (names.isEmpty()) {
 			rows.add(Labels.small("No secrets stored yet."), "span 5");
@@ -156,6 +160,7 @@ public final class SecretsPanel extends SettingsPage {
 		session++;
 		shown = List.of();
 		version++;
+		shownValues.clear();
 		rows.removeAll();
 		rows.revalidate();
 		rows.repaint();
@@ -172,19 +177,34 @@ public final class SecretsPanel extends SettingsPage {
 		SelectableText value = new SelectableText(MASK).mono().muted();
 		EyeButton eye = new EyeButton("Show the value (asks for your passphrase)", "Hide the value", 16);
 		JButton copy = Buttons.icon(Lucide.icon("copy", 16, Theme::muted),
-			"Copy the value (asks for your passphrase while it is hidden)");
+			"Copy the value (asks for your passphrase while it is hidden); the clipboard is cleared after "
+			+ Clipboard.SECRET_SECONDS + " seconds");
 		JButton forget = Buttons.danger("Forget");
 		forget.setToolTipText("Remove this secret from the store");
 		final String[] revealed = { null };
 
+		Runnable mask = () -> {
+			revealed[0] = null;
+			value.setText(MASK);
+			eye.setShown(false);
+		};
+		shownValues.add(() -> {
+			if (revealed[0] == null) return;
+			mask.run();
+			clearNote(); // which says it is shown
+		});
+
 		eye.addActionListener(e -> {
 			if (revealed[0] != null) {
-				revealed[0] = null;
-				value.setText(MASK);
-				eye.setShown(false);
+				mask.run();
 				return;
 			}
+			int visit = shownValues.visit();
 			fetchGated(name, "reveal", eye, secret -> {
+				if (visit != shownValues.visit()) {
+					clearNote();
+					return;
+				}
 				revealed[0] = secret;
 				value.setText(secret);
 				eye.setShown(true);
@@ -193,13 +213,14 @@ public final class SecretsPanel extends SettingsPage {
 		});
 		copy.addActionListener(e -> {
 			if (revealed[0] != null) {
-				Clipboard.copy(revealed[0], copy);
+				toClipboard.accept(revealed[0]);
+				Toast.copied(copy);
 				return;
 			}
 			// Copy without showing: the same gate, but the value goes straight
 			// to the clipboard and stays masked on screen.
 			fetchGated(name, "copy", copy, secret -> {
-				Clipboard.copy(secret);
+				toClipboard.accept(secret);
 				clearNote();
 				Toast.show(copy, "Copied without revealing it", "check", Tone.SUCCESS);
 			});

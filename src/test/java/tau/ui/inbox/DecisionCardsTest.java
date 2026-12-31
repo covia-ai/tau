@@ -83,6 +83,81 @@ class DecisionCardsTest {
 		assertEquals(List.of("r1 {ok=false}"), answered);
 	}
 
+	/** One card offering a grant with its yes, as the form that answers it; {@link #grants} holds what each answer sent. */
+	private RequestForm offeringAGrant() {
+		Inbox.Ask ask = new Inbox.Ask("ok", "approval", "Read the notes?", true, false, List.of(),
+			List.of(new Inbox.Grant("w/notes", "crud/read", null)), List.of());
+		return new RequestForm(new Inbox.Request("r1", "did:a", "Scout", "Read your notes?", "Ready.", List.of(ask),
+			covia.grid.hitl.Hitl.OPEN.toString(), NOW, 0, null, null), new InboxScreen.Listener() {
+				@Override
+				public void onAnswer(Inbox.Request r, Inbox.Answer a) {
+					grants.add(a.answers() + " " + a.echoes().size());
+				}
+
+				@Override
+				public void onReject(Inbox.Request r, String reason) {
+					grants.add("rejected: " + reason);
+				}
+			});
+	}
+
+	private final List<String> grants = new ArrayList<>();
+
+	private static javax.swing.JCheckBox grantBox(java.awt.Container c) {
+		for (Component k : c.getComponents()) {
+			if (k instanceof javax.swing.JCheckBox b && b.getText().startsWith("Also grant")) return b;
+			if (k instanceof Container kc && grantBox(kc) != null) return grantBox(kc);
+		}
+		return null;
+	}
+
+	@Test
+	void aGrantBesideApproveCanBeTickedAndGoesOnlyWithAYes() {
+		RequestForm form = offeringAGrant();
+		var box = grantBox(form);
+		assertTrue(box.isEnabled(), "it can be ticked before Approve is pressed");
+		assertFalse(box.isSelected(), "and is never ticked for you");
+		form.answerButton.doClick(0);
+		form.setBusy(false); // not sent after all
+		assertTrue(box.isEnabled(), "still there to tick");
+		box.doClick(0);
+		form.declineButton.doClick(0);
+		form.setBusy(false);
+		form.answerButton.doClick(0);
+		assertEquals(List.of("{ok=true} 0", "{ok=false} 0", "{ok=true} 1"), grants);
+	}
+
+	@Test
+	void aCommentIsCarriedIntoTheReasonForRejecting() {
+		RequestForm form = offeringAGrant();
+		grantBox(form).doClick(0);
+		form.comment.setText("Not this week.\nAsk again on Monday. ");
+		List<String> began = new ArrayList<>();
+		form.askReason = start -> {
+			began.add(start);
+			return null;
+		};
+		form.rejectButton.doClick(0);
+		assertEquals(List.of("Not this week. Ask again on Monday."), began, "the reason starts from the comment");
+		assertEquals(List.of(), grants, "and nothing is sent when they think again");
+		assertEquals("Not this week.\nAsk again on Monday. ", form.comment.getText(), "the comment stays as written");
+		form.askReason = start -> start;
+		form.rejectButton.doClick(0);
+		assertEquals(List.of("rejected: Not this week. Ask again on Monday."), grants);
+	}
+
+	@Test
+	void aQuestionTauCannotAnswerOffersOnlyReject() {
+		Inbox.Ask yes = new Inbox.Ask("ok", "approval", "Go ahead?", true, false, List.of(), List.of(), List.of());
+		for (boolean required : new boolean[] { true, false }) {
+			Inbox.Ask token = new Inbox.Ask("key", "token", "Sign a token", required, false, List.of(), List.of(), List.of());
+			RequestForm form = new RequestForm(new Inbox.Request("r1", "did:a", "Scout", "Sign this?", "Ready.",
+				List.of(yes, token), covia.grid.hitl.Hitl.OPEN.toString(), NOW, 0, null, null), null);
+			assertEquals(!required, form.isAncestorOf(form.answerButton), "Answer, with the token required: " + required);
+			assertTrue(form.isAncestorOf(form.rejectButton));
+		}
+	}
+
 	private RequestForm offeringAlways() {
 		Inbox.Ask ok = new Inbox.Ask("ok", "approval", "Allow it?", false, false, List.of(), List.of(), List.of());
 		Inbox.Ask always = new Inbox.Ask(tau.OwnAsks.ALWAYS, "approval", "Always allow Tau to replace anything in notes",

@@ -361,7 +361,10 @@ the user can do or never stop on their own, sit behind *Show advanced
 options* with a warning and a confirmation, each login in a dialog of its own
 behind a second warning, and show at once only when a local login is already
 kept. A key or login copied from the page is cleared from the clipboard after
-a minute if nothing else was copied meanwhile. No scoped preset names Claude Code's tools; a preset that can
+a minute if nothing else was copied meanwhile, and so is a value copied from
+*Settings → Secrets*. A stored key or value that you show in either page's list
+is hidden again when you leave the page; one just made stays until you press
+*Done*. No scoped preset names Claude Code's tools; a preset that can
 hand the assistant work says beside it that the assistant can run commands.
 
 - **A login** is an Ed25519-signed bearer token for the current user or, as an

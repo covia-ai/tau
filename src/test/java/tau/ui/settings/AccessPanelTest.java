@@ -33,7 +33,7 @@ import tau.Tokens;
 @ReadsLook
 class AccessPanelTest {
 
-	private boolean keeping;
+	private boolean keeping, remembered;
 	private List<AccessPanel.Row> rows = List.of();
 	private volatile String made;
 	private final java.util.Map<Privilege, Privilege.Who> set = new java.util.concurrent.ConcurrentHashMap<>();
@@ -52,7 +52,7 @@ class AccessPanelTest {
 		public String newTokenKey(String name) { return "key"; }
 		public void revokeToken(String name) { }
 		public String revealTokenKey(String name, char[] passphrase) { return "key"; }
-		public char[] rememberedPassphrase() { return null; }
+		public char[] rememberedPassphrase() { return remembered ? "pass".toCharArray() : null; }
 		public String mintLogin(long seconds, boolean asOperator) { return "jwt"; }
 		public boolean keepingToolToken() { return keeping; }
 		public void keepToolToken(boolean keep) { }
@@ -157,6 +157,23 @@ class AccessPanelTest {
 		java.util.Set<String>[] renewable = new java.util.Set[1];
 		javax.swing.SwingUtilities.invokeAndWait(() -> renewable[0] = panel.renewable());
 		assertEquals(java.util.Set.of("mine"), renewable[0]);
+	}
+
+	@Test
+	void aShownKeyIsHiddenOnceThePageIsLeft() throws Exception {
+		remembered = true;
+		rows = List.of(new AccessPanel.Row("mine", "Read only", 1L, "you", false, null));
+		AccessPanel panel = EventThread.get(() -> new AccessPanel(host));
+		javax.swing.SwingUtilities.invokeAndWait(panel::bind);
+		awaitListed(panel, "mine");
+		javax.swing.SwingUtilities.invokeAndWait(() -> SecretsPanelTest.press(panel, "Show the key"));
+		long end = System.nanoTime() + 20_000_000_000L;
+		while (!EventThread.get(() -> SecretsPanelTest.text(panel).lines().anyMatch("key"::equals))) {
+			assertTrue(System.nanoTime() < end, "shown in time");
+			Thread.sleep(5);
+		}
+		javax.swing.SwingUtilities.invokeAndWait(() -> SecretsPanelTest.leave(panel));
+		assertFalse(EventThread.get(() -> SecretsPanelTest.text(panel).lines().anyMatch("key"::equals)), "back behind its mask");
 	}
 
 	@Test

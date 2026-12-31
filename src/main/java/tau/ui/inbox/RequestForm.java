@@ -75,6 +75,8 @@ public final class RequestForm extends JPanel {
 	/** The card's offer to always allow, or null. */
 	private ApprovalInput always;
 	private boolean primaryActive = true;
+	/** Asks why a request is turned down, starting from what it is given; null when the owner thinks again. For tests to answer. */
+	java.util.function.UnaryOperator<String> askReason = start -> Dialogs.prompt(this, "Reject request", "Reason (optional):", start);
 
 	public RequestForm(Inbox.Request request, Listener listener) {
 		this.request = request;
@@ -169,14 +171,17 @@ public final class RequestForm extends JPanel {
 				send();
 			});
 			rejectButton.addActionListener(e -> {
-				String reason = Dialogs.prompt(this, "Reject request", "Reason (optional):", "");
+				// What is in the comment box is most likely the reason, and nothing else would send it. One line, as the prompt is.
+				String reason = askReason.apply(comment.getText().strip().replaceAll("\\s*\\R\\s*", " "));
 				if (reason == null) return;
 				setBusy(true);
 				listener.onReject(request, reason.trim());
 			});
 			JPanel buttons = Panels.row();
-			buttons.add(answerButton);
-			buttons.add(Box.createHorizontalStrut(8));
+			if (answerable()) {
+				buttons.add(answerButton);
+				buttons.add(Box.createHorizontalStrut(8));
+			}
 			if (always != null) {
 				buttons.add(alwaysButton);
 				buttons.add(Box.createHorizontalStrut(8));
@@ -215,6 +220,11 @@ public final class RequestForm extends JPanel {
 		List<Inbox.Ask> asks = r.asks();
 		return asks.size() == 2 && "approval".equals(asks.get(0).type()) && "approval".equals(asks.get(1).type())
 			&& tau.OwnAsks.ALWAYS.equals(asks.get(1).id());
+	}
+
+	/** Whether the owner can answer here: not while a required question wants a token only their own key could sign. */
+	private boolean answerable() {
+		return inputs.values().stream().noneMatch(in -> in instanceof TokenInput && in.ask.required());
 	}
 
 	/** The buttons in a row, one per choice, each choosing and sending in one go; the first is the card's primary. */
@@ -549,6 +559,8 @@ public final class RequestForm extends JPanel {
 		final JRadioButton yes = radio("Approve");
 		final JRadioButton no = radio("Decline");
 		private final ButtonGroup group = new ButtonGroup();
+		/** Whether the card's Approve and Decline choose, so nothing is chosen here until one is pressed. */
+		private boolean choicesHidden;
 
 		/** {@code exact}: the prompt is what a yes does, shown as {@link ExactInput} shows an address. */
 		ApprovalInput(Inbox.Ask ask, boolean exact) {
@@ -560,15 +572,23 @@ public final class RequestForm extends JPanel {
 			no.addItemListener(e -> onChange());
 			add(yes);
 			add(no);
-			offer(ask.grants(), yes::isSelected);
+			// Beside Approve and Decline a grant can be ticked at any time, and goes only with a yes (echoes).
+			offer(ask.grants(), () -> choicesHidden || yes.isSelected());
 			finish();
 			if (exact) hideChoices();
 		}
 
 		/** The card's buttons choose instead of the radio choices. */
 		void hideChoices() {
+			choicesHidden = true;
 			yes.setVisible(false);
 			no.setVisible(false);
+		}
+
+		/** A no confers nothing, whatever is ticked. */
+		@Override
+		List<Inbox.Grant> echoes() {
+			return yes.isSelected() ? super.echoes() : List.of();
 		}
 
 		/** Leaves the question unanswered again. */

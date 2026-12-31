@@ -179,7 +179,9 @@ before anything was sent. A call that was tried and then failed, for example
 because the host did not answer, is listed too. Choosing an hour on the strip narrows the list, and
 **Export** then writes these steps (time, agent, kind, destination, operation
 and job) rather than the job records. When nothing left in the period, it
-says "Nothing has left this computer in this period."
+says "Nothing has left this computer in this period." It says so only once it
+has read the records: until then it says it is reading them, and if it can't
+read them it says that.
 
 The steps come from two records the venue keeps: the job record, for what you,
 a schedule or a god ran directly, with each *Connect…* to a peer, and each

@@ -26,7 +26,14 @@ public final class Clipboard {
 	 */
 	public static void copySecret(String text, JComponent near) {
 		if (text == null || text.isEmpty()) return;
-		copy(text, near);
+		copySecret(text);
+		Toast.copied(near);
+	}
+
+	/** As {@link #copySecret(String, JComponent)}, for a control with words of its own to say. */
+	public static void copySecret(String text) {
+		if (text == null || text.isEmpty()) return;
+		copy(text);
 		javax.swing.Timer clear = new javax.swing.Timer(SECRET_SECONDS * 1000,
 			e -> clearIfUnchanged(Toolkit.getDefaultToolkit().getSystemClipboard(), text));
 		clear.setRepeats(false);
