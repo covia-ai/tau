@@ -105,12 +105,23 @@ public class TauSkillsAdapter extends AAdapter {
 	/** Asking Odin for administrator changes; grants the ask-odin and job tools. */
 	public static final String ADMINISTRATION = SKILLSET + "/administration";
 	/**
-	 * On demand: secrets and safety in general — a valuable secret versus a
-	 * throwaway, credentials kept by reference, confirming before anything
-	 * irreversible or outward-facing, untrusted content. Grants the secret-store
-	 * write; reveals {@link #CONVEX_SECURITY} and Covia's {@code secrets}.
+	 * On demand: secrets and safety in general — the rule for a valuable secret,
+	 * confirming before anything irreversible or outward-facing, untrusted
+	 * content, and telling Thor. Grants the secret-store write and the alert to
+	 * Thor; reveals {@link #KEEPING_SECRETS}, {@link #REPORTING_ATTACKS},
+	 * {@link #CONVEX_SECURITY} and Covia's {@code secrets}.
 	 */
 	public static final String SECURITY = SKILLSET + "/security";
+	/**
+	 * Beneath {@link #SECURITY}: a valuable secret versus a throwaway, and credentials kept by reference.
+	 * Grants the secret-store write; reveals Covia's {@code secrets}.
+	 */
+	public static final String KEEPING_SECRETS = SKILLSET + "/keeping-secrets";
+	/**
+	 * Beneath {@link #SECURITY}: what counts as an attack, what to tell Thor, what he may do, and how a
+	 * misused access token is revoked. Grants the alert to Thor.
+	 */
+	public static final String REPORTING_ATTACKS = SKILLSET + "/reporting-attacks";
 	/**
 	 * On demand: the owner's named access tokens — listing them, asking Odin to make or renew one and Thor to
 	 * revoke one; the owner can do each in Settings, and no key reaches the assistant.
@@ -213,7 +224,7 @@ public class TauSkillsAdapter extends AAdapter {
 			LATTICE, FILES, VAULT, DLFS,
 			DIAGNOSTICS, SESSIONS, TAU_LOGS,
 			HARNESS, ETCH, INTERFACE,
-			AUTOMATION, HITL, ADMINISTRATION, SECURITY, MCP_TOKENS, REMOTE_AGENTS, ENVOY,
+			AUTOMATION, HITL, ADMINISTRATION, SECURITY, KEEPING_SECRETS, REPORTING_ATTACKS, MCP_TOKENS, REMOTE_AGENTS, ENVOY,
 			COLLABORATORS, COLLABORATOR_ANTIGRAVITY, COLLABORATOR_CLAUDE, COLLABORATOR_CODEX, COLLABORATOR_GROK, A2A, ROOMS,
 			CONVEX, CONVEX_SECURITY, RECOVERY_PHRASE,
 			WRITING, PLANNING, NOTES, READING_DOCUMENTS, TABLES, RESEARCH, CODING, CODING_CLAUDE_CODE, CODING_GIT, CODING_SELF_IMPROVEMENT,

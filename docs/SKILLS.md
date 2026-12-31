@@ -303,6 +303,13 @@ and the vault passphrase are, how each is made (the chain in
 inside), which screens handle them and why none belongs in a chat. It sits
 that deep because ordinary work never meets one, and like any skill it is a
 default the owner can set aside.
+`security` holds the rules an assistant needs on one load: a valuable
+secret, asking before anything irreversible or outward-facing, what is
+untrusted, and telling Thor. The detail sits beneath it. `keeping-secrets`
+has throwaway secrets and how a credential is kept by its name, above
+Covia's `secrets`, and `reporting-attacks` has what counts as an attack and
+what Thor may do. `security` brings the tools that store a secret and tell
+Thor itself, so neither child is needed to use them.
 Under `interactions`, `remembering` holds the rule that memory is for
 preferences, above Covia's `memory`.
 
