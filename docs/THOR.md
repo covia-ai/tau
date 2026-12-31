@@ -35,7 +35,8 @@ allowed actions, such as deleting data, are not inherently reversible.
 ## What reaches him
 
 The owner's assistants report what they suspect with `v/ops/tau/alert-thor`;
-the `security` skill teaches them when ([SKILLS.md](SKILLS.md)). Odin reports
+the `security` skill tells them to, and its `reporting-attacks` child what
+counts as an attack and what a report holds ([SKILLS.md](SKILLS.md)). Odin reports
 a request that looks like an attack, Njord a payment request that does,
 Hermod an envoy that is misused, and an envoy a remote agent it suspects;
 the owner may tell him directly. The assistant and Odin also ask him to revoke

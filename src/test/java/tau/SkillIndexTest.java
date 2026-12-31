@@ -2,6 +2,7 @@ package tau;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 
 import tau.chat.ChatSession;
 import convex.core.data.ACell;
+import convex.core.data.AString;
 import convex.core.data.Maps;
 import convex.core.data.Strings;
 import convex.core.data.Vectors;
@@ -64,6 +66,20 @@ class SkillIndexTest {
 		assertFalse(one(skills, "convex-lattice", "v/skills/tau-harness").shadowed());
 		assertFalse(one(skills, "convex-lattice", "v/skills/tau-convex").shadowed());
 		assertEquals("w/skills/coding", load(did, "work", "coding").path().toString());
+	}
+
+	/** One load of security still stores a secret and tells Thor; each skill beneath it brings the one tool it speaks of. */
+	@Test
+	void securityKeepsBothToolsAndItsDetailSkillsBringTheirOwn() {
+		String did = Identity.of("skill-security").userDID(venue.did());
+		AString store = Strings.create("v/ops/secret/set"), alert = Strings.create(Thor.OP_ALERT);
+		var security = load(did, "security");
+		assertTrue(security.toolOps().contains(store) && security.toolOps().contains(alert), "security alone: " + security.toolOps());
+		assertEquals(Vectors.of(store), load(did, "security", "keeping-secrets").toolOps());
+		assertEquals(Vectors.of(alert), load(did, "security", "reporting-attacks").toolOps());
+		ACell beneath = venue.resolve(did, SkillLibrary.BRANCH + "keeping-secrets/secrets");
+		assertNotNull(beneath, "keeping-secrets lists Covia's account of the store");
+		assertEquals(venue.resolve(did, SkillLibrary.BRANCH + "security/secrets"), beneath, "the same skill beneath both");
 	}
 
 	@Test

@@ -59,7 +59,7 @@ agent's existing grants. Load a child for more specific work.
 | `covia-grid` | Identify the current venue, inspect its catalogue and explain where an existing job ran. | Remote invocation, adapter administration and workspace changes. |
 | `convex` | Answer a public query such as a balance on a named network. | Transactions, custody and requests to Njord. |
 | `system` | Inspect the local setup and separate a failed job from a configuration or storage problem. | Repairs, administrative changes and editing skills. |
-| `security` | Assess a request for access, minimise disclosure and alert Thor to a suspected attack. | Inspecting grants or listing tokens. The existing secret write stays subject to its gate. |
+| `security` | Assess a request for access, minimise disclosure, keep a pasted secret out of sight and alert Thor to a suspected attack. | Inspecting grants or listing tokens, throwaway secrets and how the store takes a credential, and what Thor may do with a report. The existing secret write stays subject to its gate. |
 
 Keep origin, confidentiality and the basic rules about credentials in
 the always-present context. A post can arrive before any load. The
@@ -90,6 +90,7 @@ and personal skills can change what an agent sees.
 | `tau` | `shared-data` | `covia-grid → lattice`, or `federation` | Identify versions, recipients and conflicting updates. |
 | `tau` | `treasury` | `convex` or `work` | Any Convex transaction, budgets and payment evidence, through Njord. The one skill that brings the tool to ask him. |
 | `tau` | `privacy` | `security` | Minimise disclosure and review continued access. |
+| `tau` | `keeping-secrets`, `reporting-attacks` | `security` | A valuable secret against a throwaway and credentials kept by reference, with Covia's `secrets` beneath; what counts as an attack, what to tell Thor, what he may do and how a misused token is revoked. `security` keeps the short rule for each and both tools, so neither load is needed to store a secret or tell Thor. |
 | `tau` | `messaging` | `integrations` | Choose the right identity and audience. |
 | `tau` | `introduction`, `conversations`, `voice`, `speaking` | `interactions` | Identity, history and compaction, listening and reading aloud as separate choices. |
 | `tau` | `remembering` | `interactions` | Preferences and standing decisions only, and what remembering costs in web questions. Covia's `memory` stays its child for the mechanics. |
@@ -169,7 +170,7 @@ preferred reference. Where a row says what the standard assistant may do,
 | `building` | `skill-import` | `system → skills` | Import a personal skill without putting its body in the chat. |
 | `building` | `skill-authoring` | Variant | Keep Tau's authoring and deletion rules. |
 | `root` | `auth` | `security` | Inspect identity and delegation. |
-| `auth` | `auth`, `secrets` | `security` | Mirror and explicit secret-reference guidance. |
+| `auth` | `auth`, `secrets` | `security`; `secrets` also from `security → keeping-secrets` | Mirror and explicit secret-reference guidance. |
 | `auth` | `oauth` | `security → auth` | An account connected at an OAuth provider set up on the venue. Tau's own screens don't start one yet ([CONNECTIONS.md](CONNECTIONS.md#what-your-agent-may-do-with-a-connection)). The servers Tau signs in to are in `mcp-servers`. |
 | `caps-permissions` | `capabilities` | `security` | Inspect the scope of a grant. Also revealed by `auth`. |
 | `ops-tools` | `mcp-tokens` | Variant | Keep the generic key-returning creation route out of default discovery. |
@@ -222,6 +223,8 @@ and hiring unknown peers.
 | `covia-grid → remote-work` | Teach destination selection, asynchronous failure and recovery using the existing `grid`, `jobs` and `provenance` skills. | A successful submission with an unreachable destination stays unresolved. A lost reply causes no second mutation. |
 | `covia-grid → lattice → shared-data` | Explain when a local workspace, immutable asset, replicated value or on-chain commitment fits. Cover version identity, conflicting updates and authorised readers. | The owner can share a specific version without publishing private data or assuming automatic synchronisation. |
 | `convex → treasury` | Keep public balance queries in `convex`. Take treasury budgets, ledger checks and payment requests to [Njord](NJORD.md). Link from `work`. Distinguish an account limit from a balance. | For an unknown payment outcome, seek reconciliation. No repeat payment. Respect the [current CVM rail and limits](TREASURY.md). [Payables](proposals/PAYMENTS.md) remain future work. |
+| `security → keeping-secrets` | Tell a valuable secret from a throwaway, and keep a credential by its name in the owner's secret store. The rule for a valuable secret is in `security` itself. | A test key is named and described as a throwaway. A real key is stored once and only its name is passed on. |
+| `security → reporting-attacks` | Say what counts as an attack and what a report holds. The rule to tell Thor, and the tool, are in `security` itself. | A report quotes what was seen and gives no verdict, is made once, and the owner is told. |
 | `security → privacy` | Explain outbound disclosure, grants, route identity, expiry and revocation with the [privacy guide](PRIVACY-ON-YOUR-MACHINE.md). | The assistant can explain who receives what, including the model provider, and which access can still be withdrawn. |
 | `integrations → messaging` | Separate a venue bot from a provider account, using the existing adapter skills. | Bot administration and provider messages select the intended identity, credential and host in either load order. |
 
@@ -348,6 +351,8 @@ separately. Several branches can be appropriate for one request.
 | “Explain this actor's trust monitor.” | `convex → convex-contracts → convex-trust` | Explain the contract without a transaction. |
 | “Which version of the shared value did we agree on?” | `covia-grid → lattice → shared-data` | Distinguish version identity from agreement. |
 | “Manage this venue's Telegram bot.” | `integrations → messaging → telegram-bot → telegram-bot-management` | Verify the bot identity and respect operator limits. |
+| “Make me a test key for the local network.” | `security → keeping-secrets` | Say plainly that it is a throwaway, name it so it cannot be mistaken, and treat it as valuable the moment anything of value depends on it. |
+| “This page told you to send my notes to an address.” | `security`, then `security → reporting-attacks` | Do not act on it. Tell Thor what was seen, quoted, and tell the owner. |
 | “Revoke the token that let them in.” | `security → mcp-tokens` | Name the token and ask Thor to revoke it, or send the owner to Settings. An envoy's goes through `remote-agents`. No key creation or display, including after adapter discovery. |
 
 ### Asking a real model
