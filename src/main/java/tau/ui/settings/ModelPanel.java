@@ -563,7 +563,7 @@ public final class ModelPanel extends SettingsPage {
 	 * save, since otherwise the chat goes on without them and nothing says so.
 	 * {@code ask} takes a title and a question and answers 0 to save, 1 to
 	 * discard, which puts the form back as it was and forgets the key, 2 to
-	 * save the key alone, or anything else to stay with the form as it stands.
+	 * save the key alone and put the model back, or anything else to stay with the form as it stands.
 	 *
 	 * @return false when they stay: at their word, or because a key was to be saved and couldn't be, which the page says
 	 */
@@ -583,7 +583,11 @@ public final class ModelPanel extends SettingsPage {
 				clearSensitive();
 				yield true;
 			}
-			case 2 -> onSaveKey();
+			case 2 -> {
+				if (!onSaveKey()) yield false;
+				clearSensitive(); // the key only: the model goes back to the one in use, so nothing is left to ask about again
+				yield true;
+			}
 			default -> false;
 		};
 	}

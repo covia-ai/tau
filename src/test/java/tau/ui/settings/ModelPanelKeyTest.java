@@ -209,6 +209,19 @@ class ModelPanelKeyTest {
 
 	@Test
 	@OnEventThread
+	void leavingWithTheKeySavedAloneIsAskedAboutOnce() {
+		Providers.Provider p = Providers.defaultProvider();
+		String inUse = page.ownModels().selectedModel().id();
+		page.ownModels().modelField().setSelectedItem(p.models().get(1));
+		page.keyField().setText(KEY);
+		assertTrue(page.leaving((title, text) -> KEY_ONLY));
+		assertEquals(inUse, page.ownModels().selectedModel().id());
+		assertTrue(page.leaving((title, text) -> fail("nothing is left to ask about")));
+		assertEquals(List.of("key " + KEY), handler.done);
+	}
+
+	@Test
+	@OnEventThread
 	void aKeyThatCouldNotBeStoredByItselfStaysInTheField() {
 		handler.stores = false;
 		pasteAnotherProvidersKey();
