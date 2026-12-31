@@ -157,7 +157,7 @@ preferred reference. Where a row says what the standard assistant may do,
 | `data` | `memory` | `interactions → remembering` | Reuse recall and history, beneath Tau's rule about preferences and standing decisions. |
 | `data` | `files`, `lattice` | Variant | Tau's configured roots, separate vault and drives, and scope-aware editing. |
 | `root` | `lattice`, `skills` | Variant | Tau's `lattice` and `skills` take priority. Preserve the useful descendants explicitly. |
-| `convex` | `convex` | Variant | Tau's query and Njord routes take priority over generic key handling. |
+| `convex` | `convex` | Variant | Tau's query and Njord routes take priority over generic key handling, for the gods as well: each god's setup names Tau's ([GODS.md](GODS.md#caps-and-skills)). |
 | `convex` | `convex-peer` | `covia-grid → covia` | The venue's own temporary Convex peer. Its operations need a grant the standard assistant lacks. Tau's note that Njord signs. |
 | `convex` | `convex-accounts`, `convex-lisp`, `convex-contracts`, `cns`, `convex-costs`, `protonet` | `convex` | Free reads and what a transaction needs. Each ends with Tau's note that Njord signs. `convex-accounts` is under `treasury` too. |
 | `convex` | `convex-trust` | `convex → convex-contracts` | Contract trust monitors, distinct from trusting a message sender. Tau's note that Njord signs. |

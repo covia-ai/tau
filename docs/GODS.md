@@ -55,7 +55,7 @@ condition. Additional roles remain proposals until such a need exists.
 | Created | at startup when a stored model is available, and when needed by chat or a model change; startup may also request Eir’s help |
 | Model | always your default model, chosen in *Settings → Models* |
 | Memory | `n/memory` under the venue: the owner's decisions, and what the god has learnt |
-| Skills | the venue's own library, `v/skills/root`, and by name the skills its job calls for |
+| Skills | the venue's own library, `v/skills/root`, and by name the skills its job calls for and Tau's `convex` |
 | Caps | every god's, below, and its own powers |
 | Visible | only while acting as the venue operator (*Settings → Identity → Switch user*) |
 
@@ -94,6 +94,11 @@ they leave out.
 
 A god starts with the tools and skills its role needs and can discover others.
 Covia refuses calls outside its caps regardless of the skill that exposes them.
+Every god is also offered Tau's `convex` by name (`God.SHARED_SKILLS`). A
+skill offered by name is found before one of the same name in the venue's
+library, so `convex` is the same skill for a god as for the owner's
+assistants: a read is a query, and a transaction is asked of
+[Njord](NJORD.md). `GodSkillsTest` holds this for each god.
 Keep deterministic diagnosis and validation in operations; use the model for
 judgement, not for reconstructing facts the application can read directly.
 
