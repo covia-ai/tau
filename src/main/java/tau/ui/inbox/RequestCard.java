@@ -96,8 +96,8 @@ final class RequestCard extends Card {
 	}
 
 	/** Says again how long is left, which is all of a card that changes as time passes. */
-	void tick() {
-		String now = RequestForm.meta(request);
+	void tick(long at) {
+		String now = RequestForm.meta(request, at);
 		if (!now.equals(meta.getText())) meta.setText(now);
 	}
 

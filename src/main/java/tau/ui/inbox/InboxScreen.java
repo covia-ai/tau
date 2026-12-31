@@ -254,9 +254,13 @@ public final class InboxScreen extends JPanel {
 	}
 
 	/** Says again how long is left, on each card and in the bar. */
-	void tick() {
-		cards.values().forEach(RequestCard::tick);
-		bar.expires(summary(requests, System.currentTimeMillis()));
+	private void tick() {
+		tick(System.currentTimeMillis());
+	}
+
+	void tick(long at) {
+		cards.values().forEach(card -> card.tick(at));
+		bar.expires(summary(requests, at));
 	}
 
 	/** Preserve cards while hidden and reconcile the latest snapshot when shown. */
@@ -287,6 +291,8 @@ public final class InboxScreen extends JPanel {
 			RequestCard old = cards.get(key);
 			RequestCard card = (old != null && old.request().equals(r)) ? old : wired(new RequestCard(r, answering, false));
 			next.put(key, card);
+			// One that still waits but has changed needs a new answer, whatever was sent for it as it was.
+			if (card != old && r.open()) answered.remove(key);
 		}
 		cards.clear();
 		cards.putAll(next);

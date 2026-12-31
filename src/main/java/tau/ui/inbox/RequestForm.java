@@ -381,12 +381,16 @@ public final class RequestForm extends JPanel {
 
 	/** "Asked by Bob · 27 Aug 2026, 14:02 · expires in 2 h". */
 	static String meta(Inbox.Request r) {
+		return meta(r, System.currentTimeMillis());
+	}
+
+	static String meta(Inbox.Request r, long at) {
 		StringBuilder sb = new StringBuilder("Asked by ");
 		// The asker's display name, as the sidebar and the route line name it.
 		tau.ui.orbit.Orbit.Node asker = tau.ui.orbit.Orbit.asker(r, r.owner());
 		sb.append((asker != null) ? asker.name() : "unknown");
 		sb.append("  ·  ").append(when(r.created()));
-		if (r.open() && r.expires() > 0) sb.append("  ·  ").append(expiry(r.expires(), System.currentTimeMillis()));
+		if (r.open() && r.expires() > 0) sb.append("  ·  ").append(expiry(r.expires(), at));
 		return sb.toString();
 	}
 
