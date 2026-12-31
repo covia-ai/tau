@@ -945,6 +945,11 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public void saveNameOnLeaving(String name) {
+				app.submitNameOnLeaving(name);
+			}
+
+			@Override
 			public String revealPrimarySeed(char[] passphrase) throws Exception {
 				return app.revealPrivateSeed(passphrase);
 			}
@@ -2343,6 +2348,11 @@ public final class MainWindow extends JFrame {
 		skillsScreen.get().setSkills(agentName, skillsets, index, tools, users);
 	}
 
+	/** Reads Files again if it is on screen, as its own Refresh does. */
+	public void refreshFiles() {
+		if (isShowing() && CARD_CHAT.equals(currentCard) && activeTab == NavBar.Tab.FILES) fileBrowser.get().refresh();
+	}
+
 	/** Whether the Skills screen is on view, so a refresh knows to re-read it. */
 	public boolean isSkillsShowing() {
 		return isShowing() && CARD_CHAT.equals(currentCard) && activeTab == NavBar.Tab.SKILLS;
@@ -3162,7 +3172,7 @@ public final class MainWindow extends JFrame {
 				var rooms = rooms();
 				var view = rooms == null ? null : rooms.view();
 				var refs = tau.rooms.Rooms.rooms(view).stream()
-					.map(r -> new RoomRef(r.id(), tau.ui.rooms.PlainText.visible(r.label()), r.anyoneReads())).toList();
+					.map(r -> new RoomRef(r.id(), tau.ui.rooms.PlainText.visible(r.label()), r.isPublic())).toList();
 				return new RosterRead(tokens, tau.ui.agents.AgentRoster.postedIn(tokens, refs, view), refs);
 			}
 

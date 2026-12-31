@@ -39,7 +39,37 @@ class ClaudeCodePanelTest {
 		@Override public SortedMap<String, Path> claudeCodeFolders() { return chosen; }
 		@Override public String saveClaudeCodeFolder(String name, Path folder, boolean adding) { return null; }
 		@Override public CompletableFuture<Map<String, String>> checkClaudeCodeFolders() { return CompletableFuture.completedFuture(Map.of()); }
-		@Override public String removeClaudeCodeFolder(String name) { return null; }
+		@Override public String removeClaudeCodeFolder(String name) {
+			chosen.remove(name);
+			return null;
+		}
+	}
+
+	@Test
+	void removingAFolderAsksFirst() {
+		Folders host = new Folders();
+		ClaudeCodePanel page = new ClaudeCodePanel(host);
+		page.refresh();
+		List<String> asked = new ArrayList<>();
+		page.confirmRemove = (name, path) -> !asked.add(name + " " + path);
+		press(page, "Remove");
+		assertEquals(List.of("covia /work/covia"), asked);
+		assertTrue(host.chosen.containsKey("covia"), "declined: still there");
+		page.confirmRemove = (name, path) -> true;
+		press(page, "Remove");
+		assertEquals(java.util.Set.of("site"), host.chosen.keySet());
+	}
+
+	/** Presses the first button reading {@code text}. */
+	private static boolean press(Container in, String text) {
+		for (Component c : in.getComponents()) {
+			if (c instanceof javax.swing.JButton b && text.equals(b.getText())) {
+				b.doClick(0);
+				return true;
+			}
+			if (c instanceof Container inner && press(inner, text)) return true;
+		}
+		return false;
 	}
 
 	@Test

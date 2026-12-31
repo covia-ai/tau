@@ -739,9 +739,10 @@ you were ([NAVIGATION.md](NAVIGATION.md)). The filter searches names in the curr
 Select a file for details and a literal UTF-8 text preview, limited to the
 first 64 KiB; select several with Ctrl or Shift and the preview says what they
 come to. The preview sits beside the contents in wide windows and below
-them in narrow ones; its eye button hides it to make more room. Very small
+them in narrow ones; its eye button hides it to make more room, and opening a
+personal drive's file (double-click or Enter) brings it back. Very small
 windows show the directory or the preview, switched with the eye button.
-Refresh (F5)
+Refresh (F5, or Ctrl+R, ⌘R on a Mac)
 re-reads storage, restoring the open tree branches and current location.
 Browsing creates no jobs or model calls and performs no background scan.
 
@@ -757,7 +758,8 @@ copied in; the originals stay. Nothing is replaced: a copy takes the next free
 name, such as `report (2).pdf`. Each change runs as one of your file
 operations, so it leaves a job, and a folder copy leaves one for each folder
 and file in it. Deleting is permanent, with no bin. A read-only folder offers
-no changes. Dragging out of the app and archive browsing are outside the
+no changes: the line under the list says it is read-only, and so does Tau if
+you press a key that would change it. Dragging out of the app and archive browsing are outside the
 browser's scope.
 
 The places files live are managed in the same screen. The **+** beside

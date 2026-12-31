@@ -118,6 +118,11 @@ public final class ConnectionsWebPanel extends SettingsPage {
 		Dialogs.message("Remove " + site + " from your trusted sites?", "Chats that have used your private data will "
 			+ "ask again before opening it."), "Remove");
 
+	/** Asks before forgetting a chat's allowed sites, by its title. */
+	BiPredicate<Component, String> confirmForget = (parent, title) -> Dialogs.confirmDanger(parent, "Forget these sites",
+		Dialogs.message("Forget the sites allowed in \"" + title + "\"?", "It asks again before opening them. The Record still "
+			+ "lists what it opened."), "Forget");
+
 	public ConnectionsWebPanel(Host host) {
 		super("Add site…");
 		this.host = host;
@@ -256,7 +261,9 @@ public final class ConnectionsWebPanel extends SettingsPage {
 		JButton forget = Buttons.danger("Forget");
 		forget.getAccessibleContext().setAccessibleName("Forget the sites allowed in " + chatTitle(c));
 		forget.setToolTipText("This chat asks again before opening these sites");
-		forget.addActionListener(e -> forgetNow(c.chat()));
+		forget.addActionListener(e -> {
+			if (confirmForget.test(this, chatTitle(c))) forgetNow(c.chat());
+		});
 		forgets.put(c.chat(), forget);
 		head.add(forget, "aligny top");
 		card.add(head, "growx, wmin 0");

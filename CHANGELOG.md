@@ -52,6 +52,13 @@ identity.
   other chats and the summary when you unlock. What you turn off still waits in
   the Inbox, its room or its chat
   ([NOTIFICATIONS.md](docs/NOTIFICATIONS.md#telling-the-owner)).
+- **Asked before something is lost.** Leave Settings → Identity with a new name
+  not saved and Tau asks whether to save it
+  ([IDENTITY.md](docs/IDENTITY.md)). It asks before forgetting your Moltbook
+  account or the sites allowed in a chat, and before removing a Claude Code
+  folder ([INTEGRATIONS.md](docs/INTEGRATIONS.md)). Files opens the preview of
+  a file on a personal drive, and says when a place is read-only
+  ([CONFIGURATION.md](docs/CONFIGURATION.md)).
 - **Switch off a skill you don't want.** On the
   Skills screen you can switch off a skill Tau came with, and on again, delete
   your own, and see when the original of one you copied has changed since

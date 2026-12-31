@@ -569,7 +569,7 @@ the web through Tau ([SKILLS.md](SKILLS.md#reading-the-web)).
   its card on Platforms, where the key is added, tested or removed.
 - **Sites allowed in chats** lists, read only, the sites each chat was
   allowed from an approval card this run, with the pages it opened and the
-  characters it sent in addresses to each. *Forget* clears that chat's
+  characters it sent in addresses to each. *Forget* asks first, then clears that chat's
   allowed sites, so it asks again.
 
 Only the owner changes the trusted list, from this tab. Each change (a site

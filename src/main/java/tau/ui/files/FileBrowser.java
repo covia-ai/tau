@@ -103,13 +103,14 @@ public final class FileBrowser extends JPanel implements NavPage {
 	private final JTree tree = new JTree(treeModel);
 	private final DefaultListModel<Entry> entries = new DefaultListModel<>();
 	private final JList<Entry> files = new JList<>(entries) {
-		/** A row that opens says how; the list answers for its rows, so the renderer needn't. */
+		/** A row says what opening it does; the list answers for its rows, so the renderer needn't. */
 		@Override
 		public String getToolTipText(MouseEvent e) {
 			int row = rowAt(e.getPoint());
 			if (row < 0 || current == null) return null;
 			Entry entry = entries.get(row);
-			return (entry.directory() || current.child(entry.name()).local() != null) ? "Double-click or press Enter to open" : null;
+			return "Double-click or press Enter to "
+				+ (FileActions.opens(new Item(current.child(entry.name()), entry.directory())) ? "open" : "preview");
 		}
 	};
 	private final FileActions actions = new FileActions(this);
@@ -498,7 +499,8 @@ public final class FileBrowser extends JPanel implements NavPage {
 	private void counts() {
 		if (listing == null) { status(null); return; }
 		int all = listing.entries().size();
-		String count = query().isEmpty() ? items(all) : entries.size() + " of " + items(all);
+		String count = (query().isEmpty() ? items(all) : entries.size() + " of " + items(all))
+			+ (current != null && current.root().readOnly() ? "  ·  Read-only" : "");
 		status(listing.warning().isEmpty() ? count : count + "  ·  " + listing.warning());
 	}
 
@@ -589,6 +591,16 @@ public final class FileBrowser extends JPanel implements NavPage {
 	void working(String doing) { status(doing); }
 
 	void toast(String text) { Toast.show(contents, text, "check", Tone.SUCCESS); }
+
+	/** Says why a change was not begun. For tests to hear. */
+	java.util.function.Consumer<String> refuse = text -> Toast.show(contents, text, "lock", Tone.MUTED);
+
+	void refuse(String why) { refuse.accept(why); }
+
+	/** Shows the preview of the selected file, opening its pane if it is closed. */
+	void preview() {
+		if (!previewShown) setPreviewShown(true);
+	}
 
 	/** The names {@code folder} holds, when it is the open folder; empty for another. */
 	List<String> namesIn(Location folder) {

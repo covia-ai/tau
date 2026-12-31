@@ -867,7 +867,9 @@ public final class RoomsScreen extends JPanel implements NavPage {
 
 		/** The room's settings changed, or it gained posts: the header, the details, the composer's hint. */
 		void roomChanged(Rooms.Room now) {
+			boolean moved = now.isPublic() != room.isPublic();
 			room = now;
+			if (moved) orbitChanged(); // its caption says public or private too
 			headerName.setText(PlainText.visible(now.name()));
 			settingsButton.setText(owned() ? "Room settings" : "About this room");
 			moreButton.setVisible(owned());
@@ -1087,7 +1089,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 		void orbitChanged() {
 			List<tau.ui.orbit.Orbit.Node> nodes = tau.ui.orbit.Orbit.fromPosts(List.copyOf(shown), rooms.principal(),
 				host.venueDid(), host.mainAgent());
-			orbit.show(nodes, tau.ui.orbit.Orbit.roomCaption(room != null && room.anyoneReads(), tau.ui.orbit.Orbit.tokens(nodes)));
+			orbit.show(nodes, tau.ui.orbit.Orbit.roomCaption(room != null && room.isPublic(), tau.ui.orbit.Orbit.tokens(nodes)));
 		}
 
 		private JComponent emptyRoom() {

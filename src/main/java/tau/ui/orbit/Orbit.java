@@ -294,9 +294,9 @@ public final class Orbit {
 		return nodes.stream().map(Node::token).filter(t -> t != null).distinct().toList();
 	}
 
-	/** A room's orbit caption: "Private room", or "Public room", then the tokens its posts came through. */
-	public static String roomCaption(boolean anyoneReads, List<String> tokens) {
-		String privacy = anyoneReads ? "Public room" : "Private room";
+	/** A room's orbit caption: "Private room", or "Public room" when anyone can read or post, then the tokens its posts came through. */
+	public static String roomCaption(boolean isPublic, List<String> tokens) {
+		String privacy = isPublic ? "Public room" : "Private room";
 		return (tokens == null || tokens.isEmpty()) ? privacy : privacy + ", posts via " + String.join(", ", tokens);
 	}
 

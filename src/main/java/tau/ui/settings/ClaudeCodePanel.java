@@ -96,6 +96,10 @@ public final class ClaudeCodePanel extends SettingsPage {
 	/** Counts the checks, so one of an earlier choice that ends late is not shown. */
 	private int checks;
 	private boolean syncing;
+	/** Asks before a folder is taken off the list, by its name and place; for tests to answer. */
+	java.util.function.BiPredicate<String, Path> confirmRemove = (name, path) -> Dialogs.confirmDanger(this, "Remove this folder",
+		Dialogs.message("Stop coding jobs using \"" + name + "\"?", "Nothing in " + path + " is deleted. You can add the folder again."),
+		"Remove");
 
 	public ClaudeCodePanel(Host host) {
 		super(null);
@@ -257,7 +261,9 @@ public final class ClaudeCodePanel extends SettingsPage {
 			JButton change = Buttons.small("Change…");
 			change.addActionListener(e -> chooseFolder(name));
 			JButton remove = Buttons.small("Remove");
-			remove.addActionListener(e -> removeFolder(name));
+			remove.addActionListener(e -> {
+				if (confirmRemove.test(name, path)) removeFolder(name);
+			});
 			moreFolders.add(column(
 				folderLine(name + ": " + path + notUsed(problems.get(name))),
 				line(change, remove)));

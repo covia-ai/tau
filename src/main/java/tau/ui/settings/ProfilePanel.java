@@ -37,6 +37,9 @@ public final class ProfilePanel extends SettingsPage {
 	public interface Host {
 		void saveName(String name);
 
+		/** As {@link #saveName}, from a page the owner has left: they stay where they went. */
+		void saveNameOnLeaving(String name);
+
 		String revealPrimarySeed(char[] passphrase) throws Exception;
 
 		/** Switch to acting as the venue operator ({@code true}) or as the named user. */
@@ -103,6 +106,15 @@ public final class ProfilePanel extends SettingsPage {
 	private boolean seedAvailable;
 	private boolean revealed;
 	private long identityVersion;
+	private String baselineDid;
+	private boolean wasShowing;
+	/** Asks a question by its title and text: 0 to save, 1 to discard, anything else to leave the name as typed. For tests to answer. */
+	java.util.function.ToIntBiFunction<String, String> ask = (title, text) -> {
+		// Save is last, where Enter lands: a name does no harm saved, and is what they typed.
+		int chosen = Dialogs.choose(this, title, text, new String[] { "Discard", "Save" });
+		return (chosen == 1) ? 0 : (chosen == 0) ? 1 : -1;
+	};
+	java.util.function.BiConsumer<String, String> warn = (title, text) -> Dialogs.warn(this, title, text);
 
 	public ProfilePanel(Host host) {
 		super("Save");
@@ -122,8 +134,13 @@ public final class ProfilePanel extends SettingsPage {
 		identityVersion++;
 		this.actingAsOperator = actingAsOperator;
 		String operatorLabel = (operatorName != null && !operatorName.isBlank()) ? operatorName : "Operator";
-		baselineName = actingAsOperator ? operatorLabel : ((name != null) ? name : "");
-		nameField.setText(baselineName);
+		String stored = actingAsOperator ? operatorLabel : ((name != null) ? name : "");
+		String storedDid = actingAsOperator ? venueDid : userDid;
+		// A name being typed stays while it is still for the same person under the same name.
+		boolean typing = nameChanged() && stored.equals(baselineName) && java.util.Objects.equals(storedDid, baselineDid);
+		baselineName = stored;
+		baselineDid = storedDid;
+		if (!typing) nameField.setText(baselineName);
 		nameLabel.setText(actingAsOperator ? "Operator name" : "Your name");
 		nameLabel.setHint(actingAsOperator ? OPERATOR_NAME_HINT : NAME_HINT);
 		userDidLabel.setText(actingAsOperator ? "Operator DID" : "Covia DID");
@@ -143,8 +160,7 @@ public final class ProfilePanel extends SettingsPage {
 		} finally {
 			refreshing = false;
 		}
-		String actingDid = actingAsOperator ? venueDid : userDid;
-		userDidV.setText(actingDid != null ? actingDid : NONE);
+		userDidV.setText(storedDid != null ? storedDid : NONE);
 		venueDidV.setText(venueDid != null ? venueDid : NONE);
 		pubV.setText(publicKeyHex != null ? publicKeyHex : NONE);
 		userDidIcon.setPublicKeyHex(publicKeyHex);
@@ -164,6 +180,15 @@ public final class ProfilePanel extends SettingsPage {
 	}
 
 	private void build() {
+		addHierarchyListener(e -> {
+			if ((e.getChangeFlags() & java.awt.event.HierarchyEvent.SHOWING_CHANGED) == 0) return;
+			if (isShowing()) {
+				wasShowing = true;
+			} else if (wasShowing) {
+				wasShowing = false;
+				javax.swing.SwingUtilities.invokeLater(this::offerToSaveOnLeave);
+			}
+		});
 		Documents.onChange(nameField, this::updateDirty);
 		primary.setEnabled(false);
 		primary.setToolTipText("Save your name");
@@ -185,7 +210,12 @@ public final class ProfilePanel extends SettingsPage {
 		principal.setEnabled(false);
 		principal.addActionListener(e -> {
 			Principal chosen = (Principal) principal.getSelectedItem();
-			if (!refreshing && chosen != null) host.actAs(chosen.operator());
+			if (refreshing || chosen == null) return;
+			if (chosen.operator() != actingAsOperator && !leaving()) {
+				showActing(); // they stay with the name they are typing
+				return;
+			}
+			host.actAs(chosen.operator());
 		});
 
 		group(null);
@@ -226,8 +256,58 @@ public final class ProfilePanel extends SettingsPage {
 	}
 
 	private void updateDirty() {
+		primary.setEnabled(nameChanged());
+	}
+
+	private boolean nameChanged() {
 		String n = nameField.getText().trim();
-		primary.setEnabled(!n.equals(baselineName) && !n.isEmpty());
+		return !n.equals(baselineName) && !n.isEmpty();
+	}
+
+	/** Puts the switch back on whoever the app acts as. */
+	private void showActing() {
+		refreshing = true;
+		try {
+			for (int i = 0; i < principal.getItemCount(); i++) {
+				if (principal.getItemAt(i).operator() == actingAsOperator) principal.setSelectedIndex(i);
+			}
+		} finally {
+			refreshing = false;
+		}
+	}
+
+	/** The page has stopped showing: asks about a name not saved, as Models does about a key. */
+	private void offerToSaveOnLeave() {
+		// Only when the owner moved elsewhere in the window: not while it hides, locks or quits.
+		java.awt.Window w = javax.swing.SwingUtilities.getWindowAncestor(this);
+		if (w != null && w.isShowing() && !isShowing()) leaving();
+	}
+
+	/**
+	 * Leaving with a name typed but not saved: asks whether to save it, since
+	 * otherwise it goes and nothing says so.
+	 *
+	 * @return false when the owner answered neither, so the name stays as typed
+	 */
+	boolean leaving() {
+		if (!nameChanged()) return true;
+		String typed = nameField.getText().trim();
+		switch (ask.applyAsInt("Save the new name?", (actingAsOperator ? "You changed the operator's name to \"" : "You changed your name to \"")
+			+ typed + "\" in Settings → Identity but didn't save it.")) {
+			case 0 -> {
+				try {
+					host.saveNameOnLeaving(typed);
+				} catch (RuntimeException e) {
+					warn.accept("Name not saved", "The new name couldn't be saved. It is still in Settings → Identity, to try again.");
+					return false;
+				}
+			}
+			case 1 -> nameField.setText(baselineName);
+			default -> {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	private void toggle() {
@@ -295,6 +375,7 @@ public final class ProfilePanel extends SettingsPage {
 		identityVersion++;
 		actingAsOperator = false;
 		baselineName = "";
+		baselineDid = null;
 		nameField.setText("");
 		refreshing = true;
 		try {

@@ -3760,7 +3760,16 @@ public final class Tau {
 	}
 
 	/**
-	 * Calls the owner {@code name}, which an agent asked for and they approved.
+	 * As {@link #submitName}, for a name saved on the way out of its page: the
+	 * owner may have left it for another chat, which stays open. On the event thread.
+	 */
+	public void submitNameOnLeaving(String name) {
+		if (venue == null || identity == null || actingAsOperator) submitName(name);
+		else renameOwner(name);
+	}
+
+	/**
+	 * Calls the owner {@code name}, which an agent asked for and they approved, or they saved on leaving its page.
 	 * The same name as Settings changes, but the chat on screen is kept: the
 	 * agent asked during its own reply, which may still be arriving, and the
 	 * owner may have approved from another screen. On the event thread.
@@ -6179,6 +6188,7 @@ public final class Tau {
 		InboxBinding i = inboxBinding;
 		if (i != null) i.refresh();
 		if (window.isSkillsShowing()) refreshSkills();
+		window.refreshFiles();
 	}
 
 	/**

@@ -153,6 +153,12 @@ class ConnectionsWebPanelTest {
 		assertTrue(panel.allText().contains(ConnectionsWebPanel.usage(new WebGateway.SiteUse("docs.python.org", 3, 1_234))));
 		assertEquals("3 pages · 1,234 characters sent", ConnectionsWebPanel.usage(new WebGateway.SiteUse("x", 3, 1_234)));
 		assertEquals("1 page · 1 character sent", ConnectionsWebPanel.usage(new WebGateway.SiteUse("x", 1, 1)));
+		List<String> asked = new ArrayList<>();
+		panel.confirmForget = (parent, title) -> !asked.add(title);
+		SwingUtilities.invokeAndWait(() -> panel.forgetFor("owner|Tau|01").doClick(0));
+		assertEquals(List.of("Tau, a chat"), asked);
+		assertEquals(List.of(), calls, "declined: nothing forgotten");
+		panel.confirmForget = (parent, title) -> true;
 		SwingUtilities.invokeAndWait(() -> panel.forgetFor("owner|Tau|01").doClick(0));
 		settle(panel);
 		assertEquals(List.of("forget owner|Tau|01"), calls);
