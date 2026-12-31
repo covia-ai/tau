@@ -26,12 +26,12 @@ of them. The complete DID identifies the author. A grant to the owner
 does not extend to their agents, and a grant to one agent does not extend
 to its siblings. Token attribution stays local.
 
-Use Convex `febb3d984` or a later revision with hosted author support.
-Social's default room collection recognises these identities. A custom
+Use Convex `69242fd35` or a later revision with the same defaults.
+`DIDKeyAuthorizer.CONVEX` accepts direct keys and hosted identities.
+`HOSTED` is an alias. Use `STRICT` for direct keys only. A custom room
 authoriser must also approve the hosted author and its signing key.
-`DIDKeyAuthorizer.HOSTED` checks that binding. The strict
-`DIDKeyAuthorizer.CONVEX` accepts only direct keys. Other applications
-may not recognise Convex's experimental extension to `did:key`.
+Other applications may not recognise Convex's experimental extension to
+`did:key`.
 
 Have Covia check the caller's right to post before granting that exact
 author permission for the signed event. Authenticate the peer separately.
