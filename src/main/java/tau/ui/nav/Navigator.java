@@ -83,16 +83,54 @@ public final class Navigator {
 		this.gate = gate;
 	}
 
-	/** Goes to {@code point}. Going where the owner already is shows it afresh and adds no step. */
-	public void go(NavPoint point) {
-		if (!moving && !gate.test(point)) return;
+	/**
+	 * Goes to {@code point}. Going where the owner already is shows it afresh and adds no step.
+	 *
+	 * @return false when the owner chose to stay ({@link #mayGo}): whatever was to follow the move is off too
+	 */
+	public boolean go(NavPoint point) {
 		if (moving) {
 			open(point, true); // a page that sends its visitor on: one move
-			return;
+			return true;
 		}
+		if (!mayGo(point)) return false;
+		if (!gate.test(point)) return true; // put off, not turned down
 		quietly(() -> open(point, true));
 		step();
 		changed();
+		return true;
+	}
+
+	/**
+	 * Whether the owner may go from where they are to {@code point}: each page
+	 * they would leave is asked ({@link NavPage#mayLeave}), and may ask them.
+	 * {@link #go}, {@link #back} and {@link #forward} do this themselves. Ask
+	 * it first where something else happens before the move.
+	 */
+	public boolean mayGo(NavPoint point) {
+		if (moving) return true;
+		NavPoint from = here(), to = settledAt(point), reached = null;
+		NavPage page = root;
+		for (String step : from.steps()) {
+			reached = (reached == null) ? NavPoint.of(step) : reached.to(step);
+			if (page == null) return true;
+			if (!to.within(reached) && !page.mayLeave(step)) return false;
+			page = page.inside(step);
+		}
+		return true;
+	}
+
+	/** {@code point} down to the step its last page opens on. */
+	private NavPoint settledAt(NavPoint point) {
+		NavPage page = root;
+		for (String s : point.steps()) page = (page == null) ? null : page.inside(s);
+		NavPoint to = point;
+		while (page != null && page.front() != null) {
+			String step = page.front();
+			to = to.to(step);
+			page = page.inside(step);
+		}
+		return to;
 	}
 
 	void moved() {
@@ -130,18 +168,19 @@ public final class Navigator {
 		changed();
 	}
 
-	/** Returns to where the owner just was; false when there is nowhere to return to. */
+	/** Returns to where the owner just was; false when there is nowhere to return to, or they chose to stay. */
 	public boolean back() {
 		return travel(back, forward);
 	}
 
-	/** Undoes a {@link #back}; false when there is none to undo. */
+	/** Undoes a {@link #back}; false when there is none to undo, or they chose to stay. */
 	public boolean forward() {
 		return travel(forward, back);
 	}
 
 	private boolean travel(Deque<NavPoint> from, Deque<NavPoint> to) {
 		while (!from.isEmpty()) {
+			if (!mayGo(from.peek())) return false;
 			NavPoint target = from.pop();
 			quietly(() -> open(target, false));
 			NavPoint now = here();

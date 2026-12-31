@@ -52,7 +52,9 @@ per user in the venue's encrypted secret stores, so each user's agents resolve
 that user's key. *Settings → Identity* shows the name, the user DID, the home
 venue DID, the venue's public key and, behind the passphrase, the seed; the
 identicons beside them derive from the venue's public key and are a comparison
-aid, not a substitute for checking the value.
+aid, not a substitute for checking the value. If you leave the page, or switch
+user, with a changed name not saved, Tau first asks whether to save it, discard
+it, or keep editing ([NAVIGATION.md](NAVIGATION.md)).
 
 **Switching user.** *Settings → Identity → Switch user* switches the app to
 the venue principal itself for the session: the agents pane lists the venue's

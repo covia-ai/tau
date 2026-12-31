@@ -52,6 +52,14 @@ identity.
   other chats and the summary when you unlock. What you turn off still waits in
   the Inbox, its room or its chat
   ([NOTIFICATIONS.md](docs/NOTIFICATIONS.md#telling-the-owner)).
+- **Asked before something is lost.** Leave Settings → Identity or Settings →
+  Models with a change not saved and Tau asks first, and you stay on the page
+  until you have answered ([NAVIGATION.md](docs/NAVIGATION.md)). It asks before forgetting your Moltbook
+  account or the sites allowed in a chat, and before removing a Claude Code
+  folder ([INTEGRATIONS.md](docs/INTEGRATIONS.md)). Files opens the preview of
+  a file on a personal drive, says when a place is read-only, and deletes with
+  a Mac's own delete key, after asking
+  ([CONFIGURATION.md](docs/CONFIGURATION.md)).
 - **Switch off a skill you don't want.** On the
   Skills screen you can switch off a skill Tau came with, and on again, delete
   your own, and see when the original of one you copied has changed since

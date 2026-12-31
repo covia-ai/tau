@@ -62,6 +62,11 @@ public final class Rail extends JPanel {
 
 		void openSettings();
 
+		/** Whether the owner may go to {@code d}, or to Settings for null; asks them when leaving would lose something they typed. */
+		default boolean mayGo(Destination d) {
+			return true;
+		}
+
 		/** Opens agent {@code id}, as the Agents roster's Open does. */
 		default void openAgent(String id) {
 		}
@@ -108,7 +113,8 @@ public final class Rail extends JPanel {
 		for (Destination d : Destination.values()) {
 			Item item = new Item(d.name().toLowerCase(java.util.Locale.ROOT), d.label, d.icon, d.hint, d.register,
 				d.keyStroke(shortcut), () -> {
-					setActive(d); // a press always lands on the destination
+					if (stays(d)) return;
+					setActive(d); // a press that goes always lands on the destination
 					host.go(d);
 				});
 			items.put(d, item);
@@ -123,6 +129,7 @@ public final class Rail extends JPanel {
 		foot.add(slot);
 		settings = new Item("settings", "Settings", "settings", "How " + APP_NAME + " looks, runs, and connects",
 			Destination.Register.NONE, KeyStroke.getKeyStroke(KeyEvent.VK_COMMA, shortcut), () -> {
+				if (stays(null)) return;
 				setSettingsActive();
 				host.openSettings();
 			});
@@ -251,6 +258,13 @@ public final class Rail extends JPanel {
 		for (Item i : items.values()) i.setSelected(false);
 		settings.setSelected(true);
 		repaint();
+	}
+
+	/** Whether the owner, asked, would rather stay than go to {@code d}: the mark stays on the place they are at. */
+	private boolean stays(Destination d) {
+		if (settingsActive) setSettingsActive(); // the press itself has marked the item
+		else setActive(active);
+		return !host.mayGo(d);
 	}
 
 	public Destination active() {

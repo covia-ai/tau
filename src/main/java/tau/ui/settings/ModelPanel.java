@@ -119,7 +119,6 @@ public final class ModelPanel extends SettingsPage {
 	static final String NEEDS_KEY = "This provider needs a key: paste one, or choose the echo bot to look around without.";
 
 	private boolean unsavedNote;
-	private boolean wasShowing;
 	private String baselineProvider;
 	private String baselineModel;
 	/** The saved choice as it is, which may be a model the lists do not hold. */
@@ -137,13 +136,9 @@ public final class ModelPanel extends SettingsPage {
 		addHierarchyListener(e -> {
 			if ((e.getChangeFlags() & java.awt.event.HierarchyEvent.SHOWING_CHANGED) == 0) return;
 			if (isShowing()) {
-				wasShowing = true;
 				readReach();
 				onModelSelection(); // the stored key may have changed elsewhere
 				modelSelector.opened(); // this page on view, not Settings as a whole, is what asks a provider
-			} else if (wasShowing) {
-				wasShowing = false;
-				javax.swing.SwingUtilities.invokeLater(this::offerToSaveOnLeave);
 			}
 		});
 	}
@@ -541,23 +536,25 @@ public final class ModelPanel extends SettingsPage {
 		return p != null && p.needsApiKey() && keyField.getPassword().length > 0;
 	}
 
-	/** The page has stopped showing: asks about anything not saved ({@link #leaving}). */
-	private void offerToSaveOnLeave() {
-		if (java.awt.GraphicsEnvironment.isHeadless()) return;
-		// Only when the owner moved elsewhere in the window: not while it hides, locks or quits.
-		java.awt.Window w = javax.swing.SwingUtilities.getWindowAncestor(this);
-		if (w == null || !w.isShowing()) return;
-		// Discard is last, where Enter lands, so nothing is stored by reflex.
-		boolean stored = leaving((title, text) -> {
-			if (!modelChanged() || !keyTyped()) {
-				return tau.ui.components.Dialogs.choose(this, title, text, new String[] { "Save", "Discard" });
-			}
-			int chosen = tau.ui.components.Dialogs.choose(this, title, text, "Save both", "Save key only", "Discard");
-			return (chosen == 1) ? 2 : (chosen == 2) ? 1 : chosen;
-		});
-		if (!stored) {
-			tau.ui.components.Dialogs.warn(this, "Key not saved",
-				"The key couldn't be stored. Paste it again in Settings → Models and press Save.");
+	/** The question about what isn't saved is on screen: nothing else moves the owner meanwhile. */
+	private boolean asking;
+
+	/** Before the owner leaves the page: asks about anything not saved ({@link #leaving}). False when they stay. */
+	boolean mayLeave() {
+		if (asking) return false;
+		asking = true;
+		try {
+			// Keep editing is last, where Enter lands, so nothing is stored or lost by reflex.
+			return leaving((title, text) -> {
+				boolean both = modelChanged() && keyTyped();
+				int chosen = both
+					? tau.ui.components.Dialogs.choose(this, title, text, "Save both", "Save key only", "Discard", "Keep editing")
+					: tau.ui.components.Dialogs.choose(this, title, text, "Save", "Discard", "Keep editing");
+				if (!both) return chosen;
+				return (chosen == 1) ? 2 : (chosen == 2) ? 1 : chosen;
+			});
+		} finally {
+			asking = false;
 		}
 	}
 
@@ -566,9 +563,9 @@ public final class ModelPanel extends SettingsPage {
 	 * save, since otherwise the chat goes on without them and nothing says so.
 	 * {@code ask} takes a title and a question and answers 0 to save, 1 to
 	 * discard, which puts the form back as it was and forgets the key, 2 to
-	 * save the key alone, or anything else to leave the form as it stands.
+	 * save the key alone and put the model back, or anything else to stay with the form as it stands.
 	 *
-	 * @return false when a key was to be saved and couldn't be
+	 * @return false when they stay: at their word, or because a key was to be saved and couldn't be, which the page says
 	 */
 	boolean leaving(ToIntBiFunction<String, String> ask) {
 		boolean model = modelChanged(), key = keyTyped();
@@ -577,17 +574,21 @@ public final class ModelPanel extends SettingsPage {
 		String name = (m != null) ? m.label() : "the model you chose";
 		String title = model ? "Make " + name + " your default model?" : "Save your " + selectedProvider().label() + " key?";
 		String text = model
-			? "You chose " + name + (key ? " and entered a key" : "") + " in Settings → Models but didn't save "
+			? "You chose " + name + (key ? " and entered a key" : "") + " but didn't save "
 				+ (key ? "them." : "it.") + "\n\n" + reachText.getText()
-			: "You entered a key in Settings → Models but didn't save it,\nso your chats can't use it.";
+			: "You entered a key but didn't save it,\nso your chats can't use it.";
 		return switch (ask.applyAsInt(title, text)) {
 			case 0 -> onSave();
 			case 1 -> {
 				clearSensitive();
 				yield true;
 			}
-			case 2 -> onSaveKey();
-			default -> true;
+			case 2 -> {
+				if (!onSaveKey()) yield false;
+				clearSensitive(); // the key only: the model goes back to the one in use, so nothing is left to ask about again
+				yield true;
+			}
+			default -> false;
 		};
 	}
 

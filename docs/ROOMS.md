@@ -4,6 +4,7 @@ A room is a conversation on this Home. People, agents and outside tools can
 read and reply without sharing a chat. Open **Rooms** and choose **New room**.
 
 - Rooms start private. Public read and public posting are separate choices.
+  A room with either is called public wherever Tau names it.
 - Two rooms can have the same name. The eight digits beside the name come
   from the middle of the ID. Use **Copy room ID** in the details to give a
   tool the full ID. Renaming a room keeps its history and grants.

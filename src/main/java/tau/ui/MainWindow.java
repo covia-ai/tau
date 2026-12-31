@@ -221,8 +221,7 @@ public final class MainWindow extends JFrame {
 			public void onNewConversation() {
 				if (newChatIsComing()) return;
 				// From another tab of the chat too, such as Agent, where a new chat behind it would look like nothing
-				showCurrentChat();
-				inThisChat(views::newConversation);
+				if (showCurrentChat()) inThisChat(views::newConversation);
 			}
 
 			@Override
@@ -329,8 +328,7 @@ public final class MainWindow extends JFrame {
 
 			@Override
 			public void showInSessions(String sessionId) {
-				nav.go(INSPECT);
-				conversations.reveal(sessionId);
+				if (nav.go(INSPECT)) conversations.reveal(sessionId);
 			}
 
 			@Override
@@ -361,8 +359,7 @@ public final class MainWindow extends JFrame {
 
 			@Override
 			public void showRequest(tau.Inbox.Request request) {
-				go(Destination.INBOX);
-				inboxScreen.get().focus(request);
+				if (go(Destination.INBOX)) inboxScreen.get().focus(request);
 			}
 
 			@Override
@@ -386,10 +383,10 @@ public final class MainWindow extends JFrame {
 				if (offer.place() != null) {
 					nav.go(offer.place());
 				} else if (offer.connect() != null) {
-					showConnections(IntegrationsPanel.PLATFORMS);
-					settingsScreen.get().integrations().platforms().openConnect(offer.connect());
-				} else {
-					showConnections(IntegrationsPanel.MCP_SERVERS);
+					if (showConnections(IntegrationsPanel.PLATFORMS)) {
+						settingsScreen.get().integrations().platforms().openConnect(offer.connect());
+					}
+				} else if (showConnections(IntegrationsPanel.MCP_SERVERS)) {
 					javax.swing.SwingUtilities.invokeLater(() -> settingsScreen.get().integrations().mcp()
 						.openAdd(offer.server().name(), offer.server().address(), agent));
 				}
@@ -538,6 +535,7 @@ public final class MainWindow extends JFrame {
 
 			@Override
 			public void showSkill(String path) {
+				if (!nav.mayGo(Places.point(Destination.SKILLS))) return;
 				// One move: Back from the skill returns to where the link was, not to an empty Skills screen.
 				nav.quietly(() -> {
 					go(Destination.SKILLS);
@@ -945,6 +943,11 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public void saveNameOnLeaving(String name) {
+				app.submitNameOnLeaving(name);
+			}
+
+			@Override
 			public String revealPrimarySeed(char[] passphrase) throws Exception {
 				return app.revealPrivateSeed(passphrase);
 			}
@@ -1047,8 +1050,7 @@ public final class MainWindow extends JFrame {
 			@Override
 			public void openPlatforms(String provider) {
 				javax.swing.SwingUtilities.invokeLater(() -> {
-					showConnections(IntegrationsPanel.PLATFORMS);
-					settingsScreen.get().integrations().showPlatforms(provider == null ? "Web search" : provider);
+					if (showConnections(IntegrationsPanel.PLATFORMS)) settingsScreen.get().integrations().showPlatforms(provider == null ? "Web search" : provider);
 				});
 			}
 		},
@@ -1548,6 +1550,7 @@ public final class MainWindow extends JFrame {
 
 				@Override
 				public void chat(boolean operator, String agentId) {
+					if (!nav.mayGo(Places.point(Destination.HOME))) return;
 					boolean open = operator == app.actingAsOperator() && (agentId == null || stay(agentId));
 					app.chatWith(operator, agentId);
 					if (open) goHome();
@@ -1584,8 +1587,7 @@ public final class MainWindow extends JFrame {
 
 	private tau.ui.inbox.InboxPanel makeInboxPanel() {
 		return new tau.ui.inbox.InboxPanel(r -> {
-			go(Destination.INBOX);
-			inboxScreen.get().focus(r);
+			if (go(Destination.INBOX)) inboxScreen.get().focus(r);
 		});
 	}
 
@@ -1741,17 +1743,18 @@ public final class MainWindow extends JFrame {
 
 	/**
 	 * Brings the chat to the front. Pressed in the classic layout's chat list,
-	 * which is not on Home, the list stays beside it.
+	 * which is not on Home, the list stays beside it. False when the owner chose
+	 * to stay where they are.
 	 */
-	public void showCurrentChat() {
-		if (!railShell && activeTab == NavBar.Tab.SESSIONS) views.select(SessionViews.View.CHAT);
-		else go(Destination.HOME);
+	public boolean showCurrentChat() {
+		if (railShell || activeTab != NavBar.Tab.SESSIONS) return go(Destination.HOME);
+		views.select(SessionViews.View.CHAT);
+		return true;
 	}
 
 	private void showNewChat() {
 		if (newChatIsComing()) return;
-		go(Destination.HOME);
-		inThisChat(views::newConversation);
+		if (go(Destination.HOME)) inThisChat(views::newConversation);
 	}
 
 	// ------------------------------------------------------------------
@@ -1891,7 +1894,7 @@ public final class MainWindow extends JFrame {
 	 * is not the one on screen) and the chosen view comes to the front.
 	 */
 	private void showSessionView(String sessionId, SessionViews.View view) {
-		nav.go(INSPECT);
+		if (!nav.go(INSPECT)) return;
 		if (sessionId != null) {
 			views.openSession(sessionId);
 			conversations.reveal(sessionId);
@@ -1899,12 +1902,13 @@ public final class MainWindow extends JFrame {
 		views.select(view);
 	}
 
-	/** Show an agent on Sessions: the chat switches to it (if it is not the current one) and its view comes to the front. */
-	private void showAgentView(String agentId) {
-		nav.go(INSPECT);
+	/** Show an agent on Sessions: the chat switches to it (if it is not the current one) and its view comes to the front. False when the owner chose to stay where they are. */
+	private boolean showAgentView(String agentId) {
+		if (!nav.go(INSPECT)) return false;
 		if (agentId != null && !stay(agentId)) app.switchAgent(agentId);
 		views.setAgent(agentId);
 		views.select(SessionViews.View.AGENT);
+		return true;
 	}
 
 	/**
@@ -1913,7 +1917,7 @@ public final class MainWindow extends JFrame {
 	 */
 	public void openConversation(String agentId, String sessionId) {
 		if (agentId == null || sessionId == null) return;
-		nav.go(INSPECT);
+		if (!nav.go(INSPECT)) return;
 		views.select(SessionViews.View.CHAT); // not the page last looked at beside it
 		if (agentId.equals(currentAgentId)) inThisChat(() -> views.openSession(sessionId));
 		else app.switchAgent(agentId, sessionId);
@@ -2069,13 +2073,12 @@ public final class MainWindow extends JFrame {
 	 * Google setup when Tau no longer has the owner's client. Event thread.
 	 */
 	public void openMcpSignIn(String id) {
-		showConnections(IntegrationsPanel.MCP_SERVERS);
-		settingsScreen.get().integrations().mcp().signInAgain(id);
+		if (showConnections(IntegrationsPanel.MCP_SERVERS)) settingsScreen.get().integrations().mcp().signInAgain(id);
 	}
 
-	/** Settings → Connections with tab {@code tab} in front (IntegrationsPanel's names). */
-	private void showConnections(String tab) {
-		nav.go(SETTINGS.to(SettingsScreen.step(SettingsScreen.Tab.INTEGRATIONS)).to(tab));
+	/** Settings → Connections with tab {@code tab} in front (IntegrationsPanel's names). False when the owner chose to stay where they are. */
+	private boolean showConnections(String tab) {
+		return nav.go(SETTINGS.to(SettingsScreen.step(SettingsScreen.Tab.INTEGRATIONS)).to(tab));
 	}
 
 	/** Goes to {@code tab}: its section of Settings, or its own place when it has one. */
@@ -2343,6 +2346,11 @@ public final class MainWindow extends JFrame {
 		skillsScreen.get().setSkills(agentName, skillsets, index, tools, users);
 	}
 
+	/** Reads Files again if it is on screen, as its own Refresh does. */
+	public void refreshFiles() {
+		if (isShowing() && CARD_CHAT.equals(currentCard) && activeTab == NavBar.Tab.FILES) fileBrowser.get().refresh();
+	}
+
 	/** Whether the Skills screen is on view, so a refresh knows to re-read it. */
 	public boolean isSkillsShowing() {
 		return isShowing() && CARD_CHAT.equals(currentCard) && activeTab == NavBar.Tab.SKILLS;
@@ -2396,15 +2404,14 @@ public final class MainWindow extends JFrame {
 		inboxScreen.get().showNotice(request, text);
 	}
 
-	/** Switch to the Inbox tab. */
-	public void showInbox() {
-		go(Destination.INBOX);
+	/** Switch to the Inbox tab. False when the owner chose to stay where they are. */
+	public boolean showInbox() {
+		return go(Destination.INBOX);
 	}
 
 	/** Opens the Inbox on the request or notice with this key ({@code InboxBinding.key}), or on the Inbox alone for null. */
 	public void showInbox(String item) {
-		showInbox();
-		if (item != null) inboxScreen.get().focus(item);
+		if (showInbox() && item != null) inboxScreen.get().focus(item);
 	}
 
 	/** Where the owner is as something arrives, which decides how they are told. Event thread. */
@@ -2853,10 +2860,10 @@ public final class MainWindow extends JFrame {
 	private static final NavPoint SETTINGS = NavPoint.of(NavPoint.SETTINGS);
 	private static final NavPoint INSPECT = NavPoint.of(NavPoint.HOME, NavPoint.INSPECT);
 
-	/** Goes to a sidebar destination; the Vault opens on the page it was left on, Files on the folder, and Skills on the skill. */
-	public void go(Destination d) {
+	/** Goes to a sidebar destination; the Vault opens on the page it was left on, Files on the folder, and Skills on the skill. False when the owner chose to stay where they are. */
+	public boolean go(Destination d) {
 		boolean asLeft = d == Destination.VAULT || d == Destination.FILES || d == Destination.SKILLS;
-		nav.go(asLeft ? nav.asLeft(Places.point(d)) : Places.point(d));
+		return nav.go(asLeft ? nav.asLeft(Places.point(d)) : Places.point(d));
 	}
 
 	/**
@@ -2898,8 +2905,7 @@ public final class MainWindow extends JFrame {
 	 */
 	private void goHome() {
 		start.forget(); // home after all
-		go(Destination.HOME);
-		chatPanel.focusInput();
+		if (go(Destination.HOME)) chatPanel.focusInput();
 	}
 
 	/** Goes to a place of the classic layout's bottom bar; Settings opens on the section it was left on. */
@@ -3162,7 +3168,7 @@ public final class MainWindow extends JFrame {
 				var rooms = rooms();
 				var view = rooms == null ? null : rooms.view();
 				var refs = tau.rooms.Rooms.rooms(view).stream()
-					.map(r -> new RoomRef(r.id(), tau.ui.rooms.PlainText.visible(r.label()), r.anyoneReads())).toList();
+					.map(r -> new RoomRef(r.id(), tau.ui.rooms.PlainText.visible(r.label()), r.isPublic())).toList();
 				return new RosterRead(tokens, tau.ui.agents.AgentRoster.postedIn(tokens, refs, view), refs);
 			}
 
@@ -3246,7 +3252,8 @@ public final class MainWindow extends JFrame {
 
 		@Override
 		public void open(tau.ui.agents.AgentsScreen.Row agent) {
-			if (!current(agent)) return;
+			// The chat follows only an owner who does go: one who stays to finish something keeps theirs.
+			if (!current(agent) || !nav.mayGo(Places.point(Destination.HOME))) return;
 			if (stay(agent.id())) {
 				goHome();
 				return;
@@ -3260,8 +3267,7 @@ public final class MainWindow extends JFrame {
 		}
 		@Override public void permissions(tau.ui.agents.AgentsScreen.Row agent) {
 			if (!current(agent)) return;
-			showAgentView(agent.id());
-			views.revealPermissions();
+			if (showAgentView(agent.id())) views.revealPermissions();
 		}
 		@Override public void delete(tau.ui.agents.AgentsScreen.Row agent) {
 			if (current(agent)) app.deleteAgent(agent.id());
@@ -3845,6 +3851,11 @@ public final class MainWindow extends JFrame {
 		}
 
 		@Override
+		public boolean mayGo(Destination d) {
+			return nav.mayGo(d == null ? nav.asLeft(SETTINGS) : Places.point(d));
+		}
+
+		@Override
 		public void openAgent(String id) {
 			if (newChatIsComing()) return; // with that agent
 			tau.ui.agents.AgentsScreen.Row row = agentRow(id);
@@ -3869,23 +3880,21 @@ public final class MainWindow extends JFrame {
 		@Override
 		public void connectPlatform(String id) {
 			onceStarted(() -> {
-				showConnections(IntegrationsPanel.PLATFORMS);
-				settingsScreen.get().integrations().platforms().openConnect(id);
+				if (showConnections(IntegrationsPanel.PLATFORMS)) settingsScreen.get().integrations().platforms().openConnect(id);
 			});
 		}
 
 		@Override
 		public void testConnections() {
 			onceStarted(() -> {
-				showConnections(IntegrationsPanel.PLATFORMS);
-				settingsScreen.get().integrations().platforms().testAll();
+				if (showConnections(IntegrationsPanel.PLATFORMS)) settingsScreen.get().integrations().platforms().testAll();
 			});
 		}
 
 		@Override
 		public void addMcpServer() {
 			onceStarted(() -> {
-				showConnections(IntegrationsPanel.MCP_SERVERS);
+				if (!showConnections(IntegrationsPanel.MCP_SERVERS)) return;
 				javax.swing.SwingUtilities.invokeLater(() -> settingsScreen.get().integrations().mcp().openAdd());
 			});
 		}
@@ -3893,8 +3902,7 @@ public final class MainWindow extends JFrame {
 		@Override
 		public void testMcpServers() {
 			onceStarted(() -> {
-				showConnections(IntegrationsPanel.MCP_SERVERS);
-				settingsScreen.get().integrations().mcp().testAll();
+				if (showConnections(IntegrationsPanel.MCP_SERVERS)) settingsScreen.get().integrations().mcp().testAll();
 			});
 		}
 
@@ -3904,16 +3912,14 @@ public final class MainWindow extends JFrame {
 		@Override
 		public void newRoom() {
 			onceStarted(() -> {
-				nav.go(nav.asLeft(Places.point(Destination.ROOMS)));
-				roomsScreen.get().newRoom();
+				if (nav.go(nav.asLeft(Places.point(Destination.ROOMS)))) roomsScreen.get().newRoom();
 			});
 		}
 
 		@Override
 		public void roomSettings() {
 			onceStarted(() -> {
-				nav.go(nav.asLeft(Places.point(Destination.ROOMS)));
-				roomsScreen.get().openSettings();
+				if (nav.go(nav.asLeft(Places.point(Destination.ROOMS)))) roomsScreen.get().openSettings();
 			});
 		}
 		@Override public void refresh() { onceStarted(app::refreshNow); }

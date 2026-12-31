@@ -15,6 +15,7 @@ import com.formdev.flatlaf.FlatClientProperties;
 
 import tau.Moltbook;
 import tau.ui.components.Buttons;
+import tau.ui.components.Dialogs;
 import tau.ui.components.Documents;
 import tau.ui.components.Fields;
 import tau.ui.components.Links;
@@ -56,6 +57,10 @@ public final class MoltbookPanel extends SettingsPage {
 		+ "Paste the API key to connect that account instead. It is stored encrypted and never shown again.";
 
 	private final Host host;
+	/** Asks before the account is forgotten here; for tests to answer. */
+	java.util.function.BooleanSupplier confirmForget = () -> Dialogs.confirmDanger(this, "Forget this account",
+		Dialogs.message("Forget this Moltbook account here?", APP_NAME + " drops its key and its claim page. The account "
+			+ "stays yours on Moltbook. To connect it again you need its key."), "Forget");
 	private final SelectableText status = new SelectableText("—");
 	private final JTextField nameField = new JTextField(24);
 	private final TextArea descriptionField = new TextArea(3, 30).placeholder("What this agent does, in a sentence or two");
@@ -100,6 +105,7 @@ public final class MoltbookPanel extends SettingsPage {
 		});
 		forget.setToolTipText("Forget the key and the claim page here; the account itself stays on Moltbook");
 		forget.addActionListener(e -> {
+			if (!confirmForget.getAsBoolean()) return;
 			setBusy(true);
 			setNote("Forgetting…", false);
 			host.forgetMoltbook();

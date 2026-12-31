@@ -7,9 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
@@ -22,6 +24,9 @@ class NavigatorTest {
 		final boolean bare;
 		final List<String> opened = new ArrayList<>();
 		final Map<String, String> facts = new LinkedHashMap<>();
+		/** The steps whose owner would rather stay, and each step asked about. */
+		final Set<String> held = new HashSet<>();
+		final List<String> asked = new ArrayList<>();
 		String at;
 
 		Page(boolean bare, String... steps) {
@@ -51,6 +56,17 @@ class NavigatorTest {
 		@Override
 		public List<String> facts(String step) {
 			return facts.containsKey(step) ? List.of(facts.get(step)) : List.of();
+		}
+
+		@Override
+		public String front() {
+			return bare || pages.isEmpty() ? null : pages.keySet().iterator().next();
+		}
+
+		@Override
+		public boolean mayLeave(String step) {
+			asked.add(step);
+			return !held.contains(step);
 		}
 
 		@Override
@@ -272,6 +288,56 @@ class NavigatorTest {
 		nav.gate(point -> true);
 		nav.go(JOBS);
 		assertEquals(JOBS, nav.current());
+	}
+
+	@Test
+	void anOwnerWhoWouldRatherStayStaysHoweverTheyWereLeaving() {
+		nav.go(JOBS);
+		nav.go(RECORD);
+		nav.back();
+		nav.go(SETTINGS);
+		NavPoint identity = SETTINGS.to("identity");
+		assertEquals(identity, nav.current());
+		nav.back();
+		nav.forward();
+		assertTrue(nav.canGoBack());
+		settings.held.add("identity");
+		window.opened.clear();
+		settings.opened.clear();
+		assertFalse(nav.go(HOME), "to another place");
+		assertFalse(nav.go(THEME), "to another section");
+		assertFalse(nav.back());
+		assertFalse(nav.mayGo(JOBS), "asked ahead of the move");
+		assertEquals(identity, nav.current());
+		assertEquals(List.of(), window.opened, "nothing moved, even for a moment");
+		assertEquals(List.of(), settings.opened);
+		settings.held.clear();
+		assertTrue(nav.back(), "Back still leads where it did");
+		assertEquals(JOBS, nav.current());
+		settings.held.add("identity");
+		assertTrue(nav.go(RECORD), "a page they are not on holds nobody");
+		settings.held.clear();
+		nav.back();
+		nav.go(SETTINGS);
+		nav.back();
+		window.held.add("jobs");
+		assertFalse(nav.forward());
+		assertTrue(nav.canGoForward(), "nor is Forward used up");
+	}
+
+	@Test
+	void stayingInsideAStepIsNotLeavingIt() {
+		nav.go(SETTINGS);
+		settings.asked.clear();
+		nav.go(SETTINGS); // its front page is the section on view
+		nav.go(SETTINGS.to("identity"));
+		assertEquals(List.of(), settings.asked);
+		nav.go(SERVERS);
+		settings.asked.clear();
+		nav.go(GOOGLE);
+		assertEquals(List.of(), settings.asked, "further in");
+		nav.quietly(() -> nav.go(HOME));
+		assertEquals(List.of(), settings.asked, "the window moving its own pages about asks nobody");
 	}
 
 	@Test

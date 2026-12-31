@@ -251,6 +251,69 @@ class RoomsScreenTest {
 	}
 
 	@Test
+	void aRoomAnyoneCanPostInIsPublicInItsCaptionToo() throws Exception {
+		AString me = user("rooms-public");
+		Rooms rooms = new Rooms(engine(), me.toString());
+		rooms.create("suggestions", null, false, true);
+		rooms.create("closed", null, false, false);
+		RoomsScreen screen = screen(rooms);
+		open(screen, rooms, "suggestions").await(0);
+		assertEquals("Public room", caption(screen));
+		open(screen, rooms, "closed").await(0);
+		assertEquals("Private room", caption(screen));
+		rooms.update(room(rooms, "closed").id(), "closed", "", false, true);
+		edt(() -> {
+			screen.viewChanged(rooms.view());
+			return null;
+		});
+		assertEquals("Public room", caption(screen), "as soon as the room is opened to others");
+	}
+
+	@Test
+	void aLongNameIsCutShortInsideTheListRatherThanRunOffItsEdge() throws Exception {
+		AString me = user("rooms-long-name");
+		Rooms rooms = new Rooms(engine(), me.toString());
+		rooms.create("A very long room name ".repeat(11).strip(), "It says a great deal about itself. ".repeat(6), false, false);
+		RoomsScreen screen = screen(rooms);
+		edt(() -> {
+			screen.viewChanged(rooms.view());
+			screen.setSize(1100, 700);
+			layOut(screen);
+			javax.swing.JList<?> list = list(screen);
+			assertTrue(list.getModel().getSize() > 0);
+			assertTrue(list.getPreferredSize().width > list.getParent().getWidth(), "the name is wider than the list");
+			assertEquals(list.getParent().getWidth(), list.getWidth(), "yet its row is not");
+			return null;
+		});
+	}
+
+	private static void layOut(java.awt.Container in) {
+		in.doLayout();
+		for (Component c : in.getComponents()) if (c instanceof java.awt.Container k) layOut(k);
+	}
+
+	private static javax.swing.JList<?> list(java.awt.Container in) {
+		for (Component c : in.getComponents()) {
+			if (c instanceof javax.swing.JList<?> l) return l;
+			if (c instanceof java.awt.Container k && list(k) != null) return list(k);
+		}
+		return null;
+	}
+
+	/** The words under the open room's orbit strip. */
+	private static String caption(RoomsScreen screen) throws Exception {
+		return edt(() -> orbit(screen.openRoom()).caption());
+	}
+
+	private static tau.ui.orbit.OrbitBar orbit(java.awt.Container in) {
+		for (Component c : in.getComponents()) {
+			if (c instanceof tau.ui.orbit.OrbitBar b) return b;
+			if (c instanceof java.awt.Container k && orbit(k) != null) return orbit(k);
+		}
+		return null;
+	}
+
+	@Test
 	void settingsAndDeleteAreReachableAtAnyWidth() throws Exception {
 		AString me = user("rooms-any-width");
 		Rooms rooms = new Rooms(engine(), me.toString());

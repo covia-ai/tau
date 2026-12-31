@@ -129,8 +129,8 @@ public final class AgentsScreen extends JPanel {
 		}
 	}
 
-	/** A room of yours, for the orbit map's outer orbit. */
-	public record RoomRef(String id, String name, boolean anyoneReads) {
+	/** A room of yours, for the orbit map's outer orbit; public when anyone can read or post, as on Rooms. */
+	public record RoomRef(String id, String name, boolean isPublic) {
 	}
 
 	/**
@@ -642,7 +642,7 @@ public final class AgentsScreen extends JPanel {
 		for (RoomRef room : a.rooms()) {
 			planets.add(new tau.ui.orbit.OrbitPainter.Planet(planetId(tau.ui.orbit.OrbitPainter.Kind.ROOM, room.id()), room.name(),
 				tau.ui.orbit.OrbitPainter.Kind.ROOM,
-				tau.ui.orbit.OrbitPainter.State.IDLE, room.anyoneReads() ? "public room" : "private room", "room/" + room.id(), null,
+				tau.ui.orbit.OrbitPainter.State.IDLE, room.isPublic() ? "public room" : "private room", "room/" + room.id(), null,
 				null));
 		}
 		return new tau.ui.orbit.OrbitPainter.Model(planets, routes);

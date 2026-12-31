@@ -89,7 +89,7 @@ directly, so your own rules don't stop it.
 
 Registered elsewhere, or rotated the key on the owner dashboard
 (`https://www.moltbook.com/login`)? Paste the key under *Existing key* and
-*Connect with key*. *Forget* drops the key and the claim page here; the account
+*Connect with key*. *Forget* asks first, then drops the key and the claim page here; the account
 itself stays yours on Moltbook.
 
 | What | Where |
@@ -181,7 +181,7 @@ and lets you choose others:
   `~/.tau/code/tau`.
 - **More folders → Add a folder…** adds a project under a name you give it,
   `covia` for a Covia checkout, say. A name already in use is refused.
-  **Change…** gives the project another folder and **Remove** forgets it;
+  **Change…** gives the project another folder and **Remove** forgets it, after asking;
   nothing in the folder is deleted.
 
 A folder chosen here gets exactly the `tau` project's options, so the page's

@@ -67,7 +67,7 @@ public class PressButton extends JToggleButton {
 			if (!m.isPressed()) handled = false;
 			else if (m.isArmed() && !handled) {
 				handled = true;
-				if (onPress != null) onPress.run();
+				if (onPress != null) press();
 			}
 		});
 		addMouseListener(new MouseAdapter() {
@@ -81,6 +81,20 @@ public class PressButton extends JToggleButton {
 				popup(e);
 			}
 		});
+	}
+
+	/**
+	 * Runs the action. One that asked something in a dialog took the release of
+	 * the press with it, so the button lets go by itself; otherwise it would
+	 * stay pressed and miss the next press.
+	 */
+	private void press() {
+		boolean[] waited = new boolean[1];
+		javax.swing.SwingUtilities.invokeLater(() -> waited[0] = true); // runs before the action ends only if a dialog did
+		onPress.run();
+		if (!waited[0]) return;
+		getModel().setArmed(false); // first, so letting go is not a click
+		getModel().setPressed(false);
 	}
 
 	/** Wears the list-row selection: the warm surface with a 3 px bar on the left, as the sidebar marks its item. */

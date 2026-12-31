@@ -209,6 +209,19 @@ class ModelPanelKeyTest {
 
 	@Test
 	@OnEventThread
+	void leavingWithTheKeySavedAloneIsAskedAboutOnce() {
+		Providers.Provider p = Providers.defaultProvider();
+		String inUse = page.ownModels().selectedModel().id();
+		page.ownModels().modelField().setSelectedItem(p.models().get(1));
+		page.keyField().setText(KEY);
+		assertTrue(page.leaving((title, text) -> KEY_ONLY));
+		assertEquals(inUse, page.ownModels().selectedModel().id());
+		assertTrue(page.leaving((title, text) -> fail("nothing is left to ask about")));
+		assertEquals(List.of("key " + KEY), handler.done);
+	}
+
+	@Test
+	@OnEventThread
 	void aKeyThatCouldNotBeStoredByItselfStaysInTheField() {
 		handler.stores = false;
 		pasteAnotherProvidersKey();
@@ -220,9 +233,9 @@ class ModelPanelKeyTest {
 	@OnEventThread
 	void aDiscardedKeyIsForgottenAndAClosedQuestionKeepsIt() {
 		page.keyField().setText(KEY);
-		page.leaving((title, text) -> CLOSED);
+		assertFalse(page.leaving((title, text) -> CLOSED), "they stay");
 		assertEquals(KEY.length(), page.keyField().getPassword().length, "no answer discards nothing");
-		page.leaving((title, text) -> DISCARD);
+		assertTrue(page.leaving((title, text) -> DISCARD));
 		assertEquals(0, page.keyField().getPassword().length);
 		assertEquals(List.of(), handler.done);
 	}

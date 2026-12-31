@@ -5,6 +5,11 @@ every place in the window is named.
 
 - **One history.** Every move between screens goes through one navigator
   (`tau.ui.nav.Navigator`). No screen switches another by itself.
+- **You stay until you have answered.** Going elsewhere with a name typed in
+  Settings → Identity, or a model or key in Settings → Models, not yet saved,
+  asks first. *Save* and *Discard* take you where you were going. *Keep
+  editing*, or closing the question, leaves you on the page with what you
+  typed. Locking, hiding, and quitting Tau don't ask.
 - **Back returns to where you just were**, not to the level above. The
   breadcrumbs lead up.
 - **One line across the top of the window** (`TopBar`), the same on every
@@ -102,6 +107,11 @@ A step is a new screen, section, tab, page, job, room, folder or skill, whether 
 followed a link, used a shortcut, or chose a tab. Typing, filtering, scrolling and pop-ups are
 not. Neither is what Tau does by itself, such as showing Home once it has
 started. Going where you already are shows it afresh and adds nothing.
+
+Before `go`, `back`, and `forward` move anything, each page you would leave is
+asked `NavPage.mayLeave`. When you stay, `go` answers false and whatever was to
+follow the move, such as opening a chat there, is off too. Code that does
+something before it moves asks `Navigator.mayGo` first.
 
 - A page that moves by itself says so (`Navigator.moved`). It counts only
   while that page is on view.

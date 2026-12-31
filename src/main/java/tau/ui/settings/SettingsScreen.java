@@ -138,7 +138,7 @@ public final class SettingsScreen extends JPanel implements NavPage {
 		search.setMaximumSize(new Dimension(Integer.MAX_VALUE, search.getPreferredSize().height));
 		tau.ui.components.Documents.onChange(search, this::filter);
 		search.addActionListener(e -> {
-			for (Tab t : Tab.values()) if (nav.get(t).isVisible()) { select(t); return; }
+			for (Tab t : Tab.values()) if (nav.get(t).isVisible()) { choose(t); return; }
 		});
 		column.add(search);
 		column.add(Box.createVerticalStrut(UIScale.scale(8)));
@@ -156,7 +156,7 @@ public final class SettingsScreen extends JPanel implements NavPage {
 			b.setAlignmentX(LEFT_ALIGNMENT);
 			// As wide as the column; the column hugs the top, so each is as tall as it prefers.
 			b.setMaximumSize(new Dimension(Integer.MAX_VALUE, Integer.MAX_VALUE));
-			b.onPress(() -> select(t));
+			b.onPress(() -> choose(t));
 			nav.put(t, b);
 			b.setVisible(!absent.contains(t));
 			if (t.startsGroup) rows.add(Box.createVerticalStrut(UIScale.scale(14)));
@@ -269,6 +269,13 @@ public final class SettingsScreen extends JPanel implements NavPage {
 		return selected;
 	}
 
+	/** The owner chooses section {@code t}: the one on view is asked first, as before any other move. */
+	void choose(Tab t) {
+		boolean here = !absent.contains(t) && !elsewhere.containsKey(t); // one that lives elsewhere is a move of its own
+		if (here && t != selected && !mayLeave(step(selected))) return;
+		select(t);
+	}
+
 	/** Select a section (also shows its content). */
 	public void select(Tab t) {
 		if (absent.contains(t)) return;
@@ -306,6 +313,20 @@ public final class SettingsScreen extends JPanel implements NavPage {
 	@Override
 	public String at() {
 		return step(selected);
+	}
+
+	@Override
+	public String front() {
+		return step(Tab.values()[0]);
+	}
+
+	@Override
+	public boolean mayLeave(String step) {
+		return switch (section(step)) {
+			case PROFILE -> profile.mayLeave();
+			case MODEL -> model.mayLeave();
+			case null, default -> true;
+		};
 	}
 
 	@Override

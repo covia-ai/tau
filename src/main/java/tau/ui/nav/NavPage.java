@@ -40,6 +40,20 @@ public interface NavPage {
 		return List.of();
 	}
 
+	/** The step {@code open(null)} shows, or null when that is the page itself. */
+	default String front() {
+		return null;
+	}
+
+	/**
+	 * Whether the owner may leave {@code step}, asked before they go. A step
+	 * holding something typed and not saved asks them here what to do with it,
+	 * and answers false when they would rather stay.
+	 */
+	default boolean mayLeave(String step) {
+		return true;
+	}
+
 	/** The page inside {@code step}, or null when nothing is further in. */
 	default NavPage inside(String step) {
 		return null;

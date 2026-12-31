@@ -58,12 +58,12 @@ final class FileActions {
 		JPopupMenu menu = new JPopupMenu();
 		Item one = (items.size() == 1) ? items.get(0) : null;
 		boolean writable = !items.get(0).location().root().readOnly();
-		if (one != null && (one.folder() || one.location().local() != null)) item(menu, "Open", "ENTER", () -> open(one));
+		if (one != null) item(menu, opens(one) ? "Open" : "Preview", "ENTER", () -> open(one));
 		if (one != null && one.location().local() != null) item(menu, "Show in " + SYSTEM_FILES, null, () -> reveal(one.location()));
 		if (one != null && !one.folder()) item(menu, "Save a copy…", null, () -> saveCopy(one.location()));
 		if (menu.getComponentCount() > 0) menu.addSeparator();
 		if (one != null) item(menu, "Rename…", "F2", () -> rename(one)).setEnabled(writable);
-		item(menu, "Delete", "DELETE", () -> delete(items)).setEnabled(writable);
+		item(menu, "Delete", DELETE_KEYS.get(0), () -> delete(items)).setEnabled(writable);
 		return menu;
 	}
 
@@ -86,14 +86,30 @@ final class FileActions {
 		return menu;
 	}
 
-	/** A folder opens in the browser; a file on this computer opens in its own app. */
+	/** The keys that delete, the one the menu shows first. A Mac's delete key is Backspace, and few Macs have the other one. */
+	static final List<String> DELETE_KEYS = com.formdev.flatlaf.util.SystemInfo.isMacOS
+		? List.of("BACK_SPACE", "meta BACK_SPACE", "DELETE") : List.of("DELETE");
+
+	/** Whether {@code item} opens: a folder, or a file on this computer. Any other file is previewed. */
+	static boolean opens(Item item) {
+		return item.folder() || item.location().local() != null;
+	}
+
+	/** A folder opens in the browser, a file on this computer in its own app, and a personal drive's file in the preview. */
 	void open(Item item) {
 		if (item.folder()) browser.open(item.location());
-		else if (item.location().local() != null) openOutside(item.location());
+		else if (opens(item)) openOutside(item.location());
+		else browser.preview();
+	}
+
+	/** Whether {@code at} can be changed; says so when it can't, since a key pressed there would otherwise do nothing. */
+	private boolean writable(Location at) {
+		if (at.root().readOnly()) browser.refuse("“" + at.root().name() + "” is read-only");
+		return !at.root().readOnly();
 	}
 
 	void newFolder(Location parent) {
-		if (parent.root().readOnly()) return;
+		if (!writable(parent)) return;
 		List<String> names = browser.namesIn(parent);
 		String name = askName("New folder", FileChanges.freeName("New folder", true, names), true, names, null);
 		if (name != null) run("Creating a folder…", changes().createFolder(parent, name), parent, null, "Couldn't create the folder");
@@ -101,7 +117,7 @@ final class FileActions {
 
 	void rename(Item item) {
 		Location at = item.location();
-		if (at.root().readOnly()) return;
+		if (!writable(at)) return;
 		String name = askName("Rename", at.name(), item.folder(), browser.namesIn(at.parent()), at.name());
 		if (name != null && !name.equals(at.name())) {
 			run("Renaming…", changes().rename(item, name), at.parent(), null, "Couldn't rename");
@@ -109,7 +125,7 @@ final class FileActions {
 	}
 
 	void delete(List<Item> items) {
-		if (items.isEmpty() || items.get(0).location().root().readOnly()) return;
+		if (items.isEmpty() || !writable(items.get(0).location())) return;
 		JPanel message = column();
 		message.add(Labels.text("Delete " + count(items.stream().map(i -> i.location().name()).toList()) + "?"));
 		message.add(Labels.small(items.stream().anyMatch(Item::folder)

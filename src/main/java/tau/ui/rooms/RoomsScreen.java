@@ -148,7 +148,13 @@ public final class RoomsScreen extends JPanel implements NavPage {
 	private java.util.function.Function<tau.ui.orbit.Orbit.Node, tau.ui.orbit.OrbitPainter.State> orbitStates =
 		n -> tau.ui.orbit.OrbitPainter.State.IDLE;
 	private final DefaultListModel<Rooms.Room> model = new DefaultListModel<>();
-	private final JList<Rooms.Room> list = new JList<>(model);
+	private final JList<Rooms.Room> list = new JList<>(model) {
+		/** Always the pane's width, so a long name or description is cut short with "…" rather than run off the edge. */
+		@Override
+		public boolean getScrollableTracksViewportWidth() {
+			return true;
+		}
+	};
 	private final JTextField search = new JTextField();
 	private final Map<String, Long> seenCount = new HashMap<>();
 	private ACell snapshot;
@@ -867,7 +873,9 @@ public final class RoomsScreen extends JPanel implements NavPage {
 
 		/** The room's settings changed, or it gained posts: the header, the details, the composer's hint. */
 		void roomChanged(Rooms.Room now) {
+			boolean moved = now.isPublic() != room.isPublic();
 			room = now;
+			if (moved) orbitChanged(); // its caption says public or private too
 			headerName.setText(PlainText.visible(now.name()));
 			settingsButton.setText(owned() ? "Room settings" : "About this room");
 			moreButton.setVisible(owned());
@@ -1087,7 +1095,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 		void orbitChanged() {
 			List<tau.ui.orbit.Orbit.Node> nodes = tau.ui.orbit.Orbit.fromPosts(List.copyOf(shown), rooms.principal(),
 				host.venueDid(), host.mainAgent());
-			orbit.show(nodes, tau.ui.orbit.Orbit.roomCaption(room != null && room.anyoneReads(), tau.ui.orbit.Orbit.tokens(nodes)));
+			orbit.show(nodes, tau.ui.orbit.Orbit.roomCaption(room != null && room.isPublic(), tau.ui.orbit.Orbit.tokens(nodes)));
 		}
 
 		private JComponent emptyRoom() {
@@ -1095,8 +1103,10 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			p.setOpaque(false);
 			p.setName("empty");
 			p.add(Labels.lead("Room is empty"));
-			p.add(PlainText.small("No posts in " + room.name() + " yet. Post the first one, or give an outside agent a "
-				+ "Collaborate token."));
+			JTextArea how = PlainText.body("No posts in " + PlainText.visible(room.name()) + " yet. Post the first one, or give an "
+				+ "outside agent a Collaborate token.");
+			Styles.classes(how, Styles.SMALL, Styles.MUTED);
+			p.add(how, "wmin 0"); // wraps, however long the room's name
 			return p;
 		}
 
