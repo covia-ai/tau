@@ -45,12 +45,16 @@ and execution.
 Only the venue writes `v/`. A skill of the owner's shadows a shipped skill of
 the same name, and Tau's shadow the venue's. Tau ships its own
 variant of a venue skill where talking to the owner or using the app calls for
-different judgement, and gives it the module's tools: `hitl`, and `voice` and
-`speaking` in place of the speech module's `speech`. Protocol knowledge stays
-close to the venue's. A skill is optional depth: an
-agent may never load it, or may not be Tau's. Guidance needed every turn
-belongs in context or the message; a rule that must be enforced belongs in
-the operation's authority and validation checks.
+different judgement, and gives it the module's tools: `hitl` is one. `voice`
+and `speaking` hold that judgement for speech and bring the speech module's
+tools, and each names the module's own `speech` as a child for what the
+operations take and return. `claude-code` does the same above the Claude Code
+module's `claudecode`, and `recovery-phrase` and `etch` say what Tau chose
+above Covia's explanations of BIP39, SLIP-0010 and storage encryption.
+Protocol knowledge stays close to the venue's. A skill
+is optional depth: an agent may never load it, or may not be Tau's. Guidance
+needed every turn belongs in context or the message; a rule that must be
+enforced belongs in the operation's authority and validation checks.
 
 ## What the assistant starts with
 
@@ -157,16 +161,10 @@ to last.
   ([below](#the-shipped-library)). An agent made from a template for that
   kind of work goes by the owner's copy too
   ([above](#what-the-assistant-starts-with)).
-- **One exception.** For the recovery phrase, the seed and the vault
-  passphrase the assistant follows the `security` skill even when the owner
-  asks otherwise in the chat, and it never makes, changes or deletes a skill
-  named `security`. The owner changes that skill on the Skills screen: a chat
-  message can be misheard or typed by someone else, and an edit there is
-  deliberate and lasts.
 
-All of this is text the assistant reads, the exception included. What must
-hold whatever anyone asks is enforced by an operation's authority and
-validation checks ([Namespaces](#namespaces)).
+All of this is text the assistant reads. What must hold whatever anyone asks
+is enforced by an operation's authority and validation checks
+([Namespaces](#namespaces)).
 
 ## The shipped library
 
@@ -195,7 +193,8 @@ during launch. It translates individual child references and whole skillsets
 to one directory per parent. Covia resolves individual refs before any
 directory, so using directories throughout keeps personal skills first
 even on deeper loads. The original venue library stays available to the
-gods and other clients. The owner's assistants reach the Tau variant by
+gods and other clients, except that each god's setup names Tau's `convex`
+([GODS.md](GODS.md#caps-and-skills)). The owner's assistants reach the Tau variant by
 every route, including through Covia's discovery and workspace skills.
 Changes to the installed adapter set take effect in this map at the next
 venue launch.
@@ -260,7 +259,8 @@ research, writing, planning and coding; notes, reading documents and tables; aut
 administration and security; working across agents and systems; remote agents and their envoys
 ([REMOTE_AGENTS.md](REMOTE_AGENTS.md)); Convex and connected services. Tau supplies
 product-specific judgement where the venue's generic skills are insufficient.
-For example, its Convex skills route signing requests to Njord, and its token
+For example, its `convex` and `treasury` skills route signing requests to
+Njord, above Covia's skills for each part of Convex, and its token
 skill sends token creation to Settings or Odin and revoking to Thor
 ([PERMISSIONS.md](PERMISSIONS.md)). These are instructions and tool choices,
 not restrictions on all operations an owner-authorised agent could discover.
@@ -277,6 +277,18 @@ takes the address from Covia's `connections/status`, which reads the record the
 Connections screen writes. The cards, secrets and hosts are in
 [CONNECTIONS.md](CONNECTIONS.md).
 
+Under `convex`, Tau's own skill says how a transaction is sent: asked of
+Njord, never signed by the assistant. Its children are Covia's skills for each
+part of Convex (`convex-accounts`, `convex-lisp`, `convex-contracts` and its
+child `convex-trust`, `cns`, `convex-costs`, `cpos-consensus`, `cad3-data`,
+`protonet`, `convex-lattice` and `convex-ecosystem`), with Tau's `treasury`
+and `convex-security` beside them. `treasury` alone brings the tool that asks
+Njord. Tau ends each Covia skill that speaks of sending a transaction with a
+note that Njord signs and that the owner is the venue's operator
+(`SkillLibrary.IN_TAU_CONVEX`): eight of those eleven, and `convex-peer`. It
+ends Covia's `storage-encryption` with what Tau chose (`IN_TAU_STORE`),
+because that skill is also listed where Tau's `etch` is not.
+
 Under `system`, six skills describe the environment the assistant runs in:
 `assistants` (the templates and what each agent may do,
 [IDENTITY.md](IDENTITY.md#what-an-agent-may-do)), `models-and-plan` (the
@@ -284,13 +296,29 @@ model in use and the plan's refusals, [PLAN.md](PLAN.md)), `approvals` (what
 [waits for the owner](#deletes-and-overwrites-wait-for-you)), `gods` (whom to
 ask, [GODS.md](GODS.md)), `backups` ([SECURITY.md](SECURITY.md#backups)) and
 `sovereignty` (what makes the agent and its data the owner's own,
-[DESIGN.md](DESIGN.md)).
+[DESIGN.md](DESIGN.md)). One level further down, under `backups` and under
+`convex-security`, `recovery-phrase` says what the recovery phrase, the seed
+and the vault passphrase are, how each is made (the chain in
+[SECURITY.md](SECURITY.md#key-hierarchy), in brief, with Covia's
+`bip39-details` and `slip10` beneath it for how the two standards work
+inside), which screens handle them and why none belongs in a chat. It sits
+that deep because ordinary work never meets one, and like any skill it is a
+default the owner can set aside.
+`security` holds the rules an assistant needs on one load: a valuable
+secret, asking before anything irreversible or outward-facing, what is
+untrusted, and telling Thor. The detail sits beneath it. `keeping-secrets`
+has throwaway secrets and how a credential is kept by its name, above
+Covia's `secrets`, and `reporting-attacks` has what counts as an attack and
+what Thor may do. `security` brings the tools that store a secret and tell
+Thor itself, so neither child is needed to use them.
 Under `interactions`, `remembering` holds the rule that memory is for
 preferences, above Covia's `memory`.
 
 The owner's remote MCP servers have one skill, `mcp-servers`: its two tools
 list the tools the owner switched on and run one, through Tau's own adapter
-([CONNECTIONS.md](CONNECTIONS.md#mcp-servers)).
+([CONNECTIONS.md](CONNECTIONS.md#mcp-servers)). It also says that some
+services are added with a [browser sign-in](CONNECTIONS.md#signing-in), and
+names a few as examples.
 
 A top-level skill should solve the general task and reveal optional depth.
 Avoid duplicating schemas in prose or creating a router with no useful guidance
@@ -539,11 +567,14 @@ old parent may have to load it again through the new one.
 A change that takes a child away from a parent adds the old listing to
 `RetiredSkills.PATHS` in the same commit.
 
-When Covia ships a skill Tau had, Tau's copy goes and nothing is removed from
-an install: the address Tau used (`TauSkillsAdapter.NOW_COVIAS`) is published
-again with Covia's skill, so a pin to it still works. Where the owner has
-switched Covia's connections off, it keeps what the store holds. An older
-build started on the same store puts its own copy back there.
+When Covia ships a skill Tau had, Tau's copy goes: the address Tau used
+(`TauSkillsAdapter.NOW_COVIAS`, and `NOW_COVIAS_CONVEX` for the Convex skills)
+is published again with Covia's skill, so a pin to it still works. Where the
+owner has switched Covia's connections off, it keeps what the store holds. An
+older build started on the same store puts its own copy back there. Where
+Covia gives the skill another name, as it does for five of the Convex skills,
+the listing under the old name is retired like any other, and a copy of the
+owner's own under the old name no longer stands in for it.
 
 ## Tests
 

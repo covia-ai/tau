@@ -256,7 +256,7 @@ class TauSkillsTest {
 		return offered;
 	}
 
-	/** The skill's path below the Tau skillset, e.g. {@code convex/accounts}. */
+	/** The skill's path below the Tau skillset, e.g. {@code convex/convex-security}. */
 	private static String relative(String path) {
 		return path.substring(TauSkillsAdapter.SKILLSET.length() + 1);
 	}

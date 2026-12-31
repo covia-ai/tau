@@ -1,0 +1,34 @@
+Covia's skill at v/skills/venue/storage-encryption
+
+description: How a venue encrypts what it stores: secrets always, the whole store if configured, the ciphers and keys, and what that does not protect.
+
+## Storage encryption
+A venue has two separate layers, under different keys.
+
+### Secrets: always
+- Secret values (`s/`), keyring keys and phrases, and connected accounts' tokens are encrypted one by one with AES-256-GCM. Each has its own random 12-byte nonce and a 16-byte tag, so a changed value is refused rather than read wrongly.
+- The key comes from the venue's identity seed by HKDF-SHA256, under a fixed label. Keyrings use another label, so neither opens the other.
+- Names, labels and update times are not encrypted by this layer.
+
+### The whole store: if the operator turned it on
+- The store is one file holding everything else: workspaces, jobs, agents and their conversations, drives, and assets. It is NOT encrypted by default.
+- `etch: {version: 3, cipher, encryptIndex: true, key}` in the venue's config encrypts it, with `cipher` `aes-256-ctr` or `chacha20`. Both use 256-bit keys, and neither has a known practical attack. AES is usually faster where the processor has AES instructions, as most do; ChaCha20 is fast without them.
+- `encryptIndex` also hides the store's index. Without it the values are hidden, but not the index that locates them.
+- The operator supplies a 32-byte key, from an environment variable or a file. Each store file has a random salt, and HKDF-SHA256 makes that file's own cipher key from the two. A byte's position in the file sets the cipher's counter, so any part can be read without the rest.
+- A short header stays readable: the cipher, the salt, a public identifier of the key, the root hash and the size. It carries an HMAC-SHA256. A wrong key is refused when the venue starts.
+- These two ciphers keep content secret but, unlike GCM, don't themselves show that it was changed.
+- The cipher is fixed when the store file is created. Adding or changing `cipher` later leaves an existing file as it was.
+
+### What it protects
+Encryption at rest protects a stolen disk or a copied file, as long as the keys are kept elsewhere. It does not protect against:
+- the running venue, its operator, or anyone who can read its memory or keys;
+- anyone authorised to read the data through the venue;
+- copies outside the store: log files, exports, what was sent to a model provider, and asset files when `storage.content` is `file`.
+
+### Keys
+- Keep the identity seed and the store key off the store's disk, and back up both apart from it. A `venue.key` beside the store defeats the purpose.
+- Losing the store key loses the whole store, and losing the seed loses the venue's identity and every secret. There is no recovery.
+- Neither can be rotated in place yet.
+
+### For this venue
+`v/ops/venue/show-config` says whether this venue's store is encrypted, as `storage.stateEncrypted`, read from the store itself. If you can't call it, say you don't know rather than assure someone that their data is encrypted. This is separate from encryption in transit (HTTPS), and from encrypting a message to someone (ecies skill).

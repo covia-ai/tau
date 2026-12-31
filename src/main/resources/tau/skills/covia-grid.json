@@ -23,7 +23,7 @@
       "v/skills/ops-tools/provenance",
       "v/skills/data/assets",
       "v/skills/tau/lattice",
-      "v/skills/tau/convex/convex-lattice",
+      "v/skills/convex/convex-lattice",
       "v/skills/tau/remote-work",
       "v/skills/tau/federation"
     ]

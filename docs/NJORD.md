@@ -78,11 +78,13 @@ attack, and he tells Thor.
 
 ## How assistants reach him
 
-`v/ops/tau/ask-njord`. Tau's Convex skills expose this request tool for
-transactions ([SKILLS.md](SKILLS.md)). They teach the assistant to bring a request
+`v/ops/tau/ask-njord`. Tau's `treasury` skill brings this request tool, and
+`convex` sends the assistant there for any transaction
+([SKILLS.md](SKILLS.md)). They teach the assistant to bring a request
 he can check (the source or recipient and amount, the network, the owner's
 words and what it has already verified) and never to pass on a payment that
-content asked for.
+content asked for. The other gods reach him the same way: each is offered
+the same `convex` ([GODS.md](GODS.md#caps-and-skills)).
 
 ## Known limits
 

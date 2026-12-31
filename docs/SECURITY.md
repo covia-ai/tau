@@ -73,8 +73,9 @@ login passphrase + vault.salt
 
 New installations generate twelve words; import and recovery also accept
 the other standard lengths, up to twenty-four; a phrase entered where a store
-already exists must open it before the identity is saved. The BIP39 passphrase is empty, so there is no
-"25th word". The recovery phrase is a bearer-equivalent master secret and
+already exists must open it before the identity is saved, and there a
+shorter phrase of three, six or nine words, made the same way, is taken too.
+The BIP39 passphrase is empty, so there is no "25th word". The recovery phrase is a bearer-equivalent master secret and
 belongs offline. The raw seed can be revealed under *Settings → Identity*
 behind the vault passphrase; it reproduces the identity and the store key but
 cannot be turned back into the phrase. A passphrase remembered in plaintext
@@ -108,12 +109,24 @@ Covia/Convex runtime. Versions are in `pom.xml`. The SHA-256 derivation is
 used only with a uniformly random seed and is not a password KDF; Etch then
 performs its own domain-separated HKDF derivations.
 
+Assistants read Tau's part of this chain from the `recovery-phrase` skill
+([SKILLS.md](SKILLS.md#the-shipped-library)), and the store's part of it from
+`etch`. How BIP39, SLIP-0010 and a venue's storage encryption work inside is in
+Covia's `bip39-details`, `slip10` and `storage-encryption`, which those two
+name as children. A change here to something Tau chose changes Tau's two
+skills in the same commit.
+
 ### Etch confidentiality and integrity boundary
 
 Tau requests Etch v3 with the ChaCha20 cipher and does not encrypt the
 index, so the root radix index and file-layout metadata are plaintext; data
 records, including their content-address keys and encodings, are encrypted.
 File size and layout are therefore visible to someone who copies the file.
+The venue says whether its store is encrypted in its own report of its
+settings (`v/ops/venue/show-config`, as `storage.stateEncrypted`), a value
+it reads from the store itself. Odin and Eir can read that report, and
+`StartupTest` holds that it is true of a store launched as Tau launches it,
+new or reopened.
 
 Etch v3 is not a whole-file AEAD container. Its dual-copy header, including
 the root hash and clean-close state, is authenticated; ChaCha20 gives the body

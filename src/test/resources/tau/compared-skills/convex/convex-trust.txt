@@ -1,0 +1,75 @@
+Covia's skill at v/skills/convex/convex-trust
+
+description: Trust monitors: who may do what in a Convex contract. Load to add access control to one, or to review it.
+tools:
+- v/ops/convex/query
+
+# Trust monitors
+
+A trust monitor answers one question: may this subject do this action on this object? An actor that asks a monitor can have its rule replaced or reviewed without touching the rest of its code.
+
+## Ask
+
+`(@convex.trust/trusted? monitor subject action object)`. The subject is almost always `*caller*`, the action a keyword such as `:mint`, the object an address or id; leave out what you don't need. In an actor:
+
+```clojure
+(def door
+  (deploy
+    '(do
+       (def rule *caller*)
+       (defn ^:callable open []
+         (cond (@convex.trust/trusted? rule *caller* :open)
+           :opened
+           (fail :TRUST "Not allowed to open"))))))
+(call door (open))
+```
+
+A monitor can be:
+
+- an address: a user account trusts only itself, so "only the owner" is just the owner's address;
+- an actor that exports `check-trusted?`, asked for its answer;
+- an actor with a scope, `[#78 1467]`: the same actor, a different rule;
+- `nil`: nobody.
+
+Always write the action as a fixed keyword. If it came from the caller, the caller would choose which rule applies.
+
+## Compose
+
+`convex.trust.monitors` covers most rules, with nothing to deploy:
+
+```clojure
+(def rule
+  (@convex.trust.monitors/all
+    (@convex.trust.monitors/permit-subjects #11 #13)
+    (@convex.trust.monitors/permit-actions :open :close)))
+(@convex.trust/trusted? rule #13 :open)
+```
+
+- `permit-subjects`, `permit-actions`: a list of who, or of what.
+- `all`, `any`: combine other monitors.
+- `(before TIME)`, `(after TIME)`, `(between START END)`: a time window, in milliseconds.
+- `(owns [#TOKEN 100])`: whoever holds at least that much of an asset.
+- `(delegate ALLOW DENY BASE)`: refuse if DENY trusts them, else accept if ALLOW does, else ask BASE. Good for taking access away.
+- `(rule (fn [subject action object] …))`: your own test.
+- `(everyone)`: no limit.
+
+To change a rule later, keep it in a `def` in the actor and export a function that sets it, guarded by a monitor of its own. Let whoever controls a resource choose its monitor, as a token does with `:minter`, instead of fixing addresses in the code.
+
+## Write one
+
+Only if nothing above fits. Export `check-trusted?` with exactly three arguments, and return exactly `true` or `false` in every case:
+
+```clojure
+(def small-only
+  (deploy
+    '(defn ^:callable check-trusted? [subject action object]
+       (cond (long? object) (<= object 100) false))))
+(@convex.trust/trusted? small-only #13 :withdraw 50)
+```
+
+- Check the type of what you are given before using it, so that odd input gives `false` and not an error.
+- Change nothing: it runs as a query, and any change is dropped.
+- Keep it short and never loop over data others can grow, since every check pays for it.
+- Test both answers: someone who should pass, and someone who shouldn't.
+
+Deploying a monitor, or changing one, is a transaction (the convex skill). Specification: CAD022.

@@ -38,7 +38,9 @@ class SkillLibraryTest {
 	 * <p>An address missing from here means two skills have come to share a
 	 * name. Decide which the assistant should get: add the pair here when
 	 * Tau's is to take the venue's place, or give one a name of its own in
-	 * {@link SkillLibrary#listedAs}, as the messaging bots have.</p>
+	 * {@link SkillLibrary#listedAs}, as the messaging bots have. A pair added
+	 * here is also watched for the venue's changes
+	 * ({@code tau.tools.ComparedSkills}).</p>
 	 */
 	static final Map<String, String> STAND_INS = Map.ofEntries(
 		// Asking the owner goes through Tau's Inbox.
@@ -70,6 +72,8 @@ class SkillLibraryTest {
 		for (String path : TauSkillsAdapter.SHIPPED) {
 			String parent = SkillLibrary.name(path);
 			if (!parents.add(parent)) continue;
+			// A skill this venue leaves out is listed nowhere, so no assistant misses its children.
+			if (leftOut.contains(parent)) continue;
 			AVector<ACell> children = RT.ensureVector(RT.getIn(SkillShapeTest.read(parent), "skill", "skills"));
 			if (children == null) continue;
 			Set<String> names = new HashSet<>();
@@ -100,5 +104,17 @@ class SkillLibraryTest {
 		for (String listed : STAND_INS.values()) {
 			assertTrue(TauSkillsAdapter.SHIPPED.contains(listed), listed + " is no longer shipped, so its line in STAND_INS goes");
 		}
+	}
+
+	@Test
+	void aSkillTauStandsInForIsWatchedForChanges() {
+		Set<String> unwatched = new TreeSet<>(STAND_INS.keySet());
+		unwatched.removeAll(tau.tools.ComparedSkills.WATCHED.keySet());
+		assertTrue(unwatched.isEmpty(), "Tau's skill takes the place of each of these, and nothing would say when Covia "
+			+ "changes one. Add it to ComparedSkills.WATCHED and keep a copy of it with ComparedSkills --record: " + unwatched);
+		Set<String> shipped = new HashSet<>();
+		for (String path : TauSkillsAdapter.SHIPPED) shipped.add(SkillLibrary.name(path));
+		tau.tools.ComparedSkills.WATCHED.forEach((covias, taus) -> assertTrue(shipped.contains(taus),
+			taus + " is no longer shipped, so " + covias + " leaves ComparedSkills.WATCHED and its kept copy goes"));
 	}
 }

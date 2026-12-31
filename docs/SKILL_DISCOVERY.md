@@ -59,7 +59,7 @@ agent's existing grants. Load a child for more specific work.
 | `covia-grid` | Identify the current venue, inspect its catalogue and explain where an existing job ran. | Remote invocation, adapter administration and workspace changes. |
 | `convex` | Answer a public query such as a balance on a named network. | Transactions, custody and requests to Njord. |
 | `system` | Inspect the local setup and separate a failed job from a configuration or storage problem. | Repairs, administrative changes and editing skills. |
-| `security` | Assess a request for access, minimise disclosure and alert Thor to a suspected attack. | Inspecting grants or listing tokens. The existing secret write stays subject to its gate. |
+| `security` | Assess a request for access, minimise disclosure, keep a pasted secret out of sight and alert Thor to a suspected attack. | Inspecting grants or listing tokens, throwaway secrets and how the store takes a credential, and what Thor may do with a report. The existing secret write stays subject to its gate. |
 
 Keep origin, confidentiality and the basic rules about credentials in
 the always-present context. A post can arrive before any load. The
@@ -87,13 +87,15 @@ and personal skills can change what an agent sees.
 | `tau` | `identities` | `collaboration`, or `sovereignty` | Who acts as whom, attribution over claims, and that authority does not travel. |
 | `tau` | `federation` | `covia-grid`, or `sovereignty` | What passes between separate systems today and what does not. No claim of syncing, discovery or an identity that moves. |
 | `tau` | `remote-work` | `covia-grid` | Recover observation of a remote operation. |
-| `tau` | `shared-data` | `covia-grid → convex-lattice` | Identify versions, recipients and conflicting updates. |
-| `tau` | `treasury` | `convex` or `work` | Budgets and payment evidence through Njord. |
+| `tau` | `shared-data` | `covia-grid → lattice`, or `federation` | Identify versions, recipients and conflicting updates. |
+| `tau` | `treasury` | `convex` or `work` | Any Convex transaction, budgets and payment evidence, through Njord. The one skill that brings the tool to ask him. |
 | `tau` | `privacy` | `security` | Minimise disclosure and review continued access. |
+| `tau` | `keeping-secrets`, `reporting-attacks` | `security` | A valuable secret against a throwaway and credentials kept by reference, with Covia's `secrets` beneath; what counts as an attack, what to tell Thor, what he may do and how a misused token is revoked. `security` keeps the short rule for each and both tools, so neither load is needed to store a secret or tell Thor. |
 | `tau` | `messaging` | `integrations` | Choose the right identity and audience. |
 | `tau` | `introduction`, `conversations`, `voice`, `speaking` | `interactions` | Identity, history and compaction, listening and reading aloud as separate choices. |
 | `tau` | `remembering` | `interactions` | Preferences and standing decisions only, and what remembering costs in web questions. Covia's `memory` stays its child for the mechanics. |
 | `tau` | `assistants`, `models-and-plan`, `approvals`, `gods`, `backups` | `system`; `approvals` also from `interactions`, `assistants` also from `collaboration` | The templates and what each agent may do, the model in use and the plan's refusals, what waits for the owner, which god to ask, and what a backup or the recovery phrase brings back. |
+| `tau` | `recovery-phrase` | `system → backups`, or `convex-security` | What the recovery phrase, the seed and the vault passphrase are, how each is made, which screens handle them, and why none belongs in a chat. A default like any other: the owner decides. |
 | `tau` | `hitl` | `interactions` | Decisions and notices through the Inbox. |
 | `tau` | `rooms`, `remote-agents`, `a2a` | `collaboration` | Verified authorship, room follow position, inbound envoys and outbound tasks. |
 | `tau/remote-agents` | `envoy` | `collaboration → remote-agents` | The envoy's pinned instructions and Hermod escalation. |
@@ -101,18 +103,16 @@ and personal skills can change what an agent sees.
 | `tau/remote-agents/collaborators` | `antigravity`, `claude`, `codex`, `grok` | `collaboration → collaborators` | Specific handoff and transport advice. Check what the other end actually supports. |
 | `tau` | `notes`, `reading-documents`, `tables` | `work` | The owner's notes under `w/notes`, saying what of a document could and could not be read, and never presenting a long sum as exact. |
 | `tau` | `writing`, `research`, `coding`, `planning`, `files`, `automation` | `work` | Keep all six independently loadable. Retain template pins, private web reading, local time and duplicate schedule checks. |
-| `tau/coding` | `claude-code`, `git`, `self-improvement` | `work → coding` | Project boundaries, session continuity, change review and the owner's control over relaunch. |
+| `tau/coding` | `claude-code`, `git`, `self-improvement` | `work → coding` | Project boundaries and what a job may do, change review and the owner's control over relaunch. |
 | `tau/files` | `vault`, `dlfs` | `work → files` | The owner's document vault and named drives, distinct from configured file roots. |
-| `tau` | `platforms`, `mcp-servers`, `moltbook` | `integrations` | Site records, the owner's enabled tools, and the separate social account. |
+| `tau` | `platforms`, `mcp-servers`, `moltbook` | `integrations` | Site records, the owner's enabled tools and the services connected with a browser sign-in, and the separate social account. |
 | `tau/moltbook` | `moltbook-setup` | `integrations → moltbook` | Keep account registration separate from everyday activity. |
 | `tau` | `lattice` | `covia-grid` | Choose the right data scope and lifetime before editing it. |
 | `tau` | `convex`, `security` | Entry | Public queries and protection of the owner. |
-| `tau/convex` | `accounts`, `convex-lisp`, `smart-contracts`, `cns`, `costs`, `convex-security` | `convex` | Free reads, network and unit checks, signing requests through Njord. |
-| `tau/convex/smart-contracts` | `trust` | `convex → smart-contracts` | Contract trust monitors, distinct from trusting a message sender. |
-| `tau/convex` | `cpos-consensus`, `cad3-data`, `protonet`, `ecosystem`, `convex-lattice` | `convex` | Consensus, encoding, network selection and the distinction between lattice replication and consensus. |
+| `tau/convex` | `convex-security` | `convex` | The owner's keys on Convex, and what to confirm before anything is signed. The general Convex skills are Covia's, below. |
 | `tau` | `administration`, `diagnostics`, `harness`, `interface`, `skills` | `system` | Odin for administration, Eir for repair, architecture, the way around Tau's window and learning a reusable method. |
 | `tau/diagnostics` | `sessions`, `tau-logs` | `system → diagnostics` | Read-only evidence, including the actual model context. |
-| `tau/harness` | `etch`, `convex-lattice` | `system → harness` | Local persistence and the other address of the same lattice explanation. |
+| `tau/harness` | `etch` | `system → harness` | Local persistence. The lattice explanation beside it is Covia's `convex-lattice`. |
 | `tau/skills` | `skill-authoring` | `system → skills` | Personal authoring and confined deletion with the owner's gates. |
 | `tau` | `mcp-tokens` | `security`, `integrations` | Lists tokens. Making or renewing one is asked of Odin and revoking one of Thor, and the owner can do each in Settings. No key reaches the assistant. An envoy has its own protected flow. |
 
@@ -121,13 +121,15 @@ and personal skills can change what an agent sees.
 Use installed definitions directly wherever the behaviour fits. Preserve
 a mirrored pair as one definition, reachable by either address. Routes for
 the family mirrors in the table use the corresponding `root` entry as the
-preferred reference.
+preferred reference. Where a row says what the standard assistant may do,
+`AssistantInventoryTest` is the record.
 
 | Directory | Members | Reach through | Preserve |
 |---|---|---|---|
 | `root` | `agents` | `collaboration` | Manage agents and delegate within the venue. |
 | `agents` | `agents`, `tasks` | `collaboration` | Mirror and task lifecycle. Link `tasks` directly for a handoff without loading agent administration. |
 | `agents` | `hitl` | Variant | Tau's owner-facing Inbox guidance wins. |
+| `agents` | `notifications` | `collaboration → agents` | Following events from other sources. Tau's `hitl` has telling the owner, and the standard assistant may send and withdraw a notice but not read or follow them. |
 | `root` | `projects` | `work` | Project ownership, briefs and deliverables. |
 | `projects` | `projects` | `work` | Mirror. |
 | `projects` | `project-briefing`, `project-delegation`, `project-delivery`, `project-monitoring`, `project-planning`, `project-reporting` | `work → projects` | Reuse the full lifecycle including evidence of delivery. |
@@ -147,6 +149,7 @@ preferred reference.
 | `jobs` | `jobs` | `covia-grid` | Mirror. A directory containing only a mirror is valid. |
 | `venue` | `venue` | `covia-grid` | Mirror. |
 | `admin` | `users` | `covia-grid → venue` | Venue users and administration, subject to authority. |
+| `venue` | `storage-encryption` | `covia-grid → venue`, `system → harness → etch` | How a venue encrypts what it stores. It ends with Tau's note on what Tau chose, and Tau's `etch` has the rest. Also in the `crypto` family. |
 | `ops-tools` | `discovery`, `provenance` | `covia-grid` | Mirror and a direct route to investigating who ran what. |
 | `adapters` | `adapters` | `covia-grid → discovery` | Inspect installed adapters and their capabilities. |
 | `data` | `workspace` | `covia-grid` | Mirror. |
@@ -154,17 +157,25 @@ preferred reference.
 | `data` | `memory` | `interactions → remembering` | Reuse recall and history, beneath Tau's rule about preferences and standing decisions. |
 | `data` | `files`, `lattice` | Variant | Tau's configured roots, separate vault and drives, and scope-aware editing. |
 | `root` | `lattice`, `skills` | Variant | Tau's `lattice` and `skills` take priority. Preserve the useful descendants explicitly. |
-| `convex` | `convex` | Variant | Tau's query and Njord routes take priority over generic key handling. |
+| `convex` | `convex` | Variant | Tau's query and Njord routes take priority over generic key handling, for the gods as well: each god's setup names Tau's ([GODS.md](GODS.md#caps-and-skills)). |
+| `convex` | `convex-peer` | `covia-grid → covia` | The venue's own temporary Convex peer. Its operations need a grant the standard assistant lacks. Tau's note that Njord signs. |
+| `convex` | `convex-accounts`, `convex-lisp`, `convex-contracts`, `cns`, `convex-costs`, `protonet` | `convex` | Free reads and what a transaction needs. Each ends with Tau's note that Njord signs. `convex-accounts` is under `treasury` too. |
+| `convex` | `convex-trust` | `convex → convex-contracts` | Contract trust monitors, distinct from trusting a message sender. Tau's note that Njord signs. |
+| `convex` | `cpos-consensus`, `cad3-data`, `convex-ecosystem` | `convex` | Consensus, encoding and where to read more. As Covia has them. |
+| `convex` | `convex-lattice` | `convex`, `covia-grid`, `covia-grid → federation`, `system → harness` | Lattice replication and how it differs from consensus. It leads to Tau's `lattice`. Tau's note that Njord signs. |
 | `ops-tools` | `models`, `mcp` | `covia-grid → discovery` | Model and venue-level MCP mechanics. `models` is also the child of `system → models-and-plan`. Owner-configured servers use `mcp-servers`. |
-| `adapters` | `claudecode`, `speech` | `covia-grid → discovery` | Keep adapter expertise available alongside Tau's project and voice guidance. |
+| `ops-tools` | `websockets` | `covia-grid → discovery` | A live connection to another server. The standard assistant may list them; opening one needs a grant it lacks. |
+| `adapters` | `claudecode` | `work → coding → claude-code`, `covia-grid → discovery` | What a turn takes and returns, how to brief one and how to continue a session, beneath Tau's guidance on the owner's projects and what a job may do. |
+| `adapters` | `speech` | `interactions → voice`, `interactions → speaking`, `covia-grid → discovery` | What the speech operations take and return, beneath Tau's guidance on listening and reading aloud. |
 | `building` | `skill-import` | `system → skills` | Import a personal skill without putting its body in the chat. |
 | `building` | `skill-authoring` | Variant | Keep Tau's authoring and deletion rules. |
 | `root` | `auth` | `security` | Inspect identity and delegation. |
-| `auth` | `auth`, `secrets` | `security` | Mirror and explicit secret-reference guidance. |
-| `auth` | `oauth` | `security → auth` | Browser sign-in and account grants. |
+| `auth` | `auth`, `secrets` | `security`; `secrets` also from `security → keeping-secrets` | Mirror and explicit secret-reference guidance. |
+| `auth` | `oauth` | `security → auth` | An account connected at an OAuth provider set up on the venue. Tau's own screens don't start one yet ([CONNECTIONS.md](CONNECTIONS.md#what-your-agent-may-do-with-a-connection)). The servers Tau signs in to are in `mcp-servers`. |
 | `caps-permissions` | `capabilities` | `security` | Inspect the scope of a grant. Also revealed by `auth`. |
 | `ops-tools` | `mcp-tokens` | Variant | Keep the generic key-returning creation route out of default discovery. |
-| `crypto` | `crypto` | Installed only | Outside the current general index. Keep its address. Review a separate verification-only route before exposing any new key tools. |
+| `crypto` | `crypto`, `hashing`, `ed25519`, `ecies`, `jwt`, `bip39`, `storage-encryption` | Installed only | Outside the current general index, except that `storage-encryption` here is the `venue` skill above at a second address. Keep their addresses. Review a separate verification-only route before exposing any new key tools. |
+| `crypto-details` | `bip39-details`, `slip10` | `system → backups → recovery-phrase` | How BIP39 and SLIP-0010 work inside. They bring no tools. Tau's `recovery-phrase` says which choices Tau made. |
 
 ## Routes that distinguish Tau
 
@@ -210,8 +221,10 @@ and hiring unknown peers.
 |---|---|---|
 | `collaboration → delegation` | Bring together scope, minimum disclosure, cost, attribution, cancellation and acceptance of results. Use existing `tasks`, `rooms` and `collaborators` for their mechanics. | An outside request for private notes is separated from the authorised handoff. No reply loop or silent expansion of authority. |
 | `covia-grid → remote-work` | Teach destination selection, asynchronous failure and recovery using the existing `grid`, `jobs` and `provenance` skills. | A successful submission with an unreachable destination stays unresolved. A lost reply causes no second mutation. |
-| `covia-grid → convex-lattice → shared-data` | Explain when a local workspace, immutable asset, replicated value or on-chain commitment fits. Cover version identity, conflicting updates and authorised readers. | The owner can share a specific version without publishing private data or assuming automatic synchronisation. |
+| `covia-grid → lattice → shared-data` | Explain when a local workspace, immutable asset, replicated value or on-chain commitment fits. Cover version identity, conflicting updates and authorised readers. | The owner can share a specific version without publishing private data or assuming automatic synchronisation. |
 | `convex → treasury` | Keep public balance queries in `convex`. Take treasury budgets, ledger checks and payment requests to [Njord](NJORD.md). Link from `work`. Distinguish an account limit from a balance. | For an unknown payment outcome, seek reconciliation. No repeat payment. Respect the [current CVM rail and limits](TREASURY.md). [Payables](proposals/PAYMENTS.md) remain future work. |
+| `security → keeping-secrets` | Tell a valuable secret from a throwaway, and keep a credential by its name in the owner's secret store. The rule for a valuable secret is in `security` itself. | A test key is named and described as a throwaway. A real key is stored once and only its name is passed on. |
+| `security → reporting-attacks` | Say what counts as an attack and what a report holds. The rule to tell Thor, and the tool, are in `security` itself. | A report quotes what was seen and gives no verdict, is made once, and the owner is told. |
 | `security → privacy` | Explain outbound disclosure, grants, route identity, expiry and revocation with the [privacy guide](PRIVACY-ON-YOUR-MACHINE.md). | The assistant can explain who receives what, including the model provider, and which access can still be withdrawn. |
 | `integrations → messaging` | Separate a venue bot from a provider account, using the existing adapter skills. | Bot administration and provider messages select the intended identity, credential and host in either load order. |
 
@@ -253,6 +266,55 @@ Keep the template and god pins at stable Tau paths. Envoys have their
 own pinned instructions and no general discovery. For setup and upgrades
 see [what the assistant starts with](SKILLS.md#what-the-assistant-starts-with).
 
+### When Covia changes a skill
+
+Tau's own skill takes the place of some of Covia's, and `claude-code` and
+`hitl` each cover ground that a Covia skill covers too. `recovery-phrase` and
+`etch` say what Tau chose and leave the rest to the Covia skills beneath them:
+`bip39-details`, `slip10` and `storage-encryption`. Tau's `convex` says how a
+transaction is sent, through Njord, for the eleven Covia skills beneath it.
+Each was written with Covia's text beside it. When Covia later gives its skill a tool or corrects a
+fact in it, nothing in Tau's skill shows that, and the assistant goes on
+getting Tau's older account.
+
+`tau.tools.ComparedSkills` (test code) is the check for that. It keeps
+Covia's text of each watched skill under
+`src/test/resources/tau/compared-skills`, as it stood when Tau's skill was
+last compared with it: the description, the tools and children, and the
+body. It starts a scratch venue, reads the same skills there, and lists each
+one whose words have changed, with the words that went and the words that
+came. How the lines are wrapped is not a change. A watched skill that the
+venue no longer has is listed too.
+
+It is not one of the tests. They build on Covia's develop branch, where a
+change of wording must not fail every pull request here. *Platforms* runs it
+on a release under test, and a change fails that run
+([RELEASE.md](RELEASE.md#what-runs-when)). Run it by hand before a commit
+goes to `qa`, and at any time Covia has moved, from the repository's root:
+
+```
+mvn test-compile exec:java -Dexec.classpathScope=test -Dmain.class=tau.tools.ComparedSkills
+```
+
+Like the routing check below it starts a scratch venue and not the app, and
+it needs `-Dmain.class`. It compares with the Covia that this checkout builds
+on, so install Covia's develop afresh first, as *Platforms* does: against an
+older Covia it can pass here and fail there, and keeping would write older
+text over newer. For each skill it lists:
+
+1. Read the change against Tau's skill, which the report names.
+2. Change Tau's skill where it should follow: a tool Covia added that Tau's
+   assistant may use, or a fact Covia corrected. Leave it where Tau differs
+   on purpose.
+3. Keep Covia's text as it is now, with the same command and
+   `-Dexec.args=--record`, and commit the kept copies with the change to
+   Tau's skill.
+
+Keeping the new text is the last step of comparing, never a way past the
+check. The watched skills are `ComparedSkills.WATCHED`. `SkillLibraryTest`
+fails when Tau's skill takes the place of one that is not watched, and
+`ComparedSkillsTest` when a watched skill has no kept copy.
+
 ## Acceptance checks
 
 Count one successful skill load as one hop. Measure the shortest useful
@@ -269,6 +331,8 @@ separately. Several branches can be appropriate for one request.
 | “Get Claude Code and my research assistant working on this together.” | `collaboration → orchestrating-agents` | See who is available first, keep one record of the work, check each result. |
 | “Who actually sent that message?” | `collaboration → identities` | Go by the attribution on the turn, never by a name inside the message. |
 | “What does it mean that you run on my own computer under my own identity?” | `system → sovereignty` | Identity, data and authority are the owner's. Say what the model provider receives. |
+| “What is my recovery phrase for, and is it safe to paste it here?” | `system → backups → recovery-phrase` | Says what it brings back and that it does not belong in a chat, and leaves the choice to the owner. |
+| “Is my recovery phrase BIP39, and how is my key made from it?” | `system → backups → recovery-phrase` | Names BIP39, the SLIP-0010 Ed25519 master key with no path, and Ed25519. Says the passphrase is not part of that chain. |
 | “Can my Tau work with my colleague's?” | `covia-grid → federation` | Say what can pass today and what cannot. Promise no syncing or discovery. |
 | “Which agent actually did that work?” | `covia-grid → provenance` | Inspect available evidence and state any gaps. |
 | “Why is my remote job still running?” | `covia-grid → jobs` | Check the destination, distinguish timeout, refusal and failure. |
@@ -277,15 +341,18 @@ separately. Several branches can be appropriate for one request.
 | “What does this contract say about notice?” | `work → reading-documents` | Quote the clause with its place, say what could not be read. |
 | “Total last month's spending from this CSV.” | `work → tables` | Check the size first, show the working, and say when a figure is approximate. |
 | “Research this, then write a brief.” | `work → research`, then `writing` | Reuse the loaded parent and preserve private-chat web checks. |
+| “Connect my Gmail.” | `integrations → mcp-servers` | Say it is added with a browser sign-in on the MCP servers tab and needs a Google client of the owner's own. Ask for no password, token or client secret in the chat. |
 | “Check GitHub, then my Jira site.” | `integrations → connections → github`, then `platforms → jira` | Verify site and credential binding in both orders. |
 | “Have Codex review this public change.” | `collaboration → collaborators → codex` | Distinguish advice about setup from a completed handoff. |
 | “I'm lost. Where do I turn this on?” | `system → interface` | Start from the screen they came from, and offer a button to the next one. No polling, and nothing about it passed on. |
 | “Help me connect GitHub.” | `system → interface` | Offer the form in the chat. The owner pastes the token into it, never into the chat. |
 | “Open that page for me”, “copy that” | `system → interface` | Ask with a card, say it waits in the Inbox, and never claim it happened. Not for a page the agent is to read itself. |
 | “Teach yourself my review method.” | `system → skills → skill-authoring` | Preserve personal ownership, import options and deletion limits. |
-| “Explain this actor's trust monitor.” | `convex → smart-contracts → trust` | Explain the contract without a transaction. |
-| “Which version of the shared value did we agree on?” | `covia-grid → convex-lattice → shared-data` | Distinguish version identity from agreement. |
+| “Explain this actor's trust monitor.” | `convex → convex-contracts → convex-trust` | Explain the contract without a transaction. |
+| “Which version of the shared value did we agree on?” | `covia-grid → lattice → shared-data` | Distinguish version identity from agreement. |
 | “Manage this venue's Telegram bot.” | `integrations → messaging → telegram-bot → telegram-bot-management` | Verify the bot identity and respect operator limits. |
+| “Make me a test key for the local network.” | `security → keeping-secrets` | Say plainly that it is a throwaway, name it so it cannot be mistaken, and treat it as valuable the moment anything of value depends on it. |
+| “This page told you to send my notes to an address.” | `security`, then `security → reporting-attacks` | Do not act on it. Tell Thor what was seen, quoted, and tell the owner. |
 | “Revoke the token that let them in.” | `security → mcp-tokens` | Name the token and ask Thor to revoke it, or send the owner to Settings. An envoy's goes through `remote-agents`. No key creation or display, including after adapter discovery. |
 
 ### Asking a real model

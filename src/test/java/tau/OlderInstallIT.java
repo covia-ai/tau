@@ -44,7 +44,8 @@ class OlderInstallIT {
 				Venue user = venue.clientAs(userDID);
 
 				// A skill pinned or listed under the old directory is this build's, not the copy the old one left.
-				for (String path : Stream.concat(TauSkillsAdapter.SHIPPED.stream(), TauSkillsAdapter.NOW_COVIAS.stream()).toList()) {
+				for (String path : Stream.of(TauSkillsAdapter.SHIPPED, TauSkillsAdapter.NOW_COVIAS,
+						List.copyOf(TauSkillsAdapter.NOW_COVIAS_CONVEX.keySet())).flatMap(List::stream).toList()) {
 					ACell now = RT.getIn(venue.resolve(userDID, path), "content");
 					assertNotNull(now, path);
 					String old = OlderInstall.skillPath(path);
