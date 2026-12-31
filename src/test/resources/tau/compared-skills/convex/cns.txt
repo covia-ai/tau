@@ -14,7 +14,7 @@ CNS maps names such as `convex.fungible` to a value, normally the address of an 
 - `(*registry*/resolve 'convex.fungible)` gives the value, or `nil` if the name isn't registered. `@` gives `nil` for such a name too, without an error, so check a name you haven't used before.
 - `(*registry*/read 'convex.fungible)` gives the whole record: value, controller, metadata, child node.
 
-A name shows only what its controller chose. Whoever owns the namespace above it can delete it. Before trusting an unfamiliar name, look at who controls it and its parent.
+A name shows only what its controller chose. Whoever owns the namespace above it can delete it. Before trusting an unfamiliar name, look at who controls it and its parent. Its target can change between your check and your payment, so to pay a name, look it up, confirm the address and pay that.
 
 ## Standard names
 
