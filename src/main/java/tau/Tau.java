@@ -5412,24 +5412,27 @@ public final class Tau {
 		EmbeddedVenue v = venue;
 		if (request == null || bound == null || v == null || locked || exiting.get()) return;
 		if (!bound.canRespond(request)) {
-			window.showInboxNotice(request, "That request has changed. Refreshing…");
+			window.showInboxNotice(request, "That request has changed. Refreshing…", false);
 			bound.refresh();
 			return;
 		}
 		Venue c = v.did().equals(request.owner()) ? v.operator() : v.clientAs(request.owner());
 		Thread t = new Thread(() -> {
 			String note;
+			boolean sent = false;
 			try {
 				action.run(c);
 				note = done;
+				sent = true;
 			} catch (Exception e) {
 				log.warn("Could not respond to request {}: {}", request.id(), e.toString());
 				note = "Sorry, that didn't go through: " + rootMessage(e);
 			}
 			String n = note;
+			boolean failed = !sent;
 			SwingUtilities.invokeLater(() -> {
 				if (inboxBinding != bound || locked || exiting.get()) return;
-				window.showInboxNotice(request, n);
+				window.showInboxNotice(request, n, failed);
 				bound.refresh();
 			});
 		}, "tau-hitl-respond");

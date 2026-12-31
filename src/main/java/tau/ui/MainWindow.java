@@ -2391,9 +2391,9 @@ public final class MainWindow extends JFrame {
 		if (rail != null) rail.setInboxNews(news);
 	}
 
-	/** A line under the open request: the result of the last answer or rejection. */
-	public void showInboxNotice(tau.Inbox.Request request, String text) {
-		inboxScreen.get().showNotice(request, text);
+	/** A line under the list: what became of the last answer or rejection, which stays if it {@code failed}. */
+	public void showInboxNotice(tau.Inbox.Request request, String text, boolean failed) {
+		inboxScreen.get().showNotice(request, text, failed);
 	}
 
 	/** Switch to the Inbox tab. */
@@ -2410,7 +2410,8 @@ public final class MainWindow extends JFrame {
 	/** Where the owner is as something arrives, which decides how they are told. Event thread. */
 	public tau.ui.inbox.Alerts.Where whereabouts() {
 		if (!isActive()) return tau.ui.inbox.Alerts.Where.AWAY;
-		return inboxScreen.get().isShowing() ? tau.ui.inbox.Alerts.Where.INBOX : tau.ui.inbox.Alerts.Where.IN_APP;
+		// What a filter or a search leaves out is not in front of them, so they are told of it as anywhere else.
+		return inboxScreen.get().isShowing() && inboxScreen.get().showsEverything() ? tau.ui.inbox.Alerts.Where.INBOX : tau.ui.inbox.Alerts.Where.IN_APP;
 	}
 
 	/** The taskbar button or Dock icon asks for the owner, where the computer can show no notification. */

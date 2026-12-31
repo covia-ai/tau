@@ -266,29 +266,6 @@ public final class RequestForm extends JPanel {
 		return primaryActive;
 	}
 
-	/** Runs {@code r} when the person starts working in this form: a click or focus anywhere in it. */
-	public void onEngaged(Runnable r) {
-		java.awt.event.FocusListener focus = new java.awt.event.FocusAdapter() {
-			@Override
-			public void focusGained(java.awt.event.FocusEvent e) {
-				r.run();
-			}
-		};
-		java.awt.event.MouseListener mouse = new java.awt.event.MouseAdapter() {
-			@Override
-			public void mousePressed(java.awt.event.MouseEvent e) {
-				r.run();
-			}
-		};
-		attach(this, focus, mouse);
-	}
-
-	private static void attach(java.awt.Component c, java.awt.event.FocusListener f, java.awt.event.MouseListener m) {
-		c.addFocusListener(f);
-		c.addMouseListener(m);
-		if (c instanceof java.awt.Container k) for (java.awt.Component child : k.getComponents()) attach(child, f, m);
-	}
-
 	public Inbox.Request request() {
 		return request;
 	}

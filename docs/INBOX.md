@@ -171,7 +171,39 @@ From the top, the screen has:
 4. **Earlier**: notices already read, and requests that have ended. A request
    that expired unanswered counts as unread until it has been on view.
 
-*Mark all as seen* takes every security notice at once. A notice opens the place
+### One request at a time
+
+One request is open, and every other is a line: its title, who asked and when,
+and how long it has left. Pressing a line opens that request and folds the one
+that was open, keeping whatever was typed in it. The line where a request came
+from is drawn in the open one alone.
+
+- **The next opens when the open one has gone.** That is once the venue has
+  taken the answer, or the request has run out or been withdrawn, so an answer
+  that fails to send leaves its request open to try again. The one after it
+  opens, or the first when there is none after.
+- **Nothing in the list takes a press for half a second after that**, so a
+  click or a key meant for the last request can't answer the next. If the
+  keyboard was in the list it goes to the next request's line, never to one
+  of its buttons.
+- **What arrives never takes its place**, even when it is to expire sooner.
+- **One you fold away stays folded** until you come back to the Inbox.
+
+### Finding one
+
+The search box looks for every word you type in all that a card says: its
+title, who sent it, its text, and a question's choices. Below it a filter for
+each kind has its count: *Questions*, *Approvals* (a request whose buttons are
+its answers), *Security*, and *Notices*. Both clear when you leave the screen.
+
+A notice that a filter or a search leaves out isn't read by looking, and while
+one is in use you are told of what arrives as you are anywhere else in Tau
+(`InboxScreen.showsEverything`). An alert, or *Answer* in a chat, clears them
+to bring its own item forward.
+
+### The rest of the screen
+
+*Mark all as seen* takes every security notice listed at once. A notice opens the place
 in Tau it is about ([NAVIGATION.md](NAVIGATION.md)), starts its connection's
 sign-in, or opens a new version's page in the browser. News is cleared 30 days after it was read; security notices stay as the
 record of what was done.
@@ -189,9 +221,12 @@ belongs to the account whose Inbox holds the request. A venue agent's
 question can appear in your Inbox without marking your own agent of
 the same name as waiting.
 
-The screen's header says when the next open request expires ("Next
-expires in 28 min", and from two days on in days); with no requests it reads
-*Nothing is waiting for you*. Beside a chat, the Inbox panel reads *Inbox · 2
+Beside the search box is when the next open request expires ("Next
+expires in 28 min", and from two days on in days); with nothing in the Inbox it reads
+*Nothing is waiting for you*, and there is no bar. That and the time left on each request
+keep counting while the screen is open. *Answered.* and *Rejected.* show under
+the list for a few seconds; an answer that didn't go through says why, and
+stays until you try again or leave. Beside a chat, the Inbox panel reads *Inbox · 2
 waiting* and each request there offers *Answer in Inbox*. In a chat, a turn held up
 by a question from that chat reads *Waiting for your answer*, and *Answer*
 opens the request.
@@ -199,8 +234,8 @@ opens the request.
 A request's header is its title, who asked and when, and while it is
 open how long it has left ("Asked by Odin · 27 Aug 2026, 14:02 · expires in
 2 h"), with an amber *Waiting on you* badge; afterwards it shows the outcome:
-*Answered*, *Rejected*, *Expired* or *Withdrawn*. An open card also shows a
-route line from the asker to the owner. A card's title says in plain words
+*Answered*, *Rejected*, *Expired* or *Withdrawn*. The one that is open also shows a
+route line from the asker to the owner, under its title. A card's title says in plain words
 what it asks: one of Tau's checks before a change reads "Replace your note
 plan?" or "Delete your file report.md in the vault?", its description names
 the agent ("Tau wants to replace your note plan."), and the exact path and

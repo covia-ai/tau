@@ -25,9 +25,9 @@ import tau.ui.components.Tone;
  * card ground with a 3 px bar while it is open, resolved ones sit quietly on
  * the panel, holding a
  * {@link Disclosure} whose header (chevron, title, who and when, a status chip)
- * collapses or expands the body, the {@link RequestForm}. Cards are what keep
- * long requests readable and separate: each is its own bordered block, and
- * only the ones you are dealing with need to be open.
+ * is all that shows until it is opened, and then the body, the
+ * {@link RequestForm}. Which card is open is the {@link InboxScreen}'s to say:
+ * one request at a time.
  */
 @SuppressWarnings("serial")
 final class RequestCard extends Card {
@@ -35,7 +35,17 @@ final class RequestCard extends Card {
 	private final Inbox.Request request;
 	private final RequestForm form;
 	private final Disclosure disclosure;
-	private final tau.ui.orbit.RouteLine route;
+	/** Who asks an open request, for its route line; null when there is none to draw. */
+	private final tau.ui.orbit.Orbit.Node asker;
+	/** Holds the route line once the card has been open. */
+	private final JPanel line = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0)) {
+		@Override
+		public Dimension getMaximumSize() {
+			return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
+		}
+	};
+	private final JLabel meta;
+	private tau.ui.orbit.RouteLine route;
 
 	RequestCard(Inbox.Request request, RequestForm.Listener listener, boolean expanded) {
 		super(tau.ui.components.Theme.cardArc());
@@ -51,37 +61,49 @@ final class RequestCard extends Card {
 		if (request.open()) Styles.classes(title, Styles.STRONG);
 		JPanel text = Panels.column();
 		text.add(title);
-		text.add(Labels.small(RequestForm.meta(request)));
+		text.add(meta = Labels.small(RequestForm.meta(request)));
 
 		form = new RequestForm(request, listener);
 		form.setBorder(BorderFactory.createEmptyBorder(0, 18, 14, 18));
 
-		disclosure = new Disclosure(text, form).trailing(chip(request));
+		// Where an open request came from: the asker's node, a line, then yours. It folds away with the rest.
+		asker = request.open() ? tau.ui.orbit.Orbit.asker(request, request.owner()) : null;
+		line.setOpaque(false);
+		line.setAlignmentX(LEFT_ALIGNMENT);
+		line.setBorder(BorderFactory.createEmptyBorder(0, 18, 8, 12));
+		line.setVisible(asker != null);
+		form.setAlignmentX(LEFT_ALIGNMENT);
+		JPanel body = Panels.column();
+		body.add(line);
+		body.add(form);
+
+		disclosure = new Disclosure(text, body).trailing(chip(request));
 		disclosure.header().setMargin(new Insets(10, 12, 10, 12));
 		disclosure.header().setToolTipText(request.open() ? "Show or hide this request" : "Show or hide the resolved request");
+		onToggle(null);
 		disclosure.setExpanded(expanded);
-		// Where an open request came from: the asker's node, a line, then yours.
-		tau.ui.orbit.Orbit.Node asker = request.open() ? tau.ui.orbit.Orbit.asker(request, request.owner()) : null;
-		route = (asker != null) ? new tau.ui.orbit.RouteLine(asker) : null;
-		if (route != null) {
-			JPanel top = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0)) {
-				@Override
-				public Dimension getMaximumSize() {
-					return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
-				}
-			};
-			top.setOpaque(false);
-			top.setAlignmentX(disclosure.getAlignmentX());
-			top.setBorder(BorderFactory.createEmptyBorder(10, 12, 0, 12));
-			top.add(route);
-			add(top);
-		}
 		add(disclosure);
 	}
 
-	/** The route line at the top of an open request, or null. */
+	/** Draws the route line as the card first opens, so its light travels then rather than while it is folded. */
+	private void drawRoute() {
+		if (asker != null && route == null) line.add(route = new tau.ui.orbit.RouteLine(asker));
+	}
+
+	/** The route line of an open request that has been opened, or null. */
 	tau.ui.orbit.RouteLine route() {
 		return route;
+	}
+
+	/** Says again how long is left, which is all of a card that changes as time passes. */
+	void tick() {
+		String now = RequestForm.meta(request);
+		if (!now.equals(meta.getText())) meta.setText(now);
+	}
+
+	/** Gives the card's own line the keyboard, which chooses nothing. */
+	void takeFocus() {
+		disclosure.header().requestFocusInWindow();
 	}
 
 	Inbox.Request request() {
@@ -94,7 +116,10 @@ final class RequestCard extends Card {
 
 	/** Runs {@code action} after the card folds or unfolds. */
 	void onToggle(Runnable action) {
-		disclosure.onToggle(action);
+		disclosure.onToggle(() -> {
+			if (expanded()) drawRoute();
+			if (action != null) action.run();
+		});
 	}
 
 	boolean expanded() {
