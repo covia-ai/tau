@@ -18,22 +18,24 @@ room requires a fresh signature over the destination and a reference to the
 original. A reference alone gives nobody access to the original. Publishing
 to a feed needs a separate decision, even when the author owns both.
 
-### First check who can write
+### Hosted authors
 
-Convex Social at `bb6703046` accepts a direct key and an indirect DID with
-an authenticated key binding. Its `RoomManager` rejects the hosted DIDs
-that [Tau and Covia use](../IDENTITY.md). A user such as
-`<venue>:u:sample` and an agent such as `<venue>:u:sample:g:scout` start
-with `did:key:` when the venue does. The complete string cannot be decoded
-as a key. Supplying a resolver through `Rooms.withAuthorities` alone cannot
-fix this because the writer grant fails before the resolver runs.
+Keep the [user and agent DIDs](../IDENTITY.md) that Tau and Covia already
+use. Convex's hosted identity extension lets the venue key sign for each
+of them. The complete DID identifies the author. A grant to the owner
+does not extend to their agents, and a grant to one agent does not extend
+to its siblings. Token attribution stays local.
 
-Agree how to represent a hosted principal in a signed event before
-changing Covia's Convex dependency. Preserve direct key verification and
-the distinction between the author, the venue signing for it and the
-local token used. Give each author its own writer grant. Test the owner
-and an agent posting through the same key, a sibling refused on that
-key and history still readable when a grant closes.
+Choose a Convex revision with hosted author support in Social. Have Covia
+check the caller's right to post before granting that exact author
+permission for the signed event. Authenticate the peer separately.
+Being allowed to write gives no right to supply a replica, receive one
+or change the room's metadata.
+
+Test an owner posting and an agent replying through the same venue key.
+Refuse a sibling using that key and a different key claiming the agent's
+DID. After closing the grants, check that the original authors and reply
+link are still readable and that neither author can post again.
 
 ### Keep the desktop and tools in step
 
