@@ -203,13 +203,14 @@ The source of truth is `TauSkillsAdapter` and the resources under
 can discover; a session's *Context* view shows what it has loaded (*Skills* and *Loaded*).
 In Skills, each directory and skill is a page: what it is for, the tools it
 grants, and what it leads to as rows that open, with the way there along the
-top of the window ([NAVIGATION.md](NAVIGATION.md#addresses)). A skill has an
+top of the window ([NAVIGATION.md](NAVIGATION.md#addresses)). The skills are those the agent in
+the chat can find, and the label at the top names it. A skill has an
 address by the way the owner came to it, and the links from Context into the
 library use the full lattice path, so two skills with the same name remain
 distinct. Something a skill leads to that could not be read opens a page that
 says so. Browsing never loads a skill into the chat. A skill's own text is
 folded under *Instructions* and read when opened, and its page names the
-owner's agents whose skill libraries lead to it (`SkillIndex.users`; a skill
+owner's agents whose skill libraries lead to it, each with its own mark (`SkillIndex.users`; a skill
 an agent was given directly is not counted, and the list is read again when
 the owner's agents or workspace change, not when another agent's libraries do).
 
@@ -224,24 +225,38 @@ replaces, so that check and the write are two steps. Any other skill has
 owner's library comes first, so the copy takes the original's place for
 every agent of theirs but an envoy, and an upgrade leaves it alone. *Your skills* has **New skill…**.
 
-**Switch off**, on the same page, puts a note at `w/skills/<name>` instead of
-a copy (`SkillCopies.off`): an agent that looks for the skill by name in its
-libraries, or was made with it, finds the note, which says that the owner
-switched it off and to do without, and nothing the skill led to is found
-through it. It is what an agent is told, not a bar. A chat that loaded the
+**Switch off**, on any skill but one read from a file, puts a note at
+`w/skills/<name>` (`SkillCopies.off`): an agent that looks for the skill by
+name in its libraries, or was made with it, finds the note, which says that the
+owner switched it off and to do without, and nothing the skill led to is found
+through it. It holds for every agent of the owner's that uses *Your skills*,
+and the page says so. It is what an agent is told, not a bar. A chat that loaded the
 skill before keeps it, a skill or a configuration that names the original by
 its address still leads to it, and what an agent may do is its permissions
 ([PERMISSIONS.md](PERMISSIONS.md)). An agent made with a skill now switched
 off has the note pinned, which counts as the owner's own data as a copy does,
 so its chats are private from the start ([below](#reading-the-web)).
-**Switch on** deletes the note. To switch off a skill they copied, the owner
-deletes their copy first.
 
-**Delete…**, on a skill of the owner's not read from a file, asks first and
-names any skills kept inside it, which go with it.
+A copy, or a skill the owner wrote, is already where the note goes, so the note
+keeps it whole (`standsFor.kept`), with any skills inside it. Loading the skill
+gives an agent the note's words and none of what is kept; an agent that reads
+the path itself can see it, as it can any skill of the owner's. **Switch on**
+puts back what the note keeps, exactly as it was, or takes the note away when it
+keeps nothing, and is there on the note's page and on the original's. If anyone
+has written in the note since, it asks first. The page of a
+skill that is off goes on saying what the skill is for, its tools and what it
+leads to, muted, read from what the note keeps or from the original.
+
+A skill that isn't the one found says why, on its page and in the list:
+*using your copy*, with **Open my copy**; *switched off*, with **Switch on**; or
+*another skill has this name*, with **Open the one in use** (`SkillIndex.Why`).
+
+**Delete…**, or **Delete my copy…**, on a skill of the owner's not read from a
+file, asks first and names any skills kept inside it, which go with it.
 
 A copy and a note each record what they stand in place of (`standsFor`: its
-path and, for a copy, its hash then). When the original is no longer the one
+path and, for a copy, its hash then). A copy's page says that it is one, with
+**See the original**. When the original is no longer the one
 copied, because an update of Tau changed it, the copy's page says so, with
 **See the original** and **Keep mine**, which marks the change as seen. Agents
 use the copy either way. A copy made before Tau kept this record says nothing.

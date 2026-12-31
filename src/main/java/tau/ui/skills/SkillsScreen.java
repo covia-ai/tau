@@ -25,6 +25,7 @@ import javax.swing.tree.TreePath;
 import javax.swing.tree.TreeSelectionModel;
 
 import com.formdev.flatlaf.FlatClientProperties;
+import com.formdev.flatlaf.util.UIScale;
 
 import tau.SkillIndex;
 import tau.ui.components.Chip;
@@ -40,7 +41,7 @@ import tau.ui.components.Tone;
  * The <b>Skills</b> screen: the skills the assistant can discover, as an
  * expandable tree — each skillset it searches at the root, the skills in it,
  * and under each skill what it leads to ({@link SkillTree}) — beside a
- * {@link SkillPage} for whatever is selected. Directories, shadowed skills
+ * {@link SkillPage} for whatever is selected. Directories, skills not in use
  * and anything the index could not read are muted in the tree. The screen
  * is a {@link tau.ui.nav.NavPage}: each level of the tree down to what is
  * selected is a step, so it has an address and a breadcrumb.
@@ -61,13 +62,24 @@ public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 	private final DefaultMutableTreeNode root = new DefaultMutableTreeNode();
 	private final Map<String, DefaultMutableTreeNode> byPath = new HashMap<>();
 	private final DefaultTreeModel model = new DefaultTreeModel(root);
-	private final JTree tree = new JTree(model);
+	private final JTree tree = new JTree(model) {
+		/** As wide as its side of the screen: a long name is cut at the edge, where otherwise choosing it would push every other name out of view. */
+		@Override
+		public boolean getScrollableTracksViewportWidth() {
+			return true;
+		}
+
+		@Override
+		public void scrollRectToVisible(java.awt.Rectangle r) {
+			super.scrollRectToVisible(new java.awt.Rectangle(0, r.y, 1, r.height));
+		}
+	};
 	private final JPanel detail = new JPanel(new BorderLayout());
 	/** The page of what is selected, or null. */
 	private SkillPage page;
 	/** What the venue says of each tool a skill grants, by its reference. */
 	private Map<String, SkillIndex.Tool> tools = Map.of();
-	private Map<String, List<String>> users = Map.of();
+	private Map<String, List<SkillIndex.Finder>> users = Map.of();
 	/** Whether the selection is moving under the keys, as against the pointer or a link; a test says so itself. */
 	java.util.function.BooleanSupplier byKeys = () -> java.awt.EventQueue.getCurrentEvent() instanceof java.awt.event.KeyEvent;
 	private boolean shown;
@@ -78,7 +90,7 @@ public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 
 	public SkillsScreen() {
 		super(new BorderLayout());
-		agent.setToolTipText("The agent whose skills these are");
+		agent.setToolTipText("These are the skills of the agent you are talking to. Another agent's may differ");
 		agent.setVisible(false);
 		header.detail(agent);
 		add(header, BorderLayout.NORTH);
@@ -106,7 +118,18 @@ public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 		split.setBorder(null);
 		split.setContinuousLayout(true);
 		split.setResizeWeight(0.0);
-		split.setDividerLocation(TREE_WIDTH);
+		split.setDividerLocation(UIScale.scale(TREE_WIDTH));
+		boolean[] dragged = { false };
+		split.addPropertyChangeListener(JSplitPane.DIVIDER_LOCATION_PROPERTY, e -> {
+			if (java.awt.EventQueue.getCurrentEvent() instanceof java.awt.event.InputEvent) dragged[0] = true;
+		});
+		split.addComponentListener(new java.awt.event.ComponentAdapter() {
+			/** A small window squeezes the list, and nothing widens it again with the window but this. One its owner moved, by mouse or keys, stays as they left it. */
+			@Override
+			public void componentResized(java.awt.event.ComponentEvent e) {
+				if (!dragged[0]) split.setDividerLocation(Math.min(UIScale.scale(TREE_WIDTH), split.getMaximumDividerLocation()));
+			}
+		});
 		add(split, BorderLayout.CENTER);
 		showSelected();
 	}
@@ -131,7 +154,7 @@ public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 
 	/** As above, with {@code users}: the owner's agents that can find each skill, by the skill's path. */
 	public void setSkills(String agentName, List<String> skillsets, List<SkillIndex.Skill> index,
-			Map<String, SkillIndex.Tool> tools, Map<String, List<String>> users) {
+			Map<String, SkillIndex.Tool> tools, Map<String, List<SkillIndex.Finder>> users) {
 		// The screen is read again whenever what it follows changes; most changes leave the skills as they were.
 		List<Object> read = java.util.Arrays.asList(agentName, List.copyOf(skillsets), List.copyOf(index), Map.copyOf(tools),
 			Map.copyOf(users));
@@ -139,7 +162,7 @@ public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 		last = read;
 		this.tools = Map.copyOf(tools);
 		this.users = Map.copyOf(users);
-		agent.setText((agentName != null) ? agentName : " ");
+		agent.setText((agentName != null) ? "Skills " + agentName + " can find" : " ");
 		agent.setVisible(agentName != null);
 		Set<String> expanded = expandedPaths();
 		List<String> selected = route();
@@ -325,6 +348,9 @@ public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 	/** Asks before a skill of the owner's is deleted, saying what follows; tests answer for them. */
 	java.util.function.BiPredicate<String, String> delete = (name, then) -> tau.ui.components.Dialogs.confirmDanger(this, "Delete skill",
 		tau.ui.components.Dialogs.message("Delete your skill " + name + "?", then + " Its text can't be recovered."), "Delete");
+	/** Asks before a note somebody has written in is taken away to switch a skill on; tests answer for them. */
+	java.util.function.BiPredicate<String, String> switchOn = (name, then) -> tau.ui.components.Dialogs.confirm(this, "Switch on",
+		tau.ui.components.Dialogs.message("Switch on " + name + "?", then), "Switch on");
 	private Host host;
 	/** For tests: the host's work is done where it is asked for, not on a thread of its own. */
 	boolean inline;
@@ -380,6 +406,11 @@ public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 		@Override
 		public boolean mayDelete(String name, String then) {
 			return delete.test(name, then);
+		}
+
+		@Override
+		public boolean maySwitchOn(String name, String then) {
+			return switchOn.test(name, then);
 		}
 
 		@Override
@@ -554,10 +585,13 @@ public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 		}
 	}
 
-	/** Names alone, no icons; directories, shadowed skills and missing reveals muted. */
+	/** Names alone, no icons; directories, skills not in use and missing reveals muted. */
 	private static final class Renderer extends DefaultTreeCellRenderer {
 		private final Icon library = Lucide.icon("library", 16, Theme::muted);
 		private final Icon skill = Lucide.icon("book-open", 16, Theme::muted);
+		// Told apart by more than words, which a long name can push past the edge.
+		private final Icon off = Lucide.icon("ban", 16, Theme::muted);
+		private final Icon unused = Lucide.icon("layers", 16, Theme::muted);
 		private final Icon missing = Lucide.icon("circle-alert", 16, Theme::warning);
 
 		@Override
@@ -571,18 +605,19 @@ public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 				// A library, a skill, or a path that didn't resolve, told apart at a glance.
 				setIcon(switch (node.kind()) {
 					case SKILLSET -> library;
-					case SKILL -> skill;
+					case SKILL -> SkillPage.off(node.skill()) ? off : node.skill().shadowed() ? unused : skill;
 					case MISSING -> missing;
 				});
 				setIconTextGap(8);
-				boolean off = node.kind() == SkillTree.Kind.SKILL && node.skill().off();
-				boolean plain = node.kind() == SkillTree.Kind.SKILL && !node.skill().shadowed() && !off;
+				String standing = (node.kind() == SkillTree.Kind.SKILL) ? SkillTree.standing(node.skill()) : null;
+				boolean plain = node.kind() == SkillTree.Kind.SKILL && standing == null;
 				setText(plain ? node.label()
 					: node.kind() == SkillTree.Kind.SKILLSET ? node.label() + "  ·  " + node.children().size()
 					: node.kind() == SkillTree.Kind.MISSING ? node.path() + "  ·  not found"
-					: node.label() + (off ? "  ·  switched off" : "  ·  shadowed"));
+					: node.label() + "  ·  " + Character.toLowerCase(standing.charAt(0)) + standing.substring(1));
 				if (!selected) setForeground(plain ? Theme.foreground() : Theme.muted());
-				setToolTipText(Labels.tip(node.kind() == SkillTree.Kind.SKILL ? node.skill().description() : node.path()));
+				String about = (node.kind() == SkillTree.Kind.SKILL) ? SkillTree.description(node.skill()) : node.path();
+				setToolTipText(Labels.tip((standing == null) ? about : (about == null) ? standing : standing + ". " + about));
 			}
 			return this;
 		}

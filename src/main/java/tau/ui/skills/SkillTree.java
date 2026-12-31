@@ -58,9 +58,27 @@ public final class SkillTree {
 	public static String directoryName(String path) {
 		if ("w/skills".equals(path)) return "Your skills";
 		if ("v/skills/tau-root".equals(path)) return tau.Tau.APP_NAME + "'s skills";
+		// Where Tau's were before the rename; an agent made then may still list them.
+		if (tau.OlderInstall.SKILLSET.equals(path)) return tau.Tau.APP_NAME + "'s skills (earlier list)";
 		if ("v/skills/root".equals(path)) return "The venue's skills";
 		if (path.startsWith("v/skills/tau-") && path.indexOf('/', 13) < 0) return path.substring(13) + " skills";
 		return path;
+	}
+
+	/** Why {@code s} is not a skill its agents use, in a few words; null when it is one. */
+	static String standing(SkillIndex.Skill s) {
+		if (s.off()) return "Switched off";
+		if (!s.shadowed()) return null;
+		return switch ((s.instead() == null) ? SkillIndex.Why.NAME : s.instead().why()) {
+			case OFF -> "Switched off";
+			case COPY -> "Using your copy";
+			case NAME -> "Another skill has this name";
+		};
+	}
+
+	/** What {@code s} is for: when it is switched off, as it says when on. */
+	static String description(SkillIndex.Skill s) {
+		return (s.off() && s.origin().was() != null) ? s.origin().was().description() : s.description();
 	}
 
 	/**

@@ -112,6 +112,7 @@ class SkillsScreenTest {
 		assertEquals("", SkillPage.firstSentence(null));
 		assertEquals("Your skills", SkillTree.directoryName("w/skills"));
 		assertEquals("work skills", SkillTree.directoryName("v/skills/tau-work"));
+		assertEquals("Tau's skills (earlier list)", SkillTree.directoryName("v/skills/brightside"));
 		assertEquals("x/y", SkillTree.directoryName("x/y"));
 	}
 
@@ -359,9 +360,255 @@ class SkillsScreenTest {
 		kept.at.put(MINE, convex.core.lang.RT.ensureMap(tau.SkillCopies.off("coding", SHIPPED))
 			.assoc(convex.core.data.Strings.create("description"), convex.core.data.Strings.create("Written since.")));
 		screen.setSkills("Scout", List.of("w/skills"), List.of(coding(MINE, false, new tau.SkillCopies.Origin(SHIPPED, true, false))));
+		screen.switchOn = (name, then) -> {
+			asked.add(then);
+			return false;
+		};
 		button(screen, "switch-on-skill").doClick();
 		assertEquals(2, asked.size());
 		assertEquals(true, kept.at.containsKey(MINE));
+	}
+
+	private static SkillIndex.Finder agent(String name) {
+		return new SkillIndex.Finder(name, "did:key:z6Mk:g:" + name);
+	}
+
+	private static SkillIndex.Skill instead(SkillIndex.Skill s, String path, SkillIndex.Why why) {
+		return new SkillIndex.Skill(s.name(), s.path(), s.skillset(), s.description(), s.tools(), s.children(), true, s.origin(),
+			new SkillIndex.Instead(path, why));
+	}
+
+	/** Every word on the page, for what it says. */
+	private static String words(java.awt.Container in) {
+		StringBuilder out = new StringBuilder();
+		for (java.awt.Component c : in.getComponents()) {
+			if (!c.isVisible()) continue;
+			if (c instanceof javax.swing.JLabel l && l.getText() != null) out.append(l.getText()).append('\n');
+			if (c instanceof javax.swing.text.JTextComponent t) out.append(t.getText()).append('\n');
+			if (c instanceof javax.swing.AbstractButton b && b.getText() != null) out.append('[').append(b.getText()).append("]\n");
+			if (c instanceof java.awt.Container inner) out.append(words(inner));
+		}
+		return out.toString();
+	}
+
+	private static List<String> buttons(SkillsScreen screen) {
+		return words(screen.page()).lines().filter(l -> l.startsWith("[") && l.length() > 2).toList();
+	}
+
+	/** A copy, and a skill the owner wrote, can be switched off like any other: what they wrote comes back exactly as it was. */
+	@Test
+	void switchingOffTheOwnersOwnSkillKeepsWhatTheyWrote() {
+		var original = convex.core.data.Maps.of("name", "coding", "description", "Write code.");
+		var text = convex.core.data.Maps.of("name", "coding", "description", "My way.",
+			"styles", convex.core.data.Maps.of("java-style", convex.core.data.Maps.of("description", "Java.")));
+		for (convex.core.data.ACell mine : List.of(tau.SkillCopies.of(SHIPPED, original, text), text)) {
+			Kept kept = new Kept();
+			kept.at.put(MINE, mine);
+			SkillsScreen screen = editable(kept);
+			screen.delete = (name, then) -> {
+				throw new AssertionError("nothing is lost, so nothing is asked");
+			};
+			screen.switchOn = screen.delete;
+			boolean copy = mine != text;
+			screen.setSkills("Scout", List.of("w/skills"), List.of(coding(MINE, false,
+				copy ? new tau.SkillCopies.Origin(SHIPPED, false, false) : null)));
+			screen.reveal(MINE);
+			assertEquals(List.of("[Switch off]", "[Edit]", copy ? "[Delete my copy…]" : "[Delete…]"), buttons(screen).subList(0, 3));
+			button(screen, "switch-off-skill").doClick();
+			var note = kept.at.get(MINE);
+			assertEquals(true, tau.SkillCopies.isOff(note));
+			assertEquals(mine, tau.SkillCopies.kept(note));
+			assertEquals(copy ? SHIPPED : MINE, convex.core.lang.RT.getIn(note, "standsFor", "path").toString());
+			assertEquals(List.of("java-style"), tau.SkillCopies.inside(convex.core.data.Maps.of("coding", note)).stream()
+				.filter(n -> !n.equals("coding")).toList(), "what the note keeps is counted when it would go");
+			assertEquals(List.of(), tau.SkillCopies.added(note));
+
+			screen.setSkills("Scout", List.of("w/skills"), List.of(coding(MINE, false, new tau.SkillCopies.Origin(copy ? SHIPPED : MINE,
+				true, false, new tau.SkillCopies.Was("My way.", List.of("v/ops/x"), List.of("v/skills/a/deeper"), true)))));
+			assertEquals(List.of("[Switch on]"), buttons(screen));
+			String says = words(screen.page());
+			assertEquals(true, says.contains("My way.") && says.contains("v/ops/x") && says.contains("deeper"), "it says what the skill is: " + says);
+			assertEquals(true, says.contains("Your text is kept"), says);
+			assertEquals(false, says.contains("no tools of its own") || says.contains("Nothing further"), says);
+			button(screen, "switch-on-skill").doClick();
+			assertEquals(mine, kept.at.get(MINE), "byte for byte");
+			assertEquals(List.of(MINE, MINE), kept.writes, "one write each way");
+		}
+	}
+
+	/** Someone changes the skill between the look and the press: nothing of either is lost. */
+	@Test
+	void switchingOnStopsWhenTheSkillIsNoLongerOff() {
+		Kept kept = new Kept();
+		var mine = convex.core.data.Maps.of("name", "coding", "description", "Mine.");
+		kept.at.put(MINE, mine);
+		SkillsScreen screen = editable(kept);
+		screen.setSkills("Scout", List.of("w/skills"), List.of(coding(MINE, false, new tau.SkillCopies.Origin(MINE, true, false))));
+		screen.reveal(MINE);
+		button(screen, "switch-on-skill").doClick();
+		assertEquals(mine, kept.at.get(MINE));
+		assertEquals("This skill is not switched off now.", named(screen.page(), "skill-status", javax.swing.JLabel.class).getText());
+	}
+
+	/** An agent wrote in the note meanwhile: the owner is asked, and told what goes, and their own text still comes back. */
+	@Test
+	void whatWasAddedToANoteGoesOnlyOnTheOwnersWord() {
+		Kept kept = new Kept();
+		var mine = convex.core.data.Maps.of("name", "coding", "description", "Mine.");
+		var changed = convex.core.lang.RT.ensureMap(tau.SkillCopies.off("coding", MINE, mine)).assoc(convex.core.data.Strings.create("extra"),
+			convex.core.data.Maps.of("description", "Added."));
+		kept.at.put(MINE, changed);
+		SkillsScreen screen = editable(kept);
+		screen.setSkills("Scout", List.of("w/skills"), List.of(coding(MINE, false, new tau.SkillCopies.Origin(MINE, true, false))));
+		screen.reveal(MINE);
+		String[] told = new String[1];
+		boolean[] word = { false };
+		screen.switchOn = (name, then) -> {
+			told[0] = then;
+			return word[0];
+		};
+		button(screen, "switch-on-skill").doClick();
+		assertEquals(true, told[0].contains("extra"), told[0]);
+		assertEquals(changed, kept.at.get(MINE));
+		word[0] = true;
+		button(screen, "switch-on-skill").doClick();
+		assertEquals(mine, kept.at.get(MINE));
+	}
+
+	/** The page of a skill that isn't the one found says why, and offers what helps. */
+	@Test
+	void aSkillNotInUseSaysWhyAndLeadsToTheOneThatIs() {
+		Kept kept = new Kept();
+		var original = convex.core.data.Maps.of("name", "coding", "description", "Write code.");
+		kept.at.put(SHIPPED, original);
+		kept.at.put(MINE, tau.SkillCopies.of(SHIPPED, original, original));
+		SkillsScreen screen = editable(kept);
+		List<String> libraries = List.of("w/skills", "v/skills/tau-work");
+		var copy = coding(MINE, false, new tau.SkillCopies.Origin(SHIPPED, false, false));
+		screen.setSkills("Scout", libraries, List.of(copy, instead(coding(SHIPPED, true, null), MINE, SkillIndex.Why.COPY)));
+		screen.reveal(SHIPPED);
+		assertEquals(List.of("[Open my copy]"), buttons(screen));
+		assertEquals(true, words(screen.page()).contains("your agents use that one"));
+		button(screen, "open-copy").doClick();
+		assertEquals(MINE, screen.selectedPath());
+		button(screen, "see-original").doClick();
+		assertEquals(SHIPPED, screen.selectedPath());
+
+		// Switched off, the original's page puts it on again, and stays where the owner is.
+		kept.at.put(MINE, tau.SkillCopies.off("coding", SHIPPED));
+		screen.setSkills("Scout", libraries, List.of(coding(MINE, false, new tau.SkillCopies.Origin(SHIPPED, true, false)),
+			instead(coding(SHIPPED, true, null), MINE, SkillIndex.Why.OFF)));
+		assertEquals(List.of("[Switch on]"), buttons(screen));
+		button(screen, "switch-on-skill").doClick();
+		assertEquals(java.util.Set.of(SHIPPED), kept.at.keySet());
+		assertEquals(SHIPPED, screen.selectedPath());
+
+		// Another skill of the name: one of the owner's leaves no room for a copy, any other does.
+		screen.setSkills("Scout", libraries, List.of(coding(MINE, false, null), instead(coding(SHIPPED, true, null), MINE, SkillIndex.Why.NAME)));
+		assertEquals(List.of("[Open the one in use]"), buttons(screen));
+		screen.setSkills("Scout", List.of("v/x", "v/skills/tau-work"), List.of(coding("v/x/coding", false, null),
+			instead(coding(SHIPPED, true, null), "v/x/coding", SkillIndex.Why.NAME)));
+		assertEquals(List.of("[Open the one in use]", "[Copy to edit]"), buttons(screen));
+	}
+
+	/** Nothing on the screen says "shadowed", and the figures under a skill are never cut short. */
+	@Test
+	void theWordsArePlainAndFit() {
+		SkillsScreen screen = editable(new Kept());
+		for (SkillIndex.Skill s : List.of(coding(SHIPPED, false, null), instead(coding(SHIPPED, true, null), MINE, SkillIndex.Why.COPY),
+				instead(coding(SHIPPED, true, null), MINE, SkillIndex.Why.OFF), instead(coding(SHIPPED, true, null), "v/x/coding", SkillIndex.Why.NAME),
+				coding(SHIPPED, true, null))) {
+			screen.setSkills("Scout", List.of("v/skills/tau-work"), List.of(s));
+			screen.reveal("v/skills/tau-work");
+			assertEquals(false, words(screen.page()).toLowerCase().contains("shadow"), words(screen.page()));
+			screen.reveal(SHIPPED);
+			SkillPage page = screen.page();
+			assertEquals(false, words(page).toLowerCase().contains("shadow"), words(page));
+			// The narrowest at which the figures stand side by side.
+			page.setSize(com.formdev.flatlaf.util.UIScale.scale(3 * 200 + 48 + 2), 2000);
+			for (int pass = 0; pass < 3; pass++) layOut(page);
+			for (javax.swing.JLabel l : labels(page)) {
+				if (javax.swing.SwingUtilities.getAncestorOfClass(tau.ui.components.StatTile.class, l) == null) continue;
+				assertEquals(true, l.getWidth() >= l.getPreferredSize().width, "cut short: " + l.getText() + " " + l.getWidth()
+					+ " of " + l.getPreferredSize().width);
+			}
+		}
+	}
+
+	/** Choosing a skill whose name runs past the edge leaves the list where it is: nothing would bring it back. */
+	@Test
+	void choosingALongNameDoesNotPushTheListAside() {
+		SkillsScreen screen = new SkillsScreen();
+		var s = new SkillIndex.Skill("a-skill-with-a-name-much-too-long-for-the-side-of-the-screen-it-is-listed-on", "a/long", "a", "", List.of(), List.of(), false);
+		screen.setSkills("Scout", List.of("a"), List.of(s));
+		screen.setSize(700, 400);
+		for (int pass = 0; pass < 3; pass++) layOut(screen);
+		javax.swing.JTree tree = (javax.swing.JTree) find(screen, javax.swing.JTree.class);
+		assertEquals(true, tree.getUI().getPreferredSize(tree).width > tree.getParent().getWidth(), "the name is longer than the list is wide");
+		screen.reveal("a/long");
+		assertEquals(0, ((javax.swing.JViewport) tree.getParent()).getViewPosition().x);
+	}
+
+	/** The list gives way in a small window and widens again with it, so it says in full how a skill stands; dragged, it stays where its owner put it. */
+	@Test
+	void theListHasRoomToSayHowASkillStands() {
+		SkillsScreen screen = new SkillsScreen();
+		screen.setSkills("Scout", List.of("v/skills/tau-work"), List.of(instead(coding(SHIPPED, true, null), MINE, SkillIndex.Why.COPY)));
+		screen.reveal(SHIPPED);
+		javax.swing.JTree tree = (javax.swing.JTree) find(screen, javax.swing.JTree.class);
+		javax.swing.JSplitPane split = (javax.swing.JSplitPane) find(screen, javax.swing.JSplitPane.class);
+		size(split, screen, 300);
+		int narrow = split.getDividerLocation();
+		size(split, screen, 856);
+		assertEquals(true, split.getDividerLocation() > narrow, narrow + " then " + split.getDividerLocation());
+		assertEquals(true, tree.getRowBounds(1).getMaxX() <= tree.getParent().getWidth(), tree.getRowBounds(1) + " of " + tree.getParent().getWidth());
+
+		java.awt.Component divider = find(split, javax.swing.plaf.basic.BasicSplitPaneDivider.class);
+		int at = split.getDividerLocation();
+		for (int[] step : new int[][] { { java.awt.event.MouseEvent.MOUSE_PRESSED, 2 }, { java.awt.event.MouseEvent.MOUSE_DRAGGED, -60 },
+				{ java.awt.event.MouseEvent.MOUSE_RELEASED, -60 } }) {
+			java.awt.Toolkit.getDefaultToolkit().getSystemEventQueue().postEvent(new java.awt.event.MouseEvent(divider, step[0], 0,
+				java.awt.event.InputEvent.BUTTON1_DOWN_MASK, step[1], 50, 1, false, java.awt.event.MouseEvent.BUTTON1));
+		}
+		// The test is on the event thread itself, so it lets those events through before going on.
+		java.awt.SecondaryLoop events = java.awt.Toolkit.getDefaultToolkit().getSystemEventQueue().createSecondaryLoop();
+		java.awt.EventQueue.invokeLater(events::exit);
+		events.enter();
+		int dragged = split.getDividerLocation();
+		assertEquals(true, dragged < at, at + " then " + dragged);
+		size(split, screen, 1100);
+		assertEquals(dragged, split.getDividerLocation());
+	}
+
+	/** Lays the screen out at a new width before it hears that it was resized, as a window does. */
+	private static void size(javax.swing.JSplitPane split, SkillsScreen screen, int width) {
+		screen.setSize(com.formdev.flatlaf.util.UIScale.scale(width), 400);
+		for (int pass = 0; pass < 3; pass++) layOut(screen);
+		for (var l : split.getComponentListeners()) l.componentResized(new java.awt.event.ComponentEvent(split, java.awt.event.ComponentEvent.COMPONENT_RESIZED));
+		for (int pass = 0; pass < 3; pass++) layOut(screen);
+	}
+
+	private static java.awt.Component find(java.awt.Container in, Class<?> type) {
+		for (java.awt.Component c : in.getComponents()) {
+			if (type.isInstance(c)) return c;
+			java.awt.Component found = (c instanceof java.awt.Container inner) ? find(inner, type) : null;
+			if (found != null) return found;
+		}
+		return null;
+	}
+
+	private static void layOut(java.awt.Container in) {
+		in.doLayout();
+		for (java.awt.Component c : in.getComponents()) if (c instanceof java.awt.Container inner) layOut(inner);
+	}
+
+	private static List<javax.swing.JLabel> labels(java.awt.Container in) {
+		List<javax.swing.JLabel> out = new java.util.ArrayList<>();
+		for (java.awt.Component c : in.getComponents()) {
+			if (c instanceof javax.swing.JLabel l) out.add(l);
+			if (c instanceof java.awt.Container inner) out.addAll(labels(inner));
+		}
+		return out;
 	}
 
 	/** A copy whose original has changed says so until the owner keeps theirs. */
@@ -499,13 +746,13 @@ class SkillsScreenTest {
 	void theAgentsThatCanFindASkillAreNamed() {
 		SkillsScreen screen = new SkillsScreen();
 		var work = new SkillIndex.Skill("work", "a/work", "a", "Work.", List.of(), List.of(), false);
-		screen.setSkills("Tau", List.of("a"), List.of(work), java.util.Map.of(), java.util.Map.of("a/work", List.of("Editor", "Tau")));
+		screen.setSkills("Tau", List.of("a"), List.of(work), java.util.Map.of(), java.util.Map.of("a/work", List.of(agent("Editor"), agent("Tau"))));
 		screen.reveal("a/work");
 		SkillPage page = screen.page();
 		assertEquals("Editor", named(page, "agent-Editor", javax.swing.JComponent.class).getName().substring(6));
 		assertEquals(true, named(page, "agent-Tau", javax.swing.JComponent.class) != null);
 
-		screen.setSkills("Tau", List.of("a"), List.of(work), java.util.Map.of(), java.util.Map.of("a/work", List.of("Tau")));
+		screen.setSkills("Tau", List.of("a"), List.of(work), java.util.Map.of(), java.util.Map.of("a/work", List.of(agent("Tau"))));
 		assertNotSame(page, screen.page());
 		assertEquals(null, named(screen.page(), "agent-Editor", javax.swing.JComponent.class));
 	}

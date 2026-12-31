@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
+import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
@@ -22,8 +23,9 @@ import tau.JobList;
 import tau.SkillCopies;
 import tau.SkillIndex;
 import tau.ui.components.Buttons;
-import tau.ui.components.Chip;
+import tau.ui.components.Card;
 import tau.ui.components.Disclosure;
+import tau.ui.components.IdentityMark;
 import tau.ui.components.Labels;
 import tau.ui.components.Lucide;
 import tau.ui.components.OpenRow;
@@ -68,7 +70,7 @@ final class SkillPage extends JPanel {
 
 	/** As above, with {@code users}: the owner's agents that can find this skill, or null when that is not known. */
 	SkillPage(SkillTree.Node node, Map<String, SkillIndex.Tool> tools, Consumer<SkillTree.Node> open, Edits edits,
-			java.util.List<String> users) {
+			List<SkillIndex.Finder> users) {
 		super(new MigLayout("insets 20 24 24 24, fillx, wrap 1, gapy 14", "[grow,fill]", ""));
 		setOpaque(false);
 		this.node = node;
@@ -106,6 +108,9 @@ final class SkillPage extends JPanel {
 		/** Asks the owner before a skill of theirs is deleted. */
 		boolean mayDelete(String name, String then);
 
+		/** Asks the owner before the note that keeps a skill off is taken away with what somebody has written in it since. */
+		boolean maySwitchOn(String name, String then);
+
 		/** Opens the skill at {@code path} if it is among those shown; false when it isn't. */
 		boolean open(String path);
 
@@ -129,7 +134,7 @@ final class SkillPage extends JPanel {
 	private static final java.util.regex.Pattern NAME = java.util.regex.Pattern.compile("(?=.{1,64}$)[a-z0-9]+(-[a-z0-9]+)*");
 	private final SkillTree.Node node;
 	private final Edits edits;
-	private final java.util.List<String> users;
+	private final List<SkillIndex.Finder> users;
 	/** The parts of a skill's page that editing replaces, and the editor while one is open. */
 	private Section about;
 	private Section instructions;
@@ -163,31 +168,31 @@ final class SkillPage extends JPanel {
 
 	private PageHeader skill(SkillTree.Node node, Map<String, SkillIndex.Tool> tools, Consumer<SkillTree.Node> open) {
 		SkillIndex.Skill s = node.skill();
-		PageHeader top = new PageHeader("book-open", s.name(), s.path(), true, aside(s));
+		PageHeader top = new PageHeader("book-open", s.name(), s.path(), true, null);
 		add(top);
+		boolean off = off(s);
+		// Switched off, the page says what the skill is when on: the note in its place says only that it is off.
+		SkillCopies.Was was = s.off() ? s.origin().was() : null;
+		String description = (was != null) ? was.description() : s.description();
+		List<String> granted = (was != null) ? was.tools() : s.tools(), led = (was != null) ? was.children() : s.children();
+		JComponent buttons = buttons(s);
+		if (buttons != null) add(buttons);
 		status.setName("skill-status");
 		status.setVisible(false);
 		add(status, "hidemode 3");
 		String file = (edits != null && edits.own(s.path())) ? edits.file(s.path()) : null;
 		if (file != null) say("Read at each start from " + file + ". Change it there.", false);
-		int leads = s.children().size();
-		add(summary(
-			s.off() ? new StatTile("ban", Tone.WARNING, "State", "Switched off", "Agents that look for it are told so")
-				: new StatTile(s.shadowed() ? "layers" : "circle-check", s.shadowed() ? Tone.WARNING : Tone.SUCCESS, "State",
-					s.shadowed() ? "Shadowed" : "Available", s.shadowed() ? "Another skill has its name"
-						: "The assistant can load it"),
-			new StatTile("wrench", Tone.MUTED, "Tools", number(s.tools().size()), "It can use them once loaded"),
-			new StatTile("book-open", Tone.MUTED, "Leads to", number(leads),
-				(leads == 1) ? "more skill, once loaded" : "more skills, once loaded")));
-		if (s.shadowed()) {
-			add(new SelectableText("An earlier directory has a skill of this name, which the assistant sees in place of "
-				+ "this one.").muted().small());
-		}
+		JComponent stands = stands(s);
+		if (stands != null) add(stands);
+		int leads = led.size();
+		add(summary(state(s),
+			new StatTile("wrench", Tone.MUTED, "Tools", number(granted.size()), granted.isEmpty() ? "It brings none" : "Once it is loaded"),
+			new StatTile("book-open", Tone.MUTED, "Leads to", number(leads), (leads == 0) ? "Nothing further" : "More, once loaded")));
 		if (s.origin() != null && s.origin().changed() && edits != null) add(moved(s.origin().path()));
 		about = new Section("What it is for", "Its description: the one line the assistant sees before "
 			+ "loading the skill.", -1);
-		boolean described = s.description() != null && !s.description().isBlank();
-		if (described) about.row(new SelectableText(s.description()));
+		boolean described = description != null && !description.isBlank();
+		if (described) about.row(off ? new SelectableText(description).muted() : new SelectableText(description));
 		else about.note("No description.");
 		add(about);
 		if (edits != null) {
@@ -198,7 +203,7 @@ final class SkillPage extends JPanel {
 			fold.onToggle(() -> {
 				if (fold.isExpanded() && body.getText().isEmpty()) {
 					body.setText("Reading…");
-					edits.read(s.path(), (value, error) -> body.setText((error != null) ? error : text(value)));
+					instructions(s, body::setText);
 				}
 			});
 			instructions.row(fold);
@@ -206,20 +211,23 @@ final class SkillPage extends JPanel {
 		}
 
 		Section grants = new Section("Tools it grants", "Operations the assistant can call once the skill is loaded, "
-			+ "and not before.", s.tools().size());
-		if (s.tools().isEmpty()) grants.note("None: it teaches judgement and has no tools of its own.");
-		for (String tool : s.tools()) grants.row(tool(tool, tools.get(tool)));
+			+ "and not before.", granted.size());
+		if (granted.isEmpty()) grants.note(gone(s) ? "Not known: the skill has gone." : "None: it teaches judgement and has no tools of its own.");
+		for (String tool : granted) grants.row(tool(tool, tools.get(tool)));
 		add(grants);
 		if (users != null || s.shadowed()) {
-			java.util.List<String> who = (users == null) ? java.util.List.<String>of() : users;
-			Section agents = new Section("Agents that can find it", "Your agents whose skill libraries lead to this skill. One given the skill "
-				+ "directly in its configuration is not counted.",
+			List<SkillIndex.Finder> who = (users == null) ? List.of() : users;
+			Section agents = new Section(s.off() ? "Agents told it is off" : "Agents that can find it", "Your agents whose skill libraries lead "
+				+ (s.off() ? "to the note that it is off." : "to this skill.") + " One given the skill directly in its configuration is not counted.",
 				who.size());
-			if (who.isEmpty()) agents.note(s.shadowed() ? "None: a skill of the same name is found in its place."
-				: "None of your agents, through their libraries.");
-			for (String agent : who) {
-				JComponent row = named("bot", agent, null, null);
-				row.setName("agent-" + agent);
+			if (who.isEmpty()) agents.note(!s.shadowed() ? "None of your agents, through their libraries." : switch (why(s)) {
+				case OFF -> "None: they are told that it is switched off.";
+				case COPY -> "None: they find your copy.";
+				case NAME -> "None: a skill of the same name is found in its place.";
+			});
+			for (SkillIndex.Finder agent : who) {
+				JComponent row = named(IdentityMark.icon(agent.did(), 14), agent.name(), null, null);
+				row.setName("agent-" + agent.name());
 				agents.row(row);
 			}
 			add(agents);
@@ -227,10 +235,10 @@ final class SkillPage extends JPanel {
 
 		Section more = new Section("What it leads to", "Skills and directories the assistant can see only once this "
 			+ "one is loaded.", leads);
-		if (s.children().isEmpty()) more.note("Nothing further.");
+		if (led.isEmpty()) more.note(gone(s) ? "Not known: the skill has gone." : "Nothing further.");
 		else if (node.children().isEmpty()) {
-			// Shadowed, or a route that has come back to this skill: named, with nothing to open here.
-			for (String child : s.children()) more.row(named("book-open", child, null, child));
+			// Not in use, or a route that has come back to this skill: named, with nothing to open here.
+			for (String child : led) more.row(named(muted("book-open"), childName(child), null, child));
 		}
 		for (SkillTree.Node child : node.children()) more.row(row(child, open));
 		add(more);
@@ -250,7 +258,7 @@ final class SkillPage extends JPanel {
 		status.setVisible(false);
 		if (make != null) add(status, "hidemode 3");
 		Section skills = new Section("Skills", "The assistant searches its directories in order; the first skill of a "
-			+ "name wins, and a later one of the same name is shadowed.", node.children().size());
+			+ "name wins, and a later one of the same name is not used.", node.children().size());
 		if (node.children().isEmpty()) skills.note("None yet.");
 		for (SkillTree.Node child : node.children()) skills.row(row(child, open));
 		add(skills);
@@ -264,21 +272,53 @@ final class SkillPage extends JPanel {
 		return top;
 	}
 
-	/** What stands at the end of a skill's header: that it is shadowed, and the way to change it. */
-	private JComponent aside(SkillIndex.Skill s) {
+	/** Whether the skill this page is about is switched off, whether this is the note that says so or the skill it stands in place of. */
+	static boolean off(SkillIndex.Skill s) {
+		return s.off() || (s.shadowed() && why(s) == SkillIndex.Why.OFF);
+	}
+
+	/** Whether what is switched off is no longer anywhere to describe. */
+	private static boolean gone(SkillIndex.Skill s) {
+		return s.off() && s.origin().was() == null;
+	}
+
+	/** Why a shadowed skill is not the one found. */
+	private static SkillIndex.Why why(SkillIndex.Skill s) {
+		return (s.instead() == null) ? SkillIndex.Why.NAME : s.instead().why();
+	}
+
+	/** The tile that says how the skill stands. */
+	private static StatTile state(SkillIndex.Skill s) {
+		if (off(s)) return new StatTile("ban", Tone.WARNING, "State", "Switched off", "Agents are told so");
+		if (!s.shadowed()) return new StatTile("circle-check", Tone.SUCCESS, "State", "Available", "Agents can load it");
+		return new StatTile("layers", Tone.WARNING, "State", "Not in use",
+			(why(s) == SkillIndex.Why.COPY) ? "Your copy is used" : "Another is used");
+	}
+
+	/** What the owner can do with the skill, in a line under its name; null when there is nothing. */
+	private JComponent buttons(SkillIndex.Skill s) {
+		boolean own = edits != null && edits.own(s.path());
+		// A skill read from a file at each start is changed in that file: a change made here would be undone.
+		if (edits == null || (own && edits.file(s.path()) != null)) return null;
 		JPanel p = new JPanel(new MigLayout("insets 0, gapx 8", "", ""));
 		p.setOpaque(false);
-		if (s.shadowed()) p.add(new Chip("Shadowed", "layers", Tone.WARNING));
-		// A skill read from a file at each start is changed in that file: a change made here would be undone.
-		if (edits != null && !(edits.own(s.path()) && edits.file(s.path()) != null)) {
-			boolean own = edits.own(s.path());
-			if (s.off()) {
-				p.add(button("Switch on", "circle-check", "switch-on-skill", "Take your note away, so the original is found again", this::remove));
-				return p;
-			}
-			if (own) p.add(button("Delete…", "trash-2", "delete-skill", "Delete this skill of yours", this::remove));
-			else if (!s.shadowed()) p.add(button("Switch off", "ban", "switch-off-skill",
-				"Put a note in Your skills in its place, telling your agents not to use it", this::switchOff));
+		String found = (s.instead() == null) ? null : s.instead().path();
+		if (off(s)) {
+			p.add(button("Switch on", "circle-check", "switch-on-skill", "Let your agents find this skill again",
+				() -> switchOn(s.off() ? s.path() : found)));
+			return p;
+		}
+		if (s.shadowed() && why(s) == SkillIndex.Why.COPY) {
+			p.add(button("Open my copy", "book-open", "open-copy", "Your copy, which your agents use", () -> openInUse(found)));
+			return p;
+		}
+		if (found != null) p.add(button("Open the one in use", "book-open", "open-in-use", found, () -> openInUse(found)));
+		else if (!s.shadowed()) {
+			p.add(button("Switch off", "ban", "switch-off-skill", own ? "Tell your agents not to use it. Its text is kept for when you switch it on"
+				: "Tell your agents not to use it", this::switchOff));
+		}
+		// The owner's library holds one skill of a name: with theirs already there, a copy would have nowhere to go.
+		if (own || found == null || !edits.own(found)) {
 			JButton change = Buttons.withIcon(Buttons.action(own ? "Edit" : "Copy to edit"), own ? "file-text" : "copy",
 				own ? this::edit : this::copy);
 			change.setName("edit-skill");
@@ -287,7 +327,69 @@ final class SkillPage extends JPanel {
 				: "Make a copy in Your skills, which the assistant uses in place of this one, and change that");
 			p.add(change);
 		}
-		return (p.getComponentCount() == 0) ? null : p;
+		if (own) {
+			p.add(button(s.origin() == null ? "Delete…" : "Delete my copy…", "trash-2", "delete-skill",
+				s.origin() == null ? "Delete this skill of yours" : "Delete your copy, so the original is used again", this::remove));
+		}
+		if (s.shadowed()) return p;
+		JPanel both = new JPanel(new MigLayout("insets 0, fillx, wrap 1, gapy 6", "[grow,fill]", ""));
+		both.setOpaque(false);
+		both.add(p);
+		both.add(new SelectableText("Switch off is for every agent that uses Your skills. A chat that has already loaded it keeps it.")
+			.muted().small(), "wmin 0");
+		return both;
+	}
+
+	/** Opens the skill found in place of this one. */
+	private void openInUse(String path) {
+		if (!edits.open(path)) say("It isn't among the skills found now. It is kept at " + path + ".", false);
+	}
+
+	/** What this skill has to do with another of its name, in a sentence or two; null when it has nothing to. */
+	private JComponent stands(SkillIndex.Skill s) {
+		if (off(s)) {
+			String more = !s.off() ? "" : gone(s) ? " The skill itself has gone, so only the note that it is off is left."
+				: s.origin().was().kept() ? " Your text is kept, and comes back when you switch it on." : "";
+			return remark("Switched off for your agents. A chat that has already loaded it keeps it." + more, null);
+		}
+		if (s.shadowed()) {
+			return remark(why(s) == SkillIndex.Why.COPY ? "You have your own copy, and your agents use that one."
+				: "Another skill has this name, and your agents use that one, because its directory is searched first.", null);
+		}
+		// A copy whose original has changed says so at more length.
+		if (s.origin() == null || (s.origin().changed() && edits != null)) return null;
+		return remark("This is your copy. Your agents use it in place of the original.", (edits == null) ? null : original(s.origin().path()));
+	}
+
+	/** A sentence about the skill as a whole, on a card of its own, with a button at its end or none. */
+	private static JComponent remark(String words, JButton button) {
+		Card c = new Card();
+		c.setName("skill-remark");
+		c.setLayout(new MigLayout("insets 10 14 10 14, fillx", "[grow,fill]12[]", "[center]"));
+		c.add(new SelectableText(words), "wmin 0");
+		if (button != null) c.add(button);
+		return c;
+	}
+
+	private JButton original(String path) {
+		return button("See the original", "book-open", "see-original", path, () -> openInUse(path));
+	}
+
+	/** Reads the skill's instructions for {@code show}: one switched off shows its own, as they will be when it is on. */
+	private void instructions(SkillIndex.Skill s, Consumer<String> show) {
+		edits.read(s.path(), (value, error) -> {
+			ACell mine = SkillCopies.kept(value);
+			if (error != null) show.accept(error);
+			else if (!SkillCopies.isOff(value) || mine != null) show.accept(text(mine != null ? mine : value));
+			else if (gone(s)) show.accept("The skill has gone.");
+			else edits.read(s.origin().path(), (was, failed) -> show.accept((failed != null) ? failed : text(was)));
+		});
+	}
+
+	/** A skill or directory named by its path alone, in as few words as tell it. */
+	private static String childName(String path) {
+		String name = SkillTree.directoryName(path);
+		return name.equals(path) ? key(path) : name;
 	}
 
 	/** A button that waits while the skill is being edited, since what it does would change or lose what is being typed over. */
@@ -305,9 +407,7 @@ final class SkillPage extends JPanel {
 			+ "is different now.", -1);
 		JPanel p = new JPanel(new MigLayout("insets 0, gapx 8", "", ""));
 		p.setOpaque(false);
-		p.add(button("See the original", "book-open", "see-original", original, () -> {
-			if (!edits.open(original)) say("It isn't among the skills found now. It is kept at " + original + ".", false);
-		}));
+		p.add(original(original));
 		p.add(button("Keep mine", "circle-check", "keep-copy", "Say nothing more until the original changes again", () -> {
 			if (busy || editing()) return;
 			busy = true;
@@ -332,23 +432,60 @@ final class SkillPage extends JPanel {
 		say(error, error != null);
 	}
 
-	/** Puts a note in Your skills in place of this skill, which its agents then find instead. */
+	/** Puts a note in Your skills in place of this skill, which its agents then find instead. One of the owner's own is kept inside the note. */
 	private void switchOff() {
 		SkillIndex.Skill s = node.skill();
+		String at = s.path();
+		if (busy || editing()) return;
+		if (edits.own(at)) {
+			busy = true;
+			edits.read(at, (mine, error) -> {
+				if (error != null) ended(error);
+				else if (SkillCopies.isOff(mine)) ended("This skill is switched off already.");
+				else edits.write(at, mine, SkillCopies.off(key(at), at, mine), this::ended);
+			});
+			return;
+		}
 		String name = libraryName(s);
-		if (busy || name == null) return;
+		if (name == null) return;
 		busy = true;
-		edits.write("w/skills/" + name, null, SkillCopies.off(name, s.path()), error -> {
+		edits.write("w/skills/" + name, null, SkillCopies.off(name, at), error -> {
 			ended(error);
 			if (error == null && edits.current(this)) edits.show("w/skills/" + name);
+		});
+	}
+
+	/** Takes away the note at {@code path} that keeps this skill off, and puts back what it keeps of the owner's. */
+	private void switchOn(String path) {
+		if (busy) return;
+		busy = true;
+		edits.read(path, (note, error) -> {
+			busy = false;
+			if (error != null || !SkillCopies.isOff(note)) {
+				say((error != null) ? error : "This skill is not switched off now.", true);
+				return;
+			}
+			// A note nobody has added to holds nothing to lose. Anything else goes only on the owner's word.
+			if (!SkillCopies.untouched(key(path), note)) {
+				List<String> added = SkillCopies.added(note);
+				if (!edits.maySwitchOn(node.label(), "The note that keeps it off has been changed since, and those changes go."
+					+ (added.isEmpty() ? "" : " So do the skills added inside it: " + String.join(", ", added) + "."))) return;
+			}
+			ACell mine = SkillCopies.kept(note);
+			busy = true;
+			Consumer<String> done = refused -> {
+				ended(refused);
+				if (refused == null && edits.current(this)) edits.show((mine != null || node.skill().origin() == null) ? node.path() : node.skill().origin().path());
+			};
+			if (mine != null) edits.write(path, note, mine, done);
+			else edits.delete(path, note, done);
 		});
 	}
 
 	/** Deletes this skill of the owner's; one that stood in place of another gives way to it again. */
 	private void remove() {
 		if (busy || editing()) return;
-		SkillIndex.Skill s = node.skill();
-		SkillCopies.Origin from = s.origin();
+		SkillCopies.Origin from = node.skill().origin();
 		busy = true;
 		edits.read(node.path(), (value, error) -> {
 			busy = false;
@@ -356,13 +493,12 @@ final class SkillPage extends JPanel {
 				say(error, true);
 				return;
 			}
-			// A note nobody has added to holds nothing to lose. Anything else goes only on the owner's word, told of all that goes with it.
-			boolean note = s.off() && value.equals(SkillCopies.off(s.path().substring(s.path().lastIndexOf('/') + 1), from.path()));
+			// It goes only on the owner's word, told of all that goes with it.
 			List<String> inside = SkillCopies.inside(value);
 			String then = ((from == null) ? "Your agents go on without it, or with the one of the same name they were given, if there is one."
 				: "If the skill it stands in place of is still there, your agents use that one again.")
 				+ (inside.isEmpty() ? "" : " The skills kept inside it go too: " + String.join(", ", inside) + ".");
-			if (!note && !edits.mayDelete(node.label(), then)) return;
+			if (!edits.mayDelete(node.label(), then)) return;
 			busy = true;
 			edits.delete(node.path(), value, refused -> {
 				ended(refused);
@@ -371,9 +507,14 @@ final class SkillPage extends JPanel {
 		});
 	}
 
+	/** The last part of {@code path}, which a skill is found by. */
+	private static String key(String path) {
+		return path.substring(path.lastIndexOf('/') + 1);
+	}
+
 	/** The name {@code s} is loaded by, which is the last part of where it is kept, or null, having said so, when the owner's library can't hold it. */
 	private String libraryName(SkillIndex.Skill s) {
-		String name = s.path().substring(s.path().lastIndexOf('/') + 1);
+		String name = key(s.path());
 		if (NAME.matcher(name).matches()) return name;
 		say("This skill's name can't be used in Your skills. Make a new skill and paste its text.", true);
 		return null;
@@ -558,14 +699,18 @@ final class SkillPage extends JPanel {
 		String name = (known == null || known.name() == null || known.name().isBlank()) ? null
 			: JobList.onScreen(known.name());
 		String does = (known == null) ? null : known.description();
-		return named("wrench", (name == null) ? reference : name, does, (name == null) ? null : reference);
+		return named(muted("wrench"), (name == null) ? reference : name, does, (name == null) ? null : reference);
+	}
+
+	private static Icon muted(String icon) {
+		return Lucide.icon(icon, 14, Theme::muted);
 	}
 
 	/** One thing named and not opened: its name, a line on it, and its address as the detail. */
-	private static JComponent named(String icon, String name, String line, String address) {
+	private static JComponent named(Icon icon, String name, String line, String address) {
 		JPanel p = new JPanel(new MigLayout("insets 2 0 2 0, fillx, gapy 0", "[]10[grow,fill]12[]", ""));
 		p.setOpaque(false);
-		p.add(Labels.icon(Lucide.icon(icon, 14, Theme::muted)), "aligny top, gaptop 2");
+		p.add(Labels.icon(icon), "aligny top, gaptop 2");
 		p.add(Labels.plain(Labels.text(name)), "wmin 0");
 		if (address != null && !address.equals(name)) p.add(new SelectableText(address).mono().muted().small(), "aligny top");
 		if (line != null && !line.isBlank()) {
@@ -582,15 +727,15 @@ final class SkillPage extends JPanel {
 			case MISSING -> "circle-alert";
 		};
 		String about = switch (child.kind()) {
-			case SKILL -> child.skill().off() ? "Switched off" : child.skill().shadowed() ? "Shadowed by an earlier skill of this name"
+			case SKILL -> child.skill().off() || child.skill().shadowed() ? SkillTree.standing(child.skill())
 				: firstSentence(child.skill().description());
 			case SKILLSET -> child.path();
 			case MISSING -> "Not found";
 		};
 		OpenRow row = new OpenRow(icon, child.label(), about, figures(child),
 			child.kind() == SkillTree.Kind.MISSING, () -> open.accept(child));
-		row.setToolTipText(Labels.tip(child.kind() == SkillTree.Kind.SKILL && child.skill().description() != null
-			? child.skill().description() : child.path()));
+		String tip = (child.skill() == null) ? null : SkillTree.description(child.skill());
+		row.setToolTipText(Labels.tip((tip != null) ? tip : child.path()));
 		rows.add(row);
 		return row;
 	}
