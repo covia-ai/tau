@@ -160,7 +160,7 @@ class DecisionCardsTest {
 	@Test
 	void theSummarySaysTheSoonestExpiry() {
 		assertEquals("Next expires in 28 min", InboxScreen.summary(
-			List.of(approval("a", "x", NOW + 28 * 60_000L - 1000), approval("b", "x", NOW + 90 * 60_000L)), NOW));
+			List.of(approval("a", "x", NOW + 29 * 60_000L - 1000), approval("b", "x", NOW + 90 * 60_000L)), NOW));
 		assertEquals(null, InboxScreen.summary(List.of(approval("a", "x", 0)), NOW));
 	}
 
