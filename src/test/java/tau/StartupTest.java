@@ -61,8 +61,8 @@ class StartupTest {
 			}
 
 			try (EmbeddedVenue second = launch(home)) {
+				assertEquals(CVMBool.TRUE, reportsEncrypted(second), "the venue's own report says the same of that store reopened");
 				Startup.Report report = second.startup();
-				assertEquals(CVMBool.TRUE, reportsEncrypted(second), "and says so again of the same store reopened");
 				assertTrue(report.upgraded(), "an older build's store is an upgrade: " + report);
 				assertTrue(report.setupChanged(), "with an older agent setup");
 				assertEquals(Strings.create(AgentSetup.fingerprint()), second.tau().startupSetup(),
