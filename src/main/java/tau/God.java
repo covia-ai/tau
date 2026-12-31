@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -69,7 +70,7 @@ import covia.venue.Engine;
  * @param systemPrompt    who it is and the policy it applies
  * @param remembers       what its pinned memory holds, for the pin's label
  * @param tools           the tools it always holds, besides its run bridge and memory
- * @param skills          the skills it is offered by name, beside the venue's library, each bringing its tools
+ * @param skills          the skills its job calls for, offered by name with {@link #SHARED_SKILLS}, each bringing its tools
  * @param powers          its caps beyond {@link #BROAD_CAPS}: what it may do as the venue, checked by Covia
  * @param venueOperations what its run bridge lends the venue's authority for
  * @param sudoOperations  what it may run inside a user's namespace, on their behalf
@@ -118,6 +119,15 @@ public record God(String id, String ask, String run, String overseer, String kee
 		cap("j/", "job/read"),
 		cap("n/", "crud/write"),
 		cap("h/", "hitl/request"));
+
+	/**
+	 * The skills every god is offered by name, whatever its job: Tau's
+	 * {@code convex}. A skill offered by name is found before one of the same
+	 * name in the venue's library, so {@code convex} is the same skill for a
+	 * god as for the owner's assistants: the one in which a transaction is
+	 * asked of Njord.
+	 */
+	static final List<String> SHARED_SKILLS = List.of(TauSkillsAdapter.CONVEX);
 
 	/** A cap: {@code can} over {@code with}, a resource in the venue's namespace ({@code users}, {@code s/}). */
 	static AMap<AString, ACell> cap(String with, String can) {
@@ -254,9 +264,11 @@ public record God(String id, String ask, String run, String overseer, String kee
 					+ MEMORY_PATH)),
 			// The venue's own library: venue, auth, adapters, agents.
 			"skillsets", Vectors.of(Strings.create("v/skills/root")),
-			// The skills its job calls for, offered by name so each is one load
-			// away; what they bring is bounded by its caps.
-			"skills", Vectors.of(skills.stream().map(Strings::create).toArray(ACell[]::new)),
+			// The skills its job calls for, then those every god shares, offered by
+			// name so each is one load away and is found before a namesake in the
+			// library; what they bring is bounded by its caps.
+			"skills", Vectors.of(Stream.concat(skills.stream(), SHARED_SKILLS.stream()).distinct()
+				.map(Strings::create).toArray(ACell[]::new)),
 			// Multi-party by nature: record who sent each turn.
 			"recordCaller", true,
 			// Asks, alerts and reports reach a god as tasks.
