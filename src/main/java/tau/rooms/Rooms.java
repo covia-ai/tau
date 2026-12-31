@@ -45,6 +45,8 @@ public final class Rooms {
 	public static final AString POST = covia.api.Abilities.SOCIAL_ROOM_POST;
 	public static final Pattern ID = Pattern.compile("[0-9a-f]{32}");
 	public static final int MAX_TEXT_BYTES = convex.social.Room.MAX_TEXT_BYTES;
+	/** The longest name and description the venue takes, in UTF-8 bytes. */
+	public static final int MAX_NAME_BYTES = 256, MAX_DESCRIPTION_BYTES = 4000;
 	public static final int PAGE = 20;
 	/** The channel of a message that asks an agent to answer in a room ({@link #request}). */
 	public static final String CHANNEL = "room";

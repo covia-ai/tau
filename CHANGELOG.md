@@ -46,7 +46,7 @@ identity.
 - **Screens that do what they say.** An answer in the Inbox can carry the
   permission offered with it, and your comment goes along when you turn a
   request down ([INBOX.md](docs/INBOX.md)). A room's form comes back with what
-  you typed when it can't be saved ([ROOMS.md](docs/ROOMS.md)). A secret or key
+  you typed when it can't be saved, and Enter in it creates or saves the room ([ROOMS.md](docs/ROOMS.md)). A secret or key
   you show is hidden again when you leave its page
   ([CONFIGURATION.md](docs/CONFIGURATION.md#secrets)). *Left this computer*
   tells you when it is still reading, and *Stop tracking* on Peers stops.

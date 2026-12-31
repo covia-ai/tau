@@ -20,10 +20,10 @@ class RoomDialogsTest {
 	private final List<String> said = new ArrayList<>();
 	private final CountDownLatch over = new CountDownLatch(1);
 	private volatile boolean here = true;
+	private String name = "Launch";
 
 	/** Runs the form, cancelled once asked more than {@code cancelAfter} times, its saves ending as {@code ends} say, for up to {@code seconds}. */
 	private void run(int seconds, int cancelAfter, Exception... ends) throws Exception {
-		String name = "Launch";
 		var left = new ArrayDeque<>(List.of(ends));
 		int[] asked = { 0 };
 		SwingUtilities.invokeAndWait(() -> RoomDialogs.save(() -> {
@@ -31,13 +31,13 @@ class RoomDialogsTest {
 			if (++asked[0] <= cancelAfter) return true;
 			over.countDown();
 			return false;
-		}, () -> name, () -> () -> {
+		}, () -> RoomDialogs.problem(name, ""), () -> () -> {
 			if (!left.isEmpty()) throw left.poll();
 			return new Rooms.Room("id", name, null, "", false, false, 0, 0);
 		}, room -> {
 			said.add("saved " + room.name());
 			over.countDown();
-		}, why -> said.add("warned"), () -> here));
+		}, why -> said.add(name.isBlank() || name.length() > 200 ? why : "warned"), () -> here));
 		over.await(seconds, TimeUnit.SECONDS);
 		SwingUtilities.invokeAndWait(() -> { });
 	}
@@ -46,6 +46,21 @@ class RoomDialogsTest {
 	void aSaveThatFailsAsksAgainWithWhatWasTyped() throws Exception {
 		run(20, 5, new java.io.IOException("The Home is busy"), new java.io.IOException("Still busy"));
 		assertEquals(List.of("asked", "warned", "asked", "warned", "asked", "saved Launch"), said);
+	}
+
+	@Test
+	void aNameThatCantBeUsedIsSaidPlainlyAndAskedAgain() throws Exception {
+		name = "\u00e9".repeat(129); // two bytes each
+		assertEquals("That name is too long. Shorten it and try again.", RoomDialogs.problem(name, ""));
+		assertEquals(null, RoomDialogs.problem(" " + "\u00e9".repeat(128) + " ", "d".repeat(4000)), "the spaces around it don't count");
+		assertEquals("That description is too long. Shorten it and try again.", RoomDialogs.problem("Launch", "d".repeat(4001)));
+		name = "n".repeat(257);
+		run(20, 1);
+		assertEquals(List.of("asked", "That name is too long. Shorten it and try again.", "asked"), said);
+		said.clear();
+		name = " ";
+		run(1, 1);
+		assertEquals(List.of("asked", "Give the room a name.", "asked"), said);
 	}
 
 	@Test
