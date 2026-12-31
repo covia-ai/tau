@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -59,6 +60,27 @@ class ReplyElsewhereTest {
 		});
 	}
 
+	/**
+	 * Sends a message and waits until the agent is at work on it and the session
+	 * knows its chat. The agent starts on a thread of its own, so either can come first.
+	 */
+	private static void sendAndHold(ChatPanel chat, ChatSession session, TestAdapter.TestGate gate) throws Exception {
+		EventThread.get(() -> {
+			chat.sendAsOwner("take your time");
+			return null;
+		});
+		assertTrue(gate.awaitEntered(T, TimeUnit.SECONDS), "the agent is at work");
+		until(() -> session.sessionId() != null, "the venue has accepted the message");
+	}
+
+	private static void until(BooleanSupplier reached, String what) throws InterruptedException {
+		long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(T);
+		while (!reached.getAsBoolean()) {
+			assertTrue(System.nanoTime() < end, what);
+			Thread.sleep(10);
+		}
+	}
+
 	private Replied next() throws InterruptedException {
 		Replied r = told.poll(T, TimeUnit.SECONDS);
 		assertTrue(r != null, "told of the reply");
@@ -70,11 +92,7 @@ class ReplyElsewhereTest {
 		ChatSession session = held(user("reply-elsewhere"), "reply-elsewhere");
 		ChatPanel chat = panel(session);
 		try (TestAdapter.TestGate gate = TestAdapter.createGate("reply-elsewhere")) {
-			EventThread.get(() -> {
-				chat.sendAsOwner("take your time");
-				return null;
-			});
-			assertTrue(gate.awaitEntered(T, TimeUnit.SECONDS), "the agent is at work");
+			sendAndHold(chat, session, gate);
 			String sid = session.sessionId();
 			EventThread.get(() -> {
 				chat.startNewConversation();
@@ -95,19 +113,11 @@ class ReplyElsewhereTest {
 		ChatSession session = held(user("reply-stopped"), "reply-stopped");
 		ChatPanel chat = panel(session);
 		try (TestAdapter.TestGate gate = TestAdapter.createGate("reply-stopped")) {
-			EventThread.get(() -> {
-				chat.sendAsOwner("take your time");
-				return null;
-			});
-			assertTrue(gate.awaitEntered(T, TimeUnit.SECONDS), "the agent is at work");
+			sendAndHold(chat, session, gate);
 			assertTrue(session.stopReply());
 		}
 		// The panel has dealt with the stop once it takes a message as a new one again.
-		long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(T);
-		while (EventThread.get(chat::turnStatus) != null) {
-			assertTrue(System.nanoTime() < end, "the stopped turn is over");
-			Thread.sleep(10);
-		}
+		until(() -> EventThread.get(chat::turnStatus) == null, "the stopped turn is over");
 		assertTrue(told.isEmpty(), "the owner stopped it themselves");
 		// The stopped call left its result in the chat, so the model now answers without another.
 		EventThread.get(() -> {
