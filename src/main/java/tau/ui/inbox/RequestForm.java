@@ -234,7 +234,12 @@ public final class RequestForm extends JPanel {
 	private void toggleComment() {
 		boolean opening = !commentBox.isVisible();
 		showComment(opening);
-		if (opening) javax.swing.SwingUtilities.invokeLater(comment::requestFocusInWindow);
+		if (opening) javax.swing.SwingUtilities.invokeLater(() -> {
+			comment.requestFocusInWindow();
+			// The box and the buttons that send it, both in view, once they have been laid out.
+			java.awt.Container row = commentButton.getParent();
+			javax.swing.SwingUtilities.invokeLater(() -> scrollRectToVisible(commentBox.getBounds().union(row.getBounds())));
+		});
 	}
 
 	private void showComment(boolean shown) {
