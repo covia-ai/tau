@@ -186,6 +186,8 @@ from is drawn in the open one alone.
   click or a key meant for the last request can't answer the next. If the
   keyboard was in the list it goes to the next request's line, never to one
   of its buttons.
+- **Tab goes through a request in order**: its questions, the comment, then its
+  buttons. In a text box too it moves on, and types nothing.
 - **What arrives never takes its place**, even when it is to expire sooner.
 - **One you fold away stays folded** until you come back to the Inbox.
 

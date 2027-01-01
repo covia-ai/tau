@@ -423,6 +423,9 @@ public final class RequestForm extends JPanel {
 		ta.setBorder(Borders.field());
 		ta.setAlignmentX(LEFT_ALIGNMENT);
 		ta.setMaximumSize(new Dimension(Integer.MAX_VALUE, ta.getPreferredSize().height + 8));
+		// Swing gives Tab to the text here. It moves on instead, as in every other control, so the buttons can be reached.
+		ta.setFocusTraversalKeys(java.awt.KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, null);
+		ta.setFocusTraversalKeys(java.awt.KeyboardFocusManager.BACKWARD_TRAVERSAL_KEYS, null);
 		return ta;
 	}
 

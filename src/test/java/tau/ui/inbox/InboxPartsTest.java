@@ -1,5 +1,6 @@
 package tau.ui.inbox;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Component;
@@ -118,6 +119,32 @@ class InboxPartsTest {
 			notice("n", Kind.NEWS)), Set.of(), List.of()));
 		screen.renderNow();
 		has("Security", "Mark all as seen", "Seen", "Notices", "Needs fixing", "New", "Notice s1", "Text of f", "Reason for n", "From Tau");
+	}
+
+	@Test
+	void tabLeavesEveryTextBox() {
+		screen.setRequests(List.of(request("approval", "open", ask("a", "approval")), request("text", "open", ask("t", "text"))));
+		screen.renderNow();
+		var manager = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager();
+		int boxes = 0;
+		for (RequestCard card : screen.cardsShown()) {
+			for (Component c : boxes(card.form())) {
+				boxes++;
+				for (int way : List.of(java.awt.KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, java.awt.KeyboardFocusManager.BACKWARD_TRAVERSAL_KEYS)) {
+					assertEquals(manager.getDefaultFocusTraversalKeys(way), c.getFocusTraversalKeys(way));
+				}
+			}
+		}
+		assertEquals(3, boxes, "a comment on each, and the answer to the question");
+	}
+
+	private static List<Component> boxes(Container in) {
+		List<Component> boxes = new java.util.ArrayList<>();
+		for (Component c : in.getComponents()) {
+			if (c instanceof javax.swing.JTextArea t && t.isEditable()) boxes.add(t);
+			if (c instanceof Container k) boxes.addAll(boxes(k));
+		}
+		return boxes;
 	}
 
 	@Test
