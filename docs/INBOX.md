@@ -186,6 +186,8 @@ from is drawn in the open one alone.
   click or a key meant for the last request can't answer the next. If the
   keyboard was in the list it goes to the next request's line, never to one
   of its buttons.
+- **The comment box opens from *Add a comment***, beside the buttons. It hides
+  again only while it is empty, so nothing is sent that isn't in view.
 - **Tab goes through a request in order**: its questions, the comment, then its
   buttons. In a text box too it moves on, and types nothing.
 - **What arrives never takes its place**, even when it is to expire sooner.
@@ -204,6 +206,15 @@ one is in use you are told of what arrives as you are anywhere else in Tau
 to bring its own item forward.
 
 ### The rest of the screen
+
+A notice is a line until it is opened, with its buttons at the end of the line
+where they and the whole title fit, and under its text otherwise. An alert
+opens the one it is about. News is read once its line has been on view, whether
+or not it was opened, and a security notice can be marked as seen from its line.
+A request that ran out while the owner was away is
+marked *New* as well, until they have seen it. A security notice that has been
+marked as seen is no longer marked at all. When a link doesn't open in the
+browser, the notice says so under its own line, with the address to copy.
 
 *Mark all as seen* takes every security notice listed at once. A notice opens the place
 in Tau it is about ([NAVIGATION.md](NAVIGATION.md)), starts its connection's

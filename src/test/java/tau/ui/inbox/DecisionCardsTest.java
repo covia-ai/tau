@@ -180,6 +180,9 @@ class DecisionCardsTest {
 	@Test
 	void aQuestionCardHasOneCommentBox() {
 		RequestForm form = new RequestForm(question(choice("day")), null);
+		assertEquals(0, commentBoxes(form).size(), "none until it is asked for");
+		assertEquals("Add a comment", form.commentButton.getText());
+		form.commentButton.doClick(0);
 		List<javax.swing.text.JTextComponent> boxes = commentBoxes(form);
 		assertEquals(1, boxes.size(), "one comment box");
 		assertTrue(boxes.get(0) == form.comment, "the card's own, labelled one");
@@ -194,9 +197,26 @@ class DecisionCardsTest {
 	@Test
 	void aCardWithSeveralQuestionsStillHasOneCommentBox() {
 		RequestForm form = new RequestForm(question(choice("day"), choice("backup")), null);
+		form.commentButton.doClick(0);
 		List<javax.swing.text.JTextComponent> boxes = commentBoxes(form);
 		assertEquals(1, boxes.size(), "one comment box");
 		assertTrue(boxes.get(0) == form.comment, "the card's own, labelled one");
+	}
+
+	/** What is written as a comment is sent, so it can't be hidden. */
+	@Test
+	void aCommentHidesOnlyWhileItIsEmpty() {
+		RequestForm form = new RequestForm(question(choice("day")), null);
+		form.commentButton.doClick(0);
+		assertEquals("Hide the comment", form.commentButton.getText());
+		form.commentButton.doClick(0);
+		assertEquals(0, commentBoxes(form).size());
+		form.comment.setText("Morning");
+		assertEquals(1, commentBoxes(form).size(), "words put there bring it into view");
+		assertFalse(form.commentButton.isVisible());
+		form.comment.setText("");
+		assertTrue(form.commentButton.isVisible());
+		assertEquals(1, commentBoxes(form).size(), "it stays open as it is emptied");
 	}
 
 	/** The text boxes the owner can type in, as far as the tree shows them. */

@@ -86,7 +86,7 @@ class InboxPartsTest {
 		for (String type : List.of("approval", "text", "choice", "checkboxes", "token")) {
 			screen.setRequests(List.of(request(type, "open", ask("q", type))));
 			screen.renderNow();
-			has("Waiting on you", "Title " + type, "About " + type, "Asked by", "expires in", "Prompt " + type, "Comment (optional)", "Reject…",
+			has("Waiting on you", "Title " + type, "About " + type, "Asked by", "expires in", "Prompt " + type, "Comment (optional)", "Add a comment", "Reject…",
 				"Show or hide this request", "Requests waiting for your decision", "Next expires in");
 			assertTrue(screen.cardsShown().get(0).route() != null, "the line from the asker");
 		}
@@ -145,6 +145,20 @@ class InboxPartsTest {
 			if (c instanceof Container k) boxes.addAll(boxes(k));
 		}
 		return boxes;
+	}
+
+	@Test
+	void theFiltersKeepTheirRowWhenNothingExpires() {
+		InboxBar bar = new InboxBar(() -> {
+		});
+		bar.count(f -> 3);
+		for (String soonest : new String[] { "Next expires in 5 min", null }) {
+			bar.expires(soonest);
+			bar.setSize(1000, 120);
+			bar.doLayout();
+			Container row = bar.button(InboxFilter.ALL).getParent();
+			assertTrue(row.getY() >= bar.search().getY() + bar.search().getHeight(), "under the search box, with the time " + soonest);
+		}
 	}
 
 	@Test

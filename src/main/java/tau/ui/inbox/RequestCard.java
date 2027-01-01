@@ -44,7 +44,10 @@ final class RequestCard extends Card {
 			return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
 		}
 	};
+	private final JLabel title;
 	private final JLabel meta;
+	/** Marks one that ran out while the owner was away, until they have seen it. */
+	private final JLabel isNew = new StatusBadge("New", null, Tone.ACCENT);
 	private tau.ui.orbit.RouteLine route;
 
 	RequestCard(Inbox.Request request, RequestForm.Listener listener, boolean expanded) {
@@ -55,7 +58,7 @@ final class RequestCard extends Card {
 		// Room for the 3 px bar on the left of an open request.
 		setBorder(BorderFactory.createEmptyBorder(1, 4, 1, 1));
 
-		JLabel title = Labels.text(request.title());
+		title = Labels.text(request.title());
 		// Two points of slack, so a width rounded down never cuts the title's last letter.
 		title.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 2));
 		if (request.open()) Styles.classes(title, Styles.STRONG);
@@ -77,7 +80,11 @@ final class RequestCard extends Card {
 		body.add(line);
 		body.add(form);
 
-		disclosure = new Disclosure(text, body).trailing(chip(request));
+		JPanel marks = Panels.row();
+		isNew.setVisible(false);
+		marks.add(isNew);
+		marks.add(chip(request));
+		disclosure = new Disclosure(text, body).trailing(marks);
 		disclosure.header().setMargin(new Insets(10, 12, 10, 12));
 		disclosure.header().setToolTipText(request.open() ? "Show or hide this request" : "Show or hide the resolved request");
 		onToggle(null);
@@ -93,6 +100,19 @@ final class RequestCard extends Card {
 	/** The route line of an open request that has been opened, or null. */
 	tau.ui.orbit.RouteLine route() {
 		return route;
+	}
+
+	/** Whether to mark one that has ended as new, as a notice is. */
+	void setFresh(boolean fresh) {
+		if (request.open()) return;
+		isNew.setVisible(fresh);
+		if (fresh) Styles.classes(title, Styles.STRONG);
+		else Styles.classes(title);
+	}
+
+	/** Whether it is marked as new, for tests. */
+	boolean fresh() {
+		return isNew.isVisible();
 	}
 
 	/** Says again how long is left, which is all of a card that changes as time passes. */

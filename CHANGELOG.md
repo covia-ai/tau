@@ -49,7 +49,8 @@ identity.
   ([NOTIFICATIONS.md](docs/NOTIFICATIONS.md#telling-the-owner)).
 - **An Inbox you can take in at once.** One request is open and the rest are a
   line each. When you have answered one the next opens, and ignores a click
-  meant for the last. Find a request or notice by its words, or by kind, and
+  meant for the last. A notice is a line too, and the comment box opens when
+  you want it. Find a request or notice by its words, or by kind, and
   watch the time left count down ([INBOX.md](docs/INBOX.md#one-request-at-a-time)).
 - **Choose what alerts you.** Settings → General → Alerts turns each kind on or
   off: requests, things to fix, news, security notices, room posts, replies in

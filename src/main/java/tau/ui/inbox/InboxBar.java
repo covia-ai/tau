@@ -66,7 +66,7 @@ final class InboxBar extends JPanel {
 		});
 		add(search, "growx");
 		expires.setToolTipText("Requests waiting for your decision");
-		add(expires, "skip 1, wrap");
+		add(expires, "skip 1");
 
 		JPanel row = new JPanel(new MigLayout("insets 6 0 0 0, gap 4", "", ""));
 		row.setOpaque(false);
@@ -81,7 +81,8 @@ final class InboxBar extends JPanel {
 			filters.put(f, b);
 			row.add(b, "wmin pref");
 		}
-		add(row, "span, growx 0");
+		// Its own row whether or not a time shows: a hidden component's wrap counts for nothing.
+		add(row, "newline, span, growx 0");
 	}
 
 	private void tell() {
