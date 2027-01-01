@@ -86,7 +86,7 @@ class InboxPartsTest {
 		for (String type : List.of("approval", "text", "choice", "checkboxes", "token")) {
 			screen.setRequests(List.of(request(type, "open", ask("q", type))));
 			screen.renderNow();
-			has("Waiting on you", "Title " + type, "About " + type, "Asked by", "expires in", "Prompt " + type, "Comment (optional)", "Reject…",
+			has("Waiting on you", "Title " + type, "About " + type, "Asked by", "expires in", "Prompt " + type, "Comment (optional)", "Add a comment", "Reject…",
 				"Show or hide this request", "Requests waiting for your decision", "Next expires in");
 			assertTrue(screen.cardsShown().get(0).route() != null, "the line from the asker");
 		}

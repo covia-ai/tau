@@ -65,6 +65,10 @@ public final class RequestForm extends JPanel {
 	private final LinkedHashMap<String, AskInput> inputs = new LinkedHashMap<>();
 	private final JLabel status = Labels.small(" ");
 	final JTextArea comment = textArea(2);
+	/** The comment and its label, which {@link #commentButton} opens. */
+	private final JPanel commentBox = Panels.column();
+	/** Opens the comment box, and hides it again while it is empty, so what is written there is always in view when it is sent. */
+	final tau.ui.components.PressButton commentButton = Buttons.quiet("Add a comment", this::toggleComment);
 	final JButton answerButton = Buttons.primary("Answer");
 	final JButton rejectButton = Buttons.small("Reject…");
 	/** For a request that is one approval: Decline answers it with no, beside Approve. */
@@ -132,9 +136,29 @@ public final class RequestForm extends JPanel {
 			for (AskInput in : inputs.values()) in.setEnabled(true);
 		} else if (request.open()) {
 			add(gap(6));
-			add(Labels.small("Comment (optional)"));
 			comment.getAccessibleContext().setAccessibleName("Comment");
-			add(comment);
+			commentBox.add(Labels.small("Comment (optional)"));
+			commentBox.add(comment);
+			commentBox.setAlignmentX(LEFT_ALIGNMENT);
+			commentBox.setVisible(false);
+			comment.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+				@Override
+				public void insertUpdate(javax.swing.event.DocumentEvent e) {
+					showComment(true);
+				}
+
+				@Override
+				public void removeUpdate(javax.swing.event.DocumentEvent e) {
+					showComment(commentBox.isVisible());
+				}
+
+				@Override
+				public void changedUpdate(javax.swing.event.DocumentEvent e) {
+					// attributes only: the words are the same
+				}
+			});
+			showComment(false);
+			add(commentBox);
 			add(gap(8));
 			// The labelled box is the card's one comment: each question's own comment field stands down.
 			for (AskInput in : inputs.values()) if (in.comment != null) in.comment.setVisible(false);
@@ -187,6 +211,8 @@ public final class RequestForm extends JPanel {
 			}
 			buttons.add(rejectButton);
 			rejectButton.setToolTipText("Turn the request down without answering it, with a reason if you like");
+			buttons.add(Box.createHorizontalStrut(8));
+			buttons.add(commentButton);
 			add(buttons);
 			if (single != null) {
 				JLabel hint = Labels.small("Decline answers no. Reject turns the request down without answering it.");
@@ -203,6 +229,21 @@ public final class RequestForm extends JPanel {
 			for (AskInput in : inputs.values()) in.setEnabled(false);
 		}
 		refreshGrants();
+	}
+
+	private void toggleComment() {
+		boolean opening = !commentBox.isVisible();
+		showComment(opening);
+		if (opening) javax.swing.SwingUtilities.invokeLater(comment::requestFocusInWindow);
+	}
+
+	private void showComment(boolean shown) {
+		commentBox.setVisible(shown);
+		commentButton.setText(shown ? "Hide the comment" : "Add a comment");
+		commentButton.setIcon(tau.ui.components.Lucide.icon(shown ? "chevron-down" : "plus", 14, commentButton::getForeground));
+		commentButton.setVisible(!shown || comment.getDocument().getLength() == 0);
+		revalidate();
+		repaint();
 	}
 
 	/** Whether {@code r}'s one question shows exactly what a yes does ({@link tau.OwnAsks#EXACT}). */
@@ -276,6 +317,7 @@ public final class RequestForm extends JPanel {
 		for (JButton b : webChoices) b.setEnabled(!busy);
 		rejectButton.setEnabled(!busy);
 		alwaysButton.setEnabled(!busy);
+		commentButton.setEnabled(!busy);
 		declineButton.setEnabled(!busy);
 		Styles.classes(status, Styles.SMALL, busy ? Styles.MUTED : Styles.ERROR);
 		status.setText(busy ? "Sending…" : " ");

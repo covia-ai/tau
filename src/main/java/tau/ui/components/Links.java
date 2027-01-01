@@ -34,12 +34,15 @@ public final class Links {
 		Desktop.getDesktop().mail(link);
 	}
 
-	/** Opens {@code url} in the default browser; best effort, never throws. */
-	public static void open(String url) {
+	/** Opens {@code url} in the default browser; never throws. Returns whether the browser was asked to, for a caller that can say so. */
+	public static boolean open(String url) {
 		try {
-			if (supported()) browse(URI.create(url));
+			if (!supported()) return false;
+			browse(URI.create(url));
+			return true;
 		} catch (Exception e) {
 			log.warn("Could not open {}: {}", url, e.toString());
+			return false;
 		}
 	}
 }

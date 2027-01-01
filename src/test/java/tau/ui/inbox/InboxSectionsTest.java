@@ -11,6 +11,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
+import javax.swing.JComponent;
+
 import org.junit.jupiter.api.Test;
 
 import tau.Inbox;
@@ -32,6 +34,7 @@ class InboxSectionsTest {
 
 	private final List<Told> read = new ArrayList<>();
 	private final List<Notice> opened = new ArrayList<>();
+	private boolean opens = true;
 	private final InboxScreen screen = new InboxScreen(new InboxScreen.Listener() {
 		@Override
 		public void onAnswer(Inbox.Request r, Inbox.Answer a) {
@@ -42,8 +45,9 @@ class InboxSectionsTest {
 		}
 
 		@Override
-		public void onOpen(Notice notice) {
+		public boolean onOpen(Notice notice) {
 			opened.add(notice);
+			return opens;
 		}
 
 		@Override
@@ -96,11 +100,13 @@ class InboxSectionsTest {
 			notice("sign-in", Kind.FIX, 5, true), notice("threat", Kind.SECURITY, 2, false), notice("old", Kind.NEWS, 25, true));
 		assertEquals(List.of("news", "lapsed", "quiet", "sign-in"), ids(Section.NOTICES), "nothing moves under the owner's eyes");
 		assertTrue(card(Section.NOTICES, 0).fresh());
+		assertTrue(lapsed(Section.NOTICES, 1).fresh(), "one that ran out is marked as new too");
 		screen.left();
 		screen.renderNow();
 		assertEquals(List.of("sign-in"), ids(Section.NOTICES));
 		assertEquals(List.of("news", "lapsed", "old", "answered", "quiet"), ids(Section.EARLIER));
 		assertFalse(card(Section.EARLIER, 0).expanded());
+		assertFalse(lapsed(Section.EARLIER, 1).fresh());
 	}
 
 	@Test
@@ -114,6 +120,73 @@ class InboxSectionsTest {
 		show(List.of(), Set.of(), notice("threat", Kind.SECURITY, 1, true));
 		assertEquals(List.of("threat"), ids(Section.EARLIER), "kept as the record of what was done");
 		assertNull(card(Section.EARLIER, 0).seen);
+		assertFalse(card(Section.EARLIER, 0).fresh(), "marked as seen, so new no longer");
+		assertFalse(card(Section.EARLIER, 0).expanded());
+	}
+
+	private RequestCard lapsed(Section section, int i) {
+		return (RequestCard) screen.shown(section).get(i);
+	}
+
+	@Test
+	void everyNoticeIsALineUntilItIsOpened() {
+		show(List.of(), Set.of(), notice("threat", Kind.SECURITY, 3, false), notice("sign-in", Kind.FIX, 2, false), notice("news", Kind.NEWS, 1, false));
+		for (Section s : List.of(Section.SECURITY, Section.NOTICES)) {
+			for (JComponent c : screen.shown(s)) assertFalse(((NoticeCard) c).expanded(), ((NoticeCard) c).notice().id());
+		}
+		NoticeCard threat = card(Section.SECURITY, 0);
+		threat.setExpanded(true);
+		show(List.of(), Set.of(), notice("threat", Kind.SECURITY, 3, false), notice("other", Kind.NEWS, 4, false));
+		assertTrue(card(Section.SECURITY, 0).expanded(), "one they have opened stays open as others come");
+	}
+
+	@Test
+	void aNoticesButtonsAreOnItsLineWhereTheyFit() {
+		NoticeCard card = new NoticeCard(notice("threat", Kind.SECURITY, 1, false), new NoticeCard.Listener() {
+			@Override
+			public void open(Notice n) {
+			}
+
+			@Override
+			public void seen(Notice n) {
+			}
+		}, true, false);
+		size(card, 900);
+		assertTrue(card.buttonsOnLine());
+		card.setExpanded(true);
+		assertFalse(card.buttonsOnLine(), "under its text once it is open");
+		card.setExpanded(false);
+		assertTrue(card.buttonsOnLine());
+		size(card, 220);
+		assertFalse(card.buttonsOnLine(), "never in place of the title");
+		size(card, 900);
+		assertTrue(card.buttonsOnLine());
+	}
+
+	private static void size(NoticeCard card, int width) {
+		for (int i = 0; i < 2; i++) {
+			card.setSize(width, card.getPreferredSize().height);
+			lay(card);
+			card.place();
+		}
+	}
+
+	private static void lay(java.awt.Container c) {
+		c.doLayout();
+		for (java.awt.Component k : c.getComponents()) if (k instanceof java.awt.Container sub) lay(sub);
+	}
+
+	@Test
+	void aLinkThatDoesNotOpenIsSaid() {
+		opens = false;
+		Notice news = new Notice("update", OWNER, tau.Notifications.Sender.TAU, "tau", Kind.NEWS, "Update", "Text", null, null, null, null,
+			"https://example.com/notes", 1, false);
+		show(List.of(), Set.of(), news);
+		((javax.swing.AbstractButton) card(Section.NOTICES, 0).open).doClick(0);
+		assertEquals("That didn't open in your browser. Its address is https://example.com/notes", screen.notice().getText());
+		opens = true;
+		((javax.swing.AbstractButton) card(Section.NOTICES, 0).open).doClick(0);
+		assertTrue(screen.notice().getText().isBlank());
 	}
 
 	@Test

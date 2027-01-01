@@ -1410,10 +1410,11 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
-			public void onOpen(tau.Notifications.Notice notice) {
+			public boolean onOpen(tau.Notifications.Notice notice) {
 				if (notice.connection() != null) openMcpSignIn(notice.connection());
-				else if (notice.link() != null) tau.ui.components.Links.open(notice.link());
+				else if (notice.link() != null) return tau.ui.components.Links.open(notice.link());
 				else nav.go(NavPoint.of(notice.place().split("/")));
+				return true;
 			}
 
 			@Override

@@ -51,8 +51,9 @@ public final class InboxScreen extends JPanel {
 
 	/** What the owner does here: answers requests, follows a notice, and sees what is new. */
 	public interface Listener extends RequestForm.Listener {
-		/** Opens what {@code notice} is about. */
-		default void onOpen(Notice notice) {
+		/** Opens what {@code notice} is about. Returns whether it could. */
+		default boolean onOpen(Notice notice) {
+			return true;
 		}
 
 		/** These have been in front of the owner, or a security notice has been acknowledged. */
@@ -277,7 +278,11 @@ public final class InboxScreen extends JPanel {
 
 	private void render() {
 		dirty = false;
-		for (Notice n : told.notices()) if (n.unread()) fresh.add(InboxBinding.key(n));
+		for (Notice n : told.notices()) {
+			if (n.unread()) fresh.add(InboxBinding.key(n));
+			// Only the owner's own Seen reads a security notice, so it is new no longer.
+			else if (n.kind() == Kind.SECURITY) fresh.remove(InboxBinding.key(n));
+		}
 		fresh.addAll(told.expired());
 		sections.clear();
 		for (Section section : Section.values()) sections.put(section, new ArrayList<>());
@@ -290,6 +295,7 @@ public final class InboxScreen extends JPanel {
 			String key = InboxBinding.key(r);
 			RequestCard old = cards.get(key);
 			RequestCard card = (old != null && old.request().equals(r)) ? old : wired(new RequestCard(r, answering, false));
+			card.setFresh(fresh.contains(key));
 			next.put(key, card);
 			// One that still waits but has changed needs a new answer, whatever was sent for it as it was.
 			if (card != old && r.open()) answered.remove(key);
@@ -302,8 +308,8 @@ public final class InboxScreen extends JPanel {
 			NoticeCard old = noticeCards.get(key);
 			boolean isFresh = fresh.contains(key);
 			nextNotices.put(key, (old != null && old.notice().equals(n) && old.fresh() == isFresh) ? old
-				: new NoticeCard(n, actions, isFresh,
-					(old != null && old.fresh() == isFresh) ? old.expanded() : section(n) != Section.EARLIER));
+				// A line until it is opened; one that has been dealt with folds again.
+				: new NoticeCard(n, actions, isFresh, old != null && old.fresh() == isFresh && old.expanded()));
 		}
 		noticeCards.clear();
 		noticeCards.putAll(nextNotices);
@@ -337,6 +343,12 @@ public final class InboxScreen extends JPanel {
 			bringIntoView(following);
 		} else if (typing != null && javax.swing.SwingUtilities.isDescendingFrom(typing, column)) {
 			typing.requestFocusInWindow();
+		} else if (typing != null && column.getComponentCount() > 1) {
+			// What had it has gone, as a security notice's Seen does: the first line in the list, and never outside it.
+			sections.values().stream().flatMap(List::stream).findFirst().ifPresent(c -> {
+				if (c instanceof NoticeCard n) n.takeFocus();
+				else ((RequestCard) c).takeFocus();
+			});
 		}
 	}
 
@@ -456,7 +468,8 @@ public final class InboxScreen extends JPanel {
 	private final NoticeCard.Listener actions = new NoticeCard.Listener() {
 		@Override
 		public void open(Notice notice) {
-			listener.onOpen(notice);
+			say(" ", false);
+			if (!listener.onOpen(notice)) say("That didn't open in your browser." + (notice.link() == null ? "" : " Its address is " + notice.link()), true);
 		}
 
 		@Override

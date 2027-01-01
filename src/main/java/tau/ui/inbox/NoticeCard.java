@@ -2,7 +2,6 @@ package tau.ui.inbox;
 
 import java.awt.Color;
 import java.awt.Dimension;
-import java.awt.FlowLayout;
 import java.awt.Insets;
 import java.text.SimpleDateFormat;
 import java.time.Instant;
@@ -52,6 +51,11 @@ final class NoticeCard extends Card {
 	private final Notice notice;
 	private final boolean fresh;
 	private final Disclosure disclosure;
+	private final JPanel text = Panels.column();
+	/** The notice's buttons: at the end of its line while folded, where they fit, and under its text once open. */
+	private final JPanel buttons = Panels.row();
+	private final JPanel tail = Panels.row();
+	private final JPanel foot = Panels.row();
 	/** The security notice's acknowledgement, or null. */
 	final JButton seen;
 	/** Opens what the notice is about, or null when it names nowhere. */
@@ -69,7 +73,6 @@ final class NoticeCard extends Card {
 		JLabel title = Labels.text(notice.title());
 		title.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 2));
 		if (fresh) Styles.classes(title, Styles.STRONG);
-		JPanel text = Panels.column();
 		text.add(title);
 		text.add(Labels.small(from(notice) + "  ·  " + times(notice)));
 
@@ -92,14 +95,13 @@ final class NoticeCard extends Card {
 		}
 		if (open != null || seen != null) {
 			if (body.getComponentCount() > 0) body.add(Box.createVerticalStrut(10));
-			JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-			buttons.setOpaque(false);
 			if (seen != null) buttons.add(seen);
 			if (open != null) {
 				if (seen != null) buttons.add(Box.createHorizontalStrut(12));
 				buttons.add(open);
 			}
-			body.add(left(buttons));
+			foot.add(buttons);
+			body.add(left(foot));
 		}
 
 		if (body.getComponentCount() == 0) {
@@ -114,11 +116,51 @@ final class NoticeCard extends Card {
 		}
 		disclosure = new Disclosure(text, body);
 		JLabel chip = chip();
-		if (chip != null) disclosure.trailing(chip);
+		if (chip != null) tail.add(chip);
+		disclosure.trailing(tail);
+		// Its buttons are on the line too, and are named as themselves.
+		disclosure.header().getAccessibleContext().setAccessibleName(notice.title() + ", " + from(notice) + ", " + times(notice)
+			+ (chip == null ? "" : ", " + chip.getText()));
+		disclosure.header().addComponentListener(new java.awt.event.ComponentAdapter() {
+			@Override
+			public void componentResized(java.awt.event.ComponentEvent e) {
+				place();
+			}
+		});
+		disclosure.onToggle(this::place);
 		disclosure.header().setMargin(new Insets(10, 12, 10, 12));
 		disclosure.header().setToolTipText("Show or hide this notice");
 		disclosure.setExpanded(expanded);
 		add(disclosure);
+	}
+
+	/** Puts the buttons where they are to be: never on a line too short for them and the whole title. */
+	void place() {
+		if (buttons.getComponentCount() == 0) return;
+		boolean onLine = !expanded() && fits();
+		if (onLine == (buttons.getParent() == tail)) return;
+		if (onLine) {
+			tail.add(buttons, 0);
+			tail.add(Box.createHorizontalStrut(12), 1);
+		} else {
+			if (tail.getComponentCount() > 1) tail.remove(1);
+			foot.add(buttons);
+		}
+		revalidate();
+		repaint();
+	}
+
+	private boolean fits() {
+		JComponent header = disclosure.header();
+		Insets in = header.getInsets();
+		int chip = (chip() == null) ? 0 : chip().getPreferredSize().width;
+		int gaps = com.formdev.flatlaf.util.UIScale.scale(16 + 8 + 8 + 12 + 8); // the chevron, the gaps between, and some air
+		return header.getWidth() >= in.left + text.getPreferredSize().width + buttons.getPreferredSize().width + chip + gaps + in.right;
+	}
+
+	/** Whether the buttons are on the folded line, for tests. */
+	boolean buttonsOnLine() {
+		return buttons.getParent() == tail;
 	}
 
 	/**
@@ -173,6 +215,11 @@ final class NoticeCard extends Card {
 	private static JComponent left(JComponent c) {
 		c.setAlignmentX(LEFT_ALIGNMENT);
 		return c;
+	}
+
+	/** Gives the card's own line the keyboard, which acts on nothing. */
+	void takeFocus() {
+		if (disclosure != null) disclosure.header().requestFocusInWindow();
 	}
 
 	Notice notice() {
