@@ -266,29 +266,6 @@ public final class RequestForm extends JPanel {
 		return primaryActive;
 	}
 
-	/** Runs {@code r} when the person starts working in this form: a click or focus anywhere in it. */
-	public void onEngaged(Runnable r) {
-		java.awt.event.FocusListener focus = new java.awt.event.FocusAdapter() {
-			@Override
-			public void focusGained(java.awt.event.FocusEvent e) {
-				r.run();
-			}
-		};
-		java.awt.event.MouseListener mouse = new java.awt.event.MouseAdapter() {
-			@Override
-			public void mousePressed(java.awt.event.MouseEvent e) {
-				r.run();
-			}
-		};
-		attach(this, focus, mouse);
-	}
-
-	private static void attach(java.awt.Component c, java.awt.event.FocusListener f, java.awt.event.MouseListener m) {
-		c.addFocusListener(f);
-		c.addMouseListener(m);
-		if (c instanceof java.awt.Container k) for (java.awt.Component child : k.getComponents()) attach(child, f, m);
-	}
-
 	public Inbox.Request request() {
 		return request;
 	}
@@ -404,12 +381,16 @@ public final class RequestForm extends JPanel {
 
 	/** "Asked by Bob · 27 Aug 2026, 14:02 · expires in 2 h". */
 	static String meta(Inbox.Request r) {
+		return meta(r, System.currentTimeMillis());
+	}
+
+	static String meta(Inbox.Request r, long at) {
 		StringBuilder sb = new StringBuilder("Asked by ");
 		// The asker's display name, as the sidebar and the route line name it.
 		tau.ui.orbit.Orbit.Node asker = tau.ui.orbit.Orbit.asker(r, r.owner());
 		sb.append((asker != null) ? asker.name() : "unknown");
 		sb.append("  ·  ").append(when(r.created()));
-		if (r.open() && r.expires() > 0) sb.append("  ·  ").append(expiry(r.expires(), System.currentTimeMillis()));
+		if (r.open() && r.expires() > 0) sb.append("  ·  ").append(expiry(r.expires(), at));
 		return sb.toString();
 	}
 
@@ -442,6 +423,9 @@ public final class RequestForm extends JPanel {
 		ta.setBorder(Borders.field());
 		ta.setAlignmentX(LEFT_ALIGNMENT);
 		ta.setMaximumSize(new Dimension(Integer.MAX_VALUE, ta.getPreferredSize().height + 8));
+		// Swing gives Tab to the text here. It moves on instead, as in every other control, so the buttons can be reached.
+		ta.setFocusTraversalKeys(java.awt.KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, null);
+		ta.setFocusTraversalKeys(java.awt.KeyboardFocusManager.BACKWARD_TRAVERSAL_KEYS, null);
 		return ta;
 	}
 

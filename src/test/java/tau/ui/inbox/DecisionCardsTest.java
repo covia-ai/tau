@@ -54,12 +54,12 @@ class DecisionCardsTest {
 	void onlyOneFilledPrimaryInTheWholeInbox() {
 		screen.setRequests(List.of(approval("r1", "did:a", 0), approval("r2", "did:a", 0), approval("r3", "did:a", 0)));
 		screen.renderNow();
-		assertEquals(1, filledPrimaries(screen), "one filled primary across every open card");
-		// Working in another card moves it there.
+		assertEquals(1, filledPrimaries(screen), "one filled primary across every card");
+		// Opening another card moves it there.
 		RequestCard second = screen.cardsShown().get(1);
-		second.form().setPrimaryActive(true);
-		screen.cardsShown().get(0).form().setPrimaryActive(false);
+		second.setExpanded(true);
 		assertEquals(1, filledPrimaries(screen));
+		assertTrue(second.form().primaryActive());
 	}
 
 	@Test
@@ -160,7 +160,7 @@ class DecisionCardsTest {
 	@Test
 	void theSummarySaysTheSoonestExpiry() {
 		assertEquals("Next expires in 28 min", InboxScreen.summary(
-			List.of(approval("a", "x", NOW + 28 * 60_000L - 1000), approval("b", "x", NOW + 90 * 60_000L)), NOW));
+			List.of(approval("a", "x", NOW + 29 * 60_000L - 1000), approval("b", "x", NOW + 90 * 60_000L)), NOW));
 		assertEquals(null, InboxScreen.summary(List.of(approval("a", "x", 0)), NOW));
 	}
 
