@@ -81,7 +81,7 @@ public final class Tau {
 	private static final String PREF_ACCENT = "ui.accent";
 	private static final String PREF_HIGHER_CONTRAST = "ui.higherContrast";
 	/**
-	 * Preference keys for Settings → General → Startup: take over a Tau
+	 * Preference keys for Settings → General → Starting and closing: take over a Tau
 	 * found running without asking, and unlock at launch with the remembered
 	 * passphrase without waiting for Unlock. {@code --takeover} does both.
 	 */
@@ -3637,7 +3637,7 @@ public final class Tau {
 				Object[] options = { "Take Over", "Cancel" };
 				java.awt.Component parent = (unlockDialog != null && unlockDialog.isShowing()) ? unlockDialog
 					: (window != null && window.isShowing()) ? window : null;
-				// Remembered where the choice is made, undone in Settings → General → Startup.
+				// Remembered where the choice is made, undone in Settings → General → Starting and closing.
 				javax.swing.JCheckBox always = new javax.swing.JCheckBox("Always take over without asking");
 				Object[] message = { APP_NAME + " is already running on this computer.\n\nTake over from it?", always };
 				int choice = JOptionPane.showOptionDialog(parent, message,
@@ -5697,7 +5697,7 @@ public final class Tau {
 
 	/**
 	 * Window close button. Only stays resident in the tray if the user opted in
-	 * (Settings → General → System tray). By default, closing the
+	 * (Settings → General → Starting and closing). By default, closing the
 	 * window shuts Tau down cleanly (flushing the venue store).
 	 */
 	public void onWindowClosing() {
@@ -6290,7 +6290,7 @@ public final class Tau {
 		return gone;
 	}
 
-	/** Opens the venue's own web dashboard (Settings → General → Advanced). */
+	/** Opens the venue's own web dashboard (Settings → General → Updates and help). */
 	public void openDashboard() {
 		EmbeddedVenue v = venue;
 		if (v == null) return;

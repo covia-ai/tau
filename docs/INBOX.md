@@ -80,7 +80,7 @@ nothing.
   which says what is sent. Only Tau itself can make it, never an agent, a
   connected tool or an access token.
 
-The switch is in *Settings → General → Application*, on until the owner turns it
+The switch is in *Settings → General → Updates and help*, on until the owner turns it
 off ([CONFIGURATION.md](CONFIGURATION.md#theme)).
 
 ### The plan's daily notice

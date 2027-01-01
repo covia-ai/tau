@@ -86,7 +86,7 @@ The default listener is authenticated loopback; configuration can override it
 An unattended launch with missing setup or an invalid remembered passphrase
 fails without a window. If it has already displaced the previous instance,
 it reports a subsequent failure in a dialog where possible. Settings → General
-→ Startup controls ordinary-launch preferences (*Take over a Tau that is
+→ Starting and closing controls ordinary-launch preferences (*Take over a Tau that is
 already running, without asking* and *Open Tau with my stored passphrase,
 without asking*); command-line modes override them. Lock always asks for
 the passphrase and leaves the venue running: named
@@ -133,7 +133,7 @@ using them.
 
 ### Starting at Windows sign-in
 
-The opt-in setting under General → Startup, *Start Tau when I sign in to
+The opt-in setting under General → Starting and closing, *Start Tau when I sign in to
 Windows*, requires a remembered passphrase
 and a jar launch. It installs a per-user Windows `Run` entry using `--unlock`;
 Task Manager can disable it. Each successful start updates the entry to the
@@ -279,14 +279,14 @@ whose class path cannot start independently.
 ## Tray, minimise, close, quit
 
 - Minimise goes to the taskbar. *Send Tau to the tray when minimised* is an
-  opt-in under Settings → General → System tray.
+  opt-in under Settings → General → Starting and closing.
 - Close quits. *Keep running in the tray when I close the window* is an
   opt-in. Closing the unlock dialog follows the same rule.
-- *Hide to tray* (Settings → General, or Ctrl+H on Windows and Linux) hides the window and
+- *Hide to tray* (Settings → General → Starting and closing, or Ctrl+H on Windows and Linux) hides the window and
   keeps the venue running; the tray icon, or its *Show Tau*, brings it back.
   The tray menu also has *Open dashboard in browser*.
 - Quit (*Exit* in the tray menu, or *Quit Tau* in Settings → General →
-  Application) always flushes and exits.
+  Account) always flushes and exits.
 - Without a tray (unsupported desktop, or `TAU_NO_TRAY=1`) there is
   nowhere to hide: close quits, minimise minimises.
 
@@ -307,7 +307,7 @@ the new file fails, it attempts to restore the original.
 
 Repair restores the last checkpoint, not necessarily every published change.
 Keep the preserved file until the recovered data is verified; Settings →
-General → Data store shows how much the kept files take, and *Remove kept
+General → Your data shows how much the kept files take, and *Remove kept
 files…* deletes them, which cannot be undone. The notice and
 the log both name what the check found (the first few problems, and how many
 more), not only how many there were. Set `repairStore: false` to stop instead and restore a
@@ -324,7 +324,7 @@ target was checkpointed and then changed can leave dirty files the
 launch-time repair cannot put right. The start is the safe point: nothing
 holds the store and nothing writes to it.
 
-So compaction is asked for, from Settings → General → Data store (*Compact it
+So compaction is asked for, from Settings → General → Your data (*Compact it
 the next time Tau starts*) or by Odin
 (`v/ops/tau/storage`), and leaves a `venue.etch.compact` request beside the
 store. The next launch spends the request before anything else, so a

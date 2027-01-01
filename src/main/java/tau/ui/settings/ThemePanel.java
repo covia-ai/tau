@@ -5,51 +5,64 @@ import static tau.Tau.APP_NAME;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
-import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Insets;
+import java.awt.event.ActionEvent;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
 
+import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
-import javax.swing.Box;
 import javax.swing.ButtonGroup;
 import javax.swing.DefaultListModel;
 import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JColorChooser;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JRadioButton;
 import javax.swing.JScrollPane;
+import javax.swing.JTextField;
+import javax.swing.KeyStroke;
 import javax.swing.ListCellRenderer;
 import javax.swing.ListSelectionModel;
 import javax.swing.UIManager;
 
+import com.formdev.flatlaf.FlatClientProperties;
 import com.formdev.flatlaf.ui.FlatUIUtils;
 import com.formdev.flatlaf.util.UIScale;
 
 import tau.ui.LAF;
-import tau.ui.components.Borders;
 import tau.ui.components.Buttons;
+import tau.ui.components.Card;
+import tau.ui.components.Disclosure;
+import tau.ui.components.Documents;
+import tau.ui.components.FlowRow;
 import tau.ui.components.Labels;
-import tau.ui.components.Panels;
+import tau.ui.components.Lucide;
 import tau.ui.components.PressButton;
+import tau.ui.components.Scrolls;
+import tau.ui.components.SelectableText;
 import tau.ui.components.Styles;
 import tau.ui.components.Theme;
 import net.miginfocom.swing.MigLayout;
 
 /**
  * The <b>Theme</b> settings page. A <b>Light / Dark</b> switch comes first,
- * with <b>Higher contrast</b> beside it for whichever theme is chosen; under
- * it, the themes of that mode that FlatLaf provides — its own, the
+ * with <b>Higher contrast</b> beside it for whichever theme is chosen; then
+ * Tau's own two themes, each with a picture ({@link ThemeTile}). The mode's
+ * other themes fold under <b>More themes</b>, with a search: FlatLaf's own, the
  * IntelliJ theme pack, and any {@code .theme.json} the owner drops into the
- * data home's {@code themes} folder — so each mode keeps its own chosen theme
+ * data home's {@code themes} folder. Each mode keeps its own chosen theme
  * and the switch flips between them. On FlatLaf's own themes there is also an
  * accent colour: a row of swatches or any colour from the chooser. Every
  * choice applies to the running app at once (the host cross-fades every
@@ -59,7 +72,7 @@ import net.miginfocom.swing.MigLayout;
  * it and switches the look.
  */
 @SuppressWarnings("serial")
-public final class ThemePanel extends JPanel {
+public final class ThemePanel extends SettingsPage {
 
 	/** What a choice does; the app persists it and applies it live. */
 	public interface Host {
@@ -130,10 +143,19 @@ public final class ThemePanel extends JPanel {
 	private final JCheckBox higherContrast = new JCheckBox("Higher contrast");
 	private final DefaultListModel<LAF.Choice> themes = new DefaultListModel<>();
 	private final JList<LAF.Choice> list = new JList<>(themes);
+	private final JTextField find = new JTextField();
+	private final JLabel noneFound = Labels.small("No theme has that name.");
+	private final List<ThemeTile> tiles = new ArrayList<>();
+	private final JLabel moreLabel = Labels.text(" ");
+	private final Disclosure more;
+	private JScrollPane scroll;
+	/** The theme in use, as last shown. */
+	private String themeId;
 	/** Swatches by their colour, upper-case {@code #RRGGBB}. */
 	private final Map<String, Swatch> swatches = new LinkedHashMap<>();
 	private final JButton custom = Buttons.secondary("Custom…");
-	private final JLabel accentNote = Labels.small(" ");
+	private final SelectableText accentNote = SelectableText.description(
+		"This theme sets its own colours, so the accent colour has no effect.").small().unfocusable();
 	private final JRadioButton sidebarLayout = new JRadioButton("Sidebar");
 	private final JRadioButton bottomLayout = new JRadioButton("Bottom bar");
 	private final JRadioButton comfortable = new JRadioButton("Comfortable");
@@ -146,124 +168,188 @@ public final class ThemePanel extends JPanel {
 	private boolean syncing;
 
 	public ThemePanel(Host host) {
-		super(new BorderLayout());
+		super(null);
 		this.host = host;
-		JPanel form = new JPanel(new MigLayout("insets 24 28 20 28, fill, wrap 1", "[grow,fill]",
-			"[]12[grow,fill]14[]6[]4[]14[]14[]"));
 
-		// The switch. Each mode keeps its own theme from the list below.
-		ButtonGroup modes = new ButtonGroup();
-		for (JRadioButton b : new JRadioButton[] { dark, light, system }) {
-			b.setOpaque(false);
-			modes.add(b);
-		}
-		dark.addActionListener(e -> chooseMode(LAF.DARK));
-		light.addActionListener(e -> chooseMode(LAF.LIGHT));
+		// The switch. Each mode keeps its own theme from those below.
+		group(dark, light, system);
+		onChosen(dark, () -> chooseMode(LAF.DARK));
+		onChosen(light, () -> chooseMode(LAF.LIGHT));
 		system.setToolTipText("Dark or Light, as your computer is set; checked when Tau starts and when you choose it");
-		system.addActionListener(e -> { if (!syncing) host.setMode(LAF.SYSTEM); });
-		JPanel switcher = Panels.row();
-		switcher.add(dark);
-		switcher.add(Box.createHorizontalStrut(18));
-		switcher.add(light);
-		switcher.add(Box.createHorizontalStrut(18));
-		switcher.add(system);
-		switcher.add(Box.createHorizontalGlue());
+		onChosen(system, () -> host.setMode(LAF.SYSTEM));
 		// Applies to whichever theme is chosen, so it sits beside the switch rather than with a theme.
 		higherContrast.setOpaque(false);
 		higherContrast.setToolTipText("All text at 7:1 (WCAG AAA), with placeholders and field borders made readable, whatever the theme");
 		higherContrast.addActionListener(e -> {
 			if (!syncing) host.setHigherContrast(higherContrast.isSelected());
 		});
-		switcher.add(higherContrast);
-		form.add(switcher, "growx");
+		JPanel switcher = new FlowRow(18);
+		switcher.add(dark);
+		switcher.add(light);
+		switcher.add(system);
+		JPanel top = new JPanel(new MigLayout("insets 0, fillx", "[grow,fill]16[]", "[top]"));
+		top.setOpaque(false);
+		top.add(switcher, "wmin 0");
+		top.add(higherContrast);
+		addSpan(top, "wmax " + CARD_WIDTH);
 
-		list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-		list.getAccessibleContext().setAccessibleName("Theme");
-		list.setCellRenderer(new Row());
-		list.setVisibleRowCount(8);
-		list.addListSelectionListener(e -> {
-			if (syncing || e.getValueIsAdjusting()) return;
-			LAF.Choice chosen = list.getSelectedValue();
-			if (chosen != null) host.setTheme(chosen.id());
-		});
-		JScrollPane scroll = new JScrollPane(list);
-		scroll.setPreferredSize(new Dimension(360, 240));
-		form.add(scroll, "grow, wmax 520");
+		heading(APP_NAME + "'s own");
+		JPanel own = new FlowRow(12);
+		for (LAF.Choice c : LAF.themes()) {
+			if (!LAF.GROUP_TAU.equals(c.group())) continue;
+			ThemeTile tile = new ThemeTile(c, () -> Color.decode(currentAccent), () -> chooseOwn(c));
+			tiles.add(tile);
+			own.add(tile);
+		}
+		addSpan(own);
+		more = new Disclosure(moreLabel, moreThemes());
+		more.compact();
+		addSpan(more, "wmax " + CARD_WIDTH);
 
-		JLabel accentHeading = Labels.section("Accent colour");
-		accentHeading.setBorder(Borders.hairlineTop());
-		form.add(accentHeading, "growx, gapbottom 2");
-		JPanel row = Panels.row();
+		heading("Accent colour");
+		JPanel row = new FlowRow(4);
 		for (Accent a : ACCENTS) {
 			Swatch s = new Swatch(a.label(), a.hex());
 			swatches.put(key(a.hex()), s);
 			row.add(s);
-			row.add(Box.createHorizontalStrut(4));
 		}
-		row.add(Box.createHorizontalStrut(8));
 		custom.setToolTipText("Choose any colour");
 		custom.addActionListener(e -> chooseCustom());
 		row.add(custom);
-		form.add(row);
-		form.add(accentNote, "growx, wmin 0");
-
-		JPanel own = new JPanel(new MigLayout("insets 0, fillx", "[grow]12[]", ""));
-		own.setOpaque(false);
-		own.setBorder(Borders.hairlineTop());
-		JButton open = Buttons.secondary("Open themes folder");
-		open.setToolTipText("Drop a FlatLaf or IntelliJ .theme.json here and restart; it appears under its mode");
-		open.addActionListener(e -> host.openThemesFolder());
-		own.add(open, "gaptop 12, split 2");
-		JButton pack = Buttons.secondary("Add character pack…");
-		pack.setToolTipText("Choose a character pack, its folder, or its zip; " + APP_NAME + " keeps a copy in its data folder");
-		pack.addActionListener(e -> host.addCharacterPack());
-		own.add(pack, "gaptop 12, gapleft 8");
-		form.add(own, "growx, wmin 0");
+		addSpan(row);
+		accentNote.setVisible(false); // until refresh says the theme takes no accent
+		addSpan(accentNote, "hidemode 3");
 
 		// How the window is laid out: the sidebar, or the bottom bar as before;
 		// and how tightly tables and lists are set.
-		JPanel layout = new JPanel(new MigLayout("insets 12 0 0 0, fillx, wrap 2", "[]16[grow]", "[]8[]"));
-		layout.setOpaque(false);
-		layout.setBorder(Borders.hairlineTop());
-		ButtonGroup shells = new ButtonGroup();
-		ButtonGroup densities = new ButtonGroup();
-		for (JRadioButton b : new JRadioButton[] { sidebarLayout, bottomLayout, comfortable, compact }) b.setOpaque(false);
-		shells.add(sidebarLayout);
-		shells.add(bottomLayout);
-		densities.add(comfortable);
-		densities.add(compact);
-		sidebarLayout.setToolTipText("Screens in a sidebar on the left");
-		bottomLayout.setToolTipText("Screens in a bar along the bottom, as before");
-		compact.setToolTipText("Tighter rows in tables and lists; text stays the same size");
-		sidebarLayout.addActionListener(e -> { if (!syncing) host.setShell(true); });
-		bottomLayout.addActionListener(e -> { if (!syncing) host.setShell(false); });
-		comfortable.addActionListener(e -> { if (!syncing) host.setDensity(false); });
-		compact.addActionListener(e -> { if (!syncing) host.setDensity(true); });
-		layout.add(Labels.text("Layout"));
-		JPanel shellRow = Panels.row();
-		shellRow.add(sidebarLayout);
-		shellRow.add(Box.createHorizontalStrut(18));
-		shellRow.add(bottomLayout);
-		layout.add(shellRow);
-		layout.add(Labels.text("Density"));
-		JPanel densityRow = Panels.row();
-		densityRow.add(comfortable);
-		densityRow.add(Box.createHorizontalStrut(18));
-		densityRow.add(compact);
-		layout.add(densityRow);
+		group(sidebarLayout, bottomLayout);
+		group(comfortable, compact);
+		onChosen(sidebarLayout, () -> host.setShell(true));
+		onChosen(bottomLayout, () -> host.setShell(false));
+		onChosen(comfortable, () -> host.setDensity(false));
+		onChosen(compact, () -> host.setDensity(true));
 		motion.getAccessibleContext().setAccessibleName("Motion");
-		motion.setToolTipText("How much " + APP_NAME + "'s character moves. Reduced keeps only crossfades; Off shows still "
-			+ "poses. Match the system follows your computer's reduce-motion setting.");
 		motion.addActionListener(e -> {
 			if (syncing) return;
 			MotionChoice c = (MotionChoice) motion.getSelectedItem();
 			host.setMotion(c == null ? null : c.level());
 		});
-		layout.add(Labels.text("Motion"));
-		layout.add(motion, "growx 0");
-		form.add(layout, "growx, wmin 0");
+		group("Window");
+		addFieldTop("Layout", choices(new Choice(sidebarLayout, "Screens in a sidebar on the left"),
+			new Choice(bottomLayout, "Screens in a bar along the bottom, as before")));
+		addFieldTop("Density", choices(new Choice(comfortable, null),
+			new Choice(compact, "Tighter rows in tables and lists; text stays the same size")));
+		addField("Motion", "How much " + APP_NAME + "'s character moves. Reduced keeps only crossfades; Off shows still "
+			+ "poses. Match the system follows your computer's reduce-motion setting.", motion);
 
-		add(form, BorderLayout.CENTER);
+		group("Add your own");
+		JPanel adding = new FlowRow(8);
+		JButton open = Buttons.withIcon(Buttons.action("Open themes folder"), "folder", host::openThemesFolder);
+		open.setToolTipText("Drop a FlatLaf or IntelliJ .theme.json here and restart; it appears under its mode");
+		adding.add(open);
+		JButton pack = Buttons.withIcon(Buttons.action("Add character pack…"), "plus", host::addCharacterPack);
+		pack.setToolTipText("Choose a character pack, its folder, or its zip; " + APP_NAME + " keeps a copy in its data folder");
+		adding.add(pack);
+		addSpan(adding);
+		addSpan(SelectableText.description("Drop a FlatLaf or IntelliJ .theme.json in the themes folder and restart; it appears "
+			+ "under More themes, in its mode. A character pack is its folder or its zip; " + APP_NAME + " keeps a copy in its data folder.")
+			.small().unfocusable());
+	}
+
+	/** The rest of the mode's themes: a field to find one by its name or who made it, and the list. */
+	private JComponent moreThemes() {
+		find.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Find a theme");
+		find.putClientProperty(FlatClientProperties.TEXT_FIELD_LEADING_ICON, Lucide.icon("search", 14, Theme::muted));
+		find.getAccessibleContext().setAccessibleName("Find a theme");
+		Documents.onChange(find, this::showThemes);
+		// Down goes on into the list, as in the app's other searches.
+		find.getInputMap().put(KeyStroke.getKeyStroke("DOWN"), "list");
+		find.getActionMap().put("list", new AbstractAction() {
+			@Override
+			public void actionPerformed(ActionEvent e) {
+				if (!themes.isEmpty()) list.requestFocusInWindow();
+			}
+		});
+
+		list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+		list.getAccessibleContext().setAccessibleName("More themes");
+		list.setCellRenderer(new Row());
+		list.setVisibleRowCount(8);
+		list.addListSelectionListener(e -> {
+			if (syncing || e.getValueIsAdjusting()) return;
+			LAF.Choice chosen = list.getSelectedValue();
+			if (chosen != null && !chosen.id().equals(themeId)) host.setTheme(chosen.id());
+		});
+
+		Card card = new Card();
+		card.setLayout(new MigLayout("insets 12 16 12 16, fillx, wrap 1, gapy 8, hidemode 3", "[grow,fill]", ""));
+		card.add(find, "wmin 0, wmax 360");
+		scroll = Scrolls.passesOn(new JScrollPane(list));
+		card.add(scroll, "wmin 0");
+		noneFound.setVisible(false);
+		card.add(noneFound, "wmin 0");
+		card.add(SelectableText.description("Your own themes are listed here too, marked " + LAF.GROUP_OWN + ".").small().unfocusable(),
+			"wmin 0");
+		return card;
+	}
+
+	/** Lists the mode's themes that answer the search; choosing none of them. */
+	private void showThemes() {
+		boolean was = syncing;
+		syncing = true;
+		try {
+			List<LAF.Choice> rest = LAF.themes(mode).stream().filter(c -> !LAF.GROUP_TAU.equals(c.group())).toList();
+			String q = find.getText().strip().toLowerCase(Locale.ROOT);
+			List<LAF.Choice> found = rest.stream().filter(c -> c.name().toLowerCase(Locale.ROOT).contains(q)
+				|| c.group().toLowerCase(Locale.ROOT).contains(q)).toList();
+			// Left alone when it lists the same themes, so choosing one doesn't move the list under the pointer.
+			if (!found.equals(Collections.list(themes.elements()))) {
+				themes.clear();
+				themes.addAll(found);
+			}
+			int at = -1;
+			for (int i = 0; i < found.size(); i++) if (found.get(i).id().equals(themeId)) at = i;
+			if (at < 0) list.clearSelection();
+			else if (at != list.getSelectedIndex()) {
+				list.setSelectedIndex(at);
+				list.ensureIndexIsVisible(at);
+			}
+			scroll.setVisible(!found.isEmpty());
+			noneFound.setVisible(found.isEmpty());
+			LAF.Choice used = LAF.choice(themeId);
+			moreLabel.setText("More themes · " + rest.size() + " for " + (LAF.isLight(mode) ? "Light" : "Dark")
+				+ (used != null && !LAF.GROUP_TAU.equals(used.group()) ? " · " + used.name() + " in use" : ""));
+			revalidate();
+			repaint();
+		} finally {
+			syncing = was;
+		}
+	}
+
+	/** One of {@code choices} at a time. */
+	private static void group(JRadioButton... choices) {
+		ButtonGroup g = new ButtonGroup();
+		for (JRadioButton b : choices) {
+			b.setOpaque(false);
+			g.add(b);
+		}
+	}
+
+	/**
+	 * Runs {@code then} when the owner chooses {@code b}: by a click, or by the
+	 * arrow keys, which choose the next one of a group without running its action.
+	 */
+	private void onChosen(JRadioButton b, Runnable then) {
+		b.addItemListener(e -> {
+			if (!syncing && b.isSelected()) then.run();
+		});
+	}
+
+	private static JPanel choices(Choice... choices) {
+		JPanel column = new JPanel(new MigLayout("insets 0, fillx, wrap 1, gapy 6", "[grow,fill]", ""));
+		column.setOpaque(false);
+		for (Choice c : choices) column.add(c, "wmin 0");
+		return column;
 	}
 
 	/** Shows that the mode follows the system (its radio chosen), or not; fires no host call. */
@@ -311,22 +397,12 @@ public final class ThemePanel extends JPanel {
 			modeButton().setSelected(true);
 			higherContrast.setSelected(higher);
 
-			themes.clear();
-			themes.addAll(LAF.themes(this.mode));
-			LAF.Choice chosen = null;
-			int index = -1;
-			for (int i = 0; i < themes.size(); i++) {
-				if (themes.get(i).id().equals(themeId)) {
-					index = i;
-					chosen = themes.get(i);
-				}
-			}
-			if (index >= 0) {
-				list.setSelectedIndex(index);
-				list.ensureIndexIsVisible(index);
-			} else {
-				list.clearSelection();
-			}
+			LAF.Choice chosen = LAF.choice(themeId);
+			// One of the rest is in use: shown, until the owner folds the list again.
+			if (chosen != null && !chosen.id().equals(this.themeId) && !LAF.GROUP_TAU.equals(chosen.group())) more.setExpanded(true);
+			this.themeId = themeId;
+			for (ThemeTile t : tiles) t.setInUse(t.theme.id().equals(themeId));
+			showThemes();
 
 			// Only FlatLaf's own themes take an accent; the others bring their own.
 			boolean core = chosen != null && chosen.core();
@@ -341,7 +417,8 @@ public final class ThemePanel extends JPanel {
 			// A colour from the chooser shows on the Custom button instead.
 			custom.setIcon(core && match == null ? new Dot(Color.decode(currentAccent), () -> true, () -> true) : null);
 			// Says why the swatches are disabled; nothing to say when they work.
-			accentNote.setText(core ? " " : "This theme sets its own colours, so the accent colour has no effect.");
+			accentNote.setVisible(!core);
+			repaint(); // the tiles' pictures show the accent
 		} finally {
 			syncing = false;
 		}
@@ -352,10 +429,20 @@ public final class ThemePanel extends JPanel {
 		host.setMode(chosen);
 	}
 
+	/**
+	 * Chooses one of Tau's own. The two are side by side, so this can also
+	 * change the mode, which then no longer follows the system, as when the
+	 * owner chooses that mode itself.
+	 */
+	private void chooseOwn(LAF.Choice theme) {
+		if (theme.id().equals(themeId)) return;
+		host.setTheme(theme.id());
+		if (followingSystem && theme.dark() == LAF.isLight(mode)) host.setMode(theme.dark() ? LAF.DARK : LAF.LIGHT);
+	}
+
 	private void chooseAccent(String hex) {
 		if (syncing) return;
-		LAF.Choice chosen = list.getSelectedValue();
-		refresh(mode, chosen != null ? chosen.id() : null, hex, higherContrast.isSelected());
+		refresh(mode, themeId, hex, higherContrast.isSelected());
 		host.setAccent(LAF.TAU_ACCENT.equalsIgnoreCase(hex) ? null : hex);
 	}
 

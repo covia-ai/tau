@@ -14,6 +14,7 @@ import tau.ui.components.Card;
 import tau.ui.components.HintLabel;
 import tau.ui.components.Labels;
 import tau.ui.components.Scrolls;
+import tau.ui.components.SelectableText;
 import tau.ui.components.Styles;
 import net.miginfocom.swing.MigLayout;
 
@@ -34,6 +35,9 @@ import net.miginfocom.swing.MigLayout;
  */
 @SuppressWarnings("serial")
 abstract class SettingsPage extends JPanel {
+
+	/** The widest a card gets: on a wide window it keeps a readable measure. */
+	static final int CARD_WIDTH = 720;
 
 	/** The columns of a form: labels, then the fields. */
 	private static final String COLUMNS = "[]16[grow,fill]";
@@ -71,10 +75,59 @@ abstract class SettingsPage extends JPanel {
 		}
 		Card card = new Card();
 		card.setLayout(new MigLayout("insets 12 16 12 16, fillx, wrap 2, gapy 10, hidemode 3", CARD_COLUMNS, ""));
-		form.add(card, "span 2, growx, wmin 0, wmax 720, gaptop " + gap);
+		form.add(card, "span 2, growx, wmin 0, wmax " + CARD_WIDTH + ", gaptop " + gap);
 		target = card;
 		cardHasRow = false;
 		anyGroup = true;
+	}
+
+	/** Starts a part of the page with a heading and no card: what follows sits on the page itself. */
+	protected final void heading(String title) {
+		form.add(Labels.heading(title), "span 2, gapbottom 2, gaptop " + ((form.getComponentCount() > 0) ? 20 : 0));
+		endGroup();
+		anyGroup = true;
+	}
+
+	/**
+	 * A box or a radio button with what it does in view under it, so nobody has
+	 * to hover to read it: a screen reader reads the same words with it.
+	 */
+	protected static final class Choice extends JPanel {
+		private final javax.swing.JToggleButton button;
+		private final SelectableText hint = SelectableText.description("").small().unfocusable();
+
+		Choice(javax.swing.JToggleButton button, String hint) {
+			super(new MigLayout("insets 0, fillx, wrap 1, gapy 2, hidemode 3", "[grow]", ""));
+			setOpaque(false);
+			button.setOpaque(false);
+			this.button = button;
+			add(button, "wmin 0");
+			// In line with the button's words.
+			add(this.hint, "gapleft 21, growx, wmin 0, w 10::");
+			setHint(hint);
+		}
+
+		/** What it does, as things stand; null for nothing to say. */
+		void setHint(String text) {
+			boolean any = text != null && !text.isBlank();
+			hint.setText(any ? text : "");
+			hint.setVisible(any);
+			button.getAccessibleContext().setAccessibleDescription(any ? text : null);
+		}
+
+		/** In a narrow window the button's words can be cut; then they show whole on hover. */
+		@Override
+		public void setBounds(int x, int y, int width, int height) {
+			super.setBounds(x, y, width, height);
+			button.setToolTipText((width > 0 && button.getPreferredSize().width > width) ? button.getText() : null);
+		}
+	}
+
+	/** A box or a radio button across the page, with {@code hint} in view under it; null for none. */
+	protected final Choice addChoice(javax.swing.JToggleButton button, String hint) {
+		Choice c = new Choice(button, hint);
+		addSpan(c);
+		return c;
 	}
 
 	/** Back to the flat form, below the last card. */
@@ -112,7 +165,7 @@ abstract class SettingsPage extends JPanel {
 		l.labels(input(field));
 		// The hint shows under the field as well as on the ⓘ, so nobody has to hover to read it.
 		if (hint != null && !hint.isBlank()) {
-			tau.ui.components.SelectableText under = tau.ui.components.SelectableText.description(hint).small();
+			SelectableText under = SelectableText.description(hint).small();
 			target.add(new javax.swing.JLabel(), "");
 			target.add(under, "growx, wmin 0, w 10::, wmax 400, gaptop 0");
 			l.showsHintIn(under);

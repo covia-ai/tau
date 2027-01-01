@@ -140,7 +140,7 @@ after setup.
 
 ## 8. Back up
 
-1. Open **Settings → General** and scroll down to **Data store**.
+1. Open **Settings → General** and scroll down to **Your data**.
 2. Press **Back up now**. Tau says which folder it put the backup in.
 3. Copy that folder to another disk, since a backup kept only on this computer
    is lost with it. **Open backups folder**, beside **Back up now**, shows
