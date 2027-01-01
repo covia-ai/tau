@@ -212,9 +212,9 @@ where they and the whole title fit, and under its text otherwise. An alert
 opens the one it is about. News is read once its line has been on view, whether
 or not it was opened, and a security notice can be marked as seen from its line.
 A request that ran out while the owner was away is
-marked *New* as well, until they have seen it. A security notice that has been marked as seen is no longer
-marked at all. When a link doesn't open in the browser, the
-line under the list says so and gives its address.
+marked *New* as well, until they have seen it. A security notice that has been
+marked as seen is no longer marked at all. When a link doesn't open in the
+browser, the notice says so under its own line, with the address to copy.
 
 *Mark all as seen* takes every security notice listed at once. A notice opens the place
 in Tau it is about ([NAVIGATION.md](NAVIGATION.md)), starts its connection's

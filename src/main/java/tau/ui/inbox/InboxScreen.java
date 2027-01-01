@@ -311,6 +311,11 @@ public final class InboxScreen extends JPanel {
 				// A line until it is opened; one that has been dealt with folds again.
 				: new NoticeCard(n, actions, isFresh, old != null && old.fresh() == isFresh && old.expanded()));
 		}
+		// A card drawn again, as when its notice is marked as read, keeps what it said about its link.
+		nextNotices.forEach((key, card) -> {
+			NoticeCard old = noticeCards.get(key);
+			if (old != null && old != card && old.unopened()) card.showUnopened(true);
+		});
 		noticeCards.clear();
 		noticeCards.putAll(nextNotices);
 		fill();
@@ -467,9 +472,8 @@ public final class InboxScreen extends JPanel {
 
 	private final NoticeCard.Listener actions = new NoticeCard.Listener() {
 		@Override
-		public void open(Notice notice) {
-			say(" ", false);
-			if (!listener.onOpen(notice)) say("That didn't open in your browser." + (notice.link() == null ? "" : " Its address is " + notice.link()), true);
+		public boolean open(Notice notice) {
+			return listener.onOpen(notice);
 		}
 
 		@Override

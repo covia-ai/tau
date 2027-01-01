@@ -144,7 +144,8 @@ class InboxSectionsTest {
 	void aNoticesButtonsAreOnItsLineWhereTheyFit() {
 		NoticeCard card = new NoticeCard(notice("threat", Kind.SECURITY, 1, false), new NoticeCard.Listener() {
 			@Override
-			public void open(Notice n) {
+			public boolean open(Notice n) {
+				return true;
 			}
 
 			@Override
@@ -183,10 +184,27 @@ class InboxSectionsTest {
 			"https://example.com/notes", 1, false);
 		show(List.of(), Set.of(), news);
 		((javax.swing.AbstractButton) card(Section.NOTICES, 0).open).doClick(0);
-		assertEquals("That didn't open in your browser. Its address is https://example.com/notes", screen.notice().getText());
+		NoticeCard card = card(Section.NOTICES, 0);
+		assertTrue(card.unopened());
+		assertFalse(card.expanded(), "under the line, which stays as it was");
+		assertTrue(texts(card).contains("https://example.com/notes"), "its address, to copy");
+		assertTrue(screen.notice().getText().isBlank(), "said where the button was pressed, and only there");
+
+		show(List.of(), Set.of(), new Notice("update", OWNER, tau.Notifications.Sender.TAU, "tau", Kind.NEWS, "Update", "Text", null, null, null, null,
+			"https://example.com/notes", 1, true));
+		assertTrue(card(Section.NOTICES, 0).unopened(), "still said once the notice has been read");
 		opens = true;
 		((javax.swing.AbstractButton) card(Section.NOTICES, 0).open).doClick(0);
-		assertTrue(screen.notice().getText().isBlank());
+		assertFalse(card(Section.NOTICES, 0).unopened());
+	}
+
+	private static List<String> texts(java.awt.Container in) {
+		List<String> out = new ArrayList<>();
+		for (java.awt.Component c : in.getComponents()) {
+			if (c instanceof javax.swing.text.JTextComponent t) out.add(t.getText());
+			if (c instanceof java.awt.Container k) out.addAll(texts(k));
+		}
+		return out;
 	}
 
 	@Test

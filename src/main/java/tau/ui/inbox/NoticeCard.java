@@ -41,8 +41,8 @@ final class NoticeCard extends Card {
 
 	/** What the owner can do with a notice. */
 	interface Listener {
-		/** Opens what the notice is about. */
-		void open(Notice notice);
+		/** Opens what the notice is about. Returns whether it could. */
+		boolean open(Notice notice);
 
 		/** The owner has acknowledged a security notice. */
 		void seen(Notice notice);
@@ -56,6 +56,8 @@ final class NoticeCard extends Card {
 	private final JPanel buttons = Panels.row();
 	private final JPanel tail = Panels.row();
 	private final JPanel foot = Panels.row();
+	/** Says that the notice's link didn't open, and gives its address; null until one doesn't. */
+	private JPanel unopened;
 	/** The security notice's acknowledgement, or null. */
 	final JButton seen;
 	/** Opens what the notice is about, or null when it names nowhere. */
@@ -83,7 +85,7 @@ final class NoticeCard extends Card {
 			listener.seen(notice);
 		});
 		boolean leads = notice.place() != null || notice.connection() != null || notice.link() != null;
-		open = leads ? Buttons.action(notice.action() != null ? notice.action() : "Open", () -> listener.open(notice)) : null;
+		open = leads ? Buttons.action(notice.action() != null ? notice.action() : "Open", () -> showUnopened(!listener.open(notice))) : null;
 
 		JPanel body = Panels.column();
 		body.setBorder(BorderFactory.createEmptyBorder(0, 18, 14, 18));
@@ -132,6 +134,39 @@ final class NoticeCard extends Card {
 		disclosure.header().setToolTipText("Show or hide this notice");
 		disclosure.setExpanded(expanded);
 		add(disclosure);
+	}
+
+	/**
+	 * Shows, or takes away, what to do when the link didn't open. It is under
+	 * the notice's line whether or not the notice is open, next to the button
+	 * that was pressed.
+	 */
+	void showUnopened(boolean failed) {
+		if (failed == (unopened != null)) return;
+		if (failed) {
+			unopened = Panels.column();
+			unopened.setBorder(BorderFactory.createEmptyBorder(0, 18, 14, 18));
+			unopened.add(left(new SelectableText("Your browser didn't open this page. Copy its address and paste it into your browser.")));
+			if (notice.link() != null) {
+				JPanel row = new JPanel(new java.awt.BorderLayout(8, 0));
+				row.setOpaque(false);
+				row.add(Buttons.copy("the address", notice::link), java.awt.BorderLayout.WEST);
+				row.add(SelectableText.technical(notice.link()), java.awt.BorderLayout.CENTER);
+				unopened.add(Box.createVerticalStrut(4));
+				unopened.add(left(row));
+			}
+			add(left(unopened));
+		} else {
+			remove(unopened);
+			unopened = null;
+		}
+		revalidate();
+		repaint();
+	}
+
+	/** Whether it says that its link didn't open. */
+	boolean unopened() {
+		return unopened != null;
 	}
 
 	/** Puts the buttons where they are to be: never on a line too short for them and the whole title. */
