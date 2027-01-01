@@ -209,7 +209,9 @@ to bring its own item forward.
 
 A notice is a line until it is opened, with its buttons at the end of the line
 where they and the whole title fit, and under its text otherwise. An alert
-opens the one it is about. A request that ran out while the owner was away is
+opens the one it is about. News is read once its line has been on view, whether
+or not it was opened, and a security notice can be marked as seen from its line.
+A request that ran out while the owner was away is
 marked *New* as well, until they have seen it, and a security notice is new no
 longer once it is marked as seen. When a link doesn't open in the browser, the
 line under the list says so and gives its address.
