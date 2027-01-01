@@ -113,9 +113,17 @@ class ReachabilityTest {
 		assertRuns("settings", "openSettings");
 		assertKey("settings", KeyEvent.VK_COMMA);
 		for (Page p : Page.values()) {
+			if (p == Page.PLAN) continue; // there only while the plan is on, below
 			assertRuns("settings:" + p.name().toLowerCase(), "settings " + p);
 			assertPalette(p.label, "settings:" + p.name().toLowerCase());
 		}
+	}
+
+	@Test
+	void thePlanIsFoundOnlyWhileItIsOn() {
+		assertTrue(commands.search("Plan").stream().noneMatch(c -> c.id().equals("settings:plan")));
+		commands.extras(() -> List.of(ShellCommands.plan(new Recorder())));
+		assertPalette("Plan", "settings:plan");
 	}
 
 	@Test
@@ -149,6 +157,8 @@ class ReachabilityTest {
 		assertPalette("Moltbook", "integrations-moltbook");
 		assertRuns("integrations-discord", "connections discord");
 		assertRuns("integrations-moltbook", "connections moltbook");
+		assertPalette("Web reading", "integrations-web-reading");
+		assertRuns("integrations-web-reading", "connections web-reading");
 		assertRuns("schedule", "settings SCHEDULE");
 		assertInMenu("schedule", ShellCommands.FILE);
 	}

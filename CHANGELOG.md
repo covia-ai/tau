@@ -11,6 +11,10 @@ identity.
 
 ### What it does
 
+- **Search finds your own things too.** Search now finds agents, chats, skills,
+  and rooms beside every screen, setting, and command, under headings. When
+  nothing fits, *Ask Tau* puts your words in the message box for you to send
+  ([NAVIGATION.md](docs/NAVIGATION.md#the-top-line)).
 - **Reply in [Rooms](docs/ROOMS.md).** Rename a room without losing its
   history or changing which tools can reach it. Choose *Collaborate* to
   invite a tool into just that room. When a post names one of your agents,

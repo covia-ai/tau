@@ -60,7 +60,7 @@ public final class TopBar extends JPanel {
 		search.addActionListener(e -> host.openPalette());
 		search.setIcon(Lucide.icon("search", 14, Theme::muted));
 		Styles.classes(search, Styles.SMALL, Styles.MUTED);
-		search.getAccessibleContext().setAccessibleName("Search: open the command palette");
+		search.getAccessibleContext().setAccessibleName("Search: " + CommandPalette.HINT);
 		add(new Breadcrumbs(host::goHome), "growx, pushx");
 		// Leave a draggable strip even when a long path fills the Windows title bar.
 		add(HistoryButton.back(), ShellCommands.hasMenuBar() ? "" : "gapbefore 40");
@@ -121,7 +121,7 @@ public final class TopBar extends JPanel {
 	public void setSearchKey(String keyText) {
 		searchKey = keyText;
 		search.setText(compact ? null : "Search  " + keyText);
-		search.setToolTipText("Jump to any screen, chat, agent, setting, or action (" + keyText + ")");
+		search.setToolTipText(CommandPalette.HINT + " (" + keyText + ")");
 	}
 
 	/** Leave more room for the breadcrumbs on narrow windows. */

@@ -38,8 +38,24 @@ the space between the path and Back to move the window. The taskbar and
 Alt+Tab still use Tau's name and icon. Setup and sign-in keep a normal
 title bar until the path appears.
 
-Search (Ctrl+K, ⌘K on macOS) opens the command palette. It lists every
-menu command and its shortcut. Windows has no menu bar, so the window
+Search (Ctrl+K, ⌘K on macOS) finds your agents, chats, skills, and rooms, and
+every screen, setting, and menu command with its shortcut. Results stand under
+headings, best match first. Where a screen and something of yours share a name,
+the screen is first, so Enter on *Rooms* always opens Rooms. Skills are also
+found by what they are for, and are those of the agent whose chat is open, as on
+the Skills screen, which has none until an agent's first message. Each of your own headings lists its best six matches and says
+how many others there are. Arrows step over the headings, Enter opens the
+selected row, and Escape closes Search. With nothing typed it lists every
+command, and nothing is selected until you press an arrow. `#` lists the rooms.
+
+The last row is *Ask Tau about "…"*, with your assistant's own name. It opens
+your main assistant's chat and puts the words in the message box after anything
+you had typed there. Nothing is sent until you send it.
+
+Agents, chats, skills, and rooms are read on this computer each time Search
+opens, and let go when it closes (`FoundReader`, `Found`).
+
+Windows has no menu bar, so the window
 binds the shortcuts directly from the same list (`Commands`). Under your
 name on Windows you'll also find *Keyboard shortcuts*, *Hide to tray*
 when available, and *Quit Tau*. Linux keeps its menu bar and macOS uses

@@ -1819,6 +1819,7 @@ public final class MainWindow extends JFrame {
 		identity = null;
 		identityChanged();
 		privateHandoff.drop(); // not for whoever unlocks next
+		if (palette != null) palette.close(); // it can list the titles of chats
 		chatPanel.clearSession();
 		conversations.setSessions(List.of(), null);
 		agentList.setAgents(List.of(), null, null);
@@ -2682,17 +2683,10 @@ public final class MainWindow extends JFrame {
 	private void installShell() {
 		Shell host = new Shell();
 		commands = ShellCommands.build(host);
-		// Each room by name in the palette, under #, marked as a room.
-		commands.extras(() -> {
-			List<Commands.Command> out = new java.util.ArrayList<>();
-			if (roomsScreen.built()) for (var r : roomsScreen.get().availableRooms()) {
-				out.add(new Commands.Command("room:" + r.id(), "# " + tau.ui.rooms.PlainText.visible(r.label()), "Room", null, null, List.of(r.id()), () -> openRoom(r.id())));
-			}
-			return out;
-		});
+		commands.extras(() -> planPanel != null ? List.of(ShellCommands.plan(host)) : List.of());
 		rail = new Rail(host);
 		topBar = new TopBar(host);
-		palette = new CommandPalette(commands);
+		palette = new CommandPalette(commands, this::readFound, this::askAbout);
 		for (Commands.Command c : commands.all()) if (c.id().equals("palette")) topBar.setSearchKey(keyText(c.key()));
 		if (ShellCommands.hasMenuBar()) {
 			setJMenuBar(menuBar());
@@ -3437,6 +3431,59 @@ public final class MainWindow extends JFrame {
 		return tau.ui.shell.Keys.text(k);
 	}
 
+	/** Reads the agents, skills, chats and rooms that Search finds, as the owner. Nothing while Tau starts. */
+	private void readFound(java.util.function.Consumer<List<tau.ui.shell.Found.Thing>> done) {
+		EmbeddedVenue venue = app.venue();
+		String owner = app.actingPrincipal();
+		if (start.on() || venue == null || owner == null || currentAgentId == null || !owner.equals(statesOwner)) return;
+		List<tau.ui.shell.FoundReader.Agent> agents = new java.util.ArrayList<>();
+		for (tau.model.AgentRef a : lastAgents) {
+			tau.ui.agents.AgentsScreen.Row row = agentRow(a.id());
+			if (row == null) continue;
+			String about = java.util.stream.Stream.of(row.did() == null ? null : "ID " + tau.ui.components.IdentityMark.fingerprint(row.did()),
+				"This computer".equals(row.venue()) ? "Lives on this computer" : row.venue(), row.role() != null ? row.role() : row.grant())
+				.filter(s -> s != null && !s.isBlank()).collect(java.util.stream.Collectors.joining(" · "));
+			agents.add(new tau.ui.shell.FoundReader.Agent(a.id(), a.name(), about, row.did()));
+		}
+		tau.ui.shell.FoundReader.read(venue, owner, agents, currentAgentId, new tau.ui.shell.FoundReader.Opens() {
+			@Override
+			public void agent(String id) {
+				tau.ui.agents.AgentsScreen.Row row = agentRow(id);
+				if (row != null) agentsHost.open(row);
+			}
+
+			@Override public void chat(String agent, String session) { openConversation(agent, session); }
+			@Override public void room(String id) { openRoom(id); }
+
+			@Override
+			public void skill(String path) {
+				// One move, as from a link to a skill: Back returns to where the search was made.
+				nav.quietly(() -> {
+					go(Destination.SKILLS);
+					skillsScreen.get().reveal(path);
+				});
+				Navigator.moved(skillsScreen.get());
+			}
+		}, done);
+	}
+
+	/** Search's last row: puts {@code words} in the main assistant's message box, after any draft, for the owner to send. */
+	private Commands.Command askAbout(String words) {
+		String id = lastDefaultAgent;
+		String name = lastAgents.stream().filter(a -> a.id().equals(id)).map(tau.model.AgentRef::name).findFirst().orElse(APP_NAME);
+		return tau.ui.shell.Found.ask(name, words, () -> {
+			if (id == null || start.on()) { // Home is the chat that is coming
+				goHome();
+				chatPanel.keepUnsent(words);
+				return;
+			}
+			boolean here = stay(id);
+			if (here) goHome();
+			else go(Destination.HOME);
+			privateHandoff.write(id, words, here ? id : null, app::switchAgent, chatPanel::keepUnsent);
+		});
+	}
+
 	/** Whether the menu bar shows the Developer menu: {@code ui.developerMenu} is "shown"; hidden by default. */
 	static final String DEVELOPER_MENU_PREF = "developerMenu";
 
@@ -3683,6 +3730,7 @@ public final class MainWindow extends JFrame {
 		if (venue == statesVenue && java.util.Objects.equals(owner, statesOwner)) return;
 		statesVenue = venue;
 		statesOwner = owner;
+		if (palette != null) palette.close(); // it lists the last principal's
 		if (statesWatch != null) statesWatch.close();
 		statesWatch = null;
 		if (rosterWatch != null) rosterWatch.close();

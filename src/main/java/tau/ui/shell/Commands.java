@@ -14,6 +14,7 @@ import javax.swing.KeyStroke;
  * Settings page, menu item, and action, with where it lives and its shortcut.
  * The menu bar and the command palette are both built from it, so if a
  * control exists the palette can reach it, and the reachability tests read it.
+ * Search puts the owner's own things beside these: see {@link Found}.
  */
 public final class Commands {
 
@@ -41,7 +42,7 @@ public final class Commands {
 			return best;
 		}
 
-		private static int match(String text, String q) {
+		static int match(String text, String q) {
 			if (text == null) return 0;
 			String t = text.toLowerCase(Locale.ROOT);
 			if (t.equals(q)) return 100;
@@ -51,9 +52,12 @@ public final class Commands {
 			// In order, not necessarily together: "nwc" finds "New chat".
 			int i = 0;
 			for (char c : t.toCharArray()) if (i < q.length() && c == q.charAt(i)) i++;
-			return (i == q.length()) ? 10 : 0;
+			return (i == q.length()) ? SCATTERED : 0;
 		}
 	}
+
+	/** The score of a name that has the letters in order but not together, the weakest match there is. */
+	static final int SCATTERED = 10;
 
 	private final List<Command> all = new ArrayList<>();
 	/** Commands that come and go, such as one per room: searched with the rest, never in a menu. */
