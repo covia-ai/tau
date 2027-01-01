@@ -21,7 +21,10 @@ public final class ShellCommands {
 		PROFILE("Identity"), MODEL("Models"), PEERS("Peers"), TREASURY("Treasury"), GENERAL("General"), THEME("Theme"),
 		/** Settings → Connections, which was Integrations: the constant keeps the old name. */
 		INTEGRATIONS("Connections"),
-		SCHEDULE("Schedule"), JOBS("Jobs"), SECRETS("Secrets"), VAULT("Vault"), ACCESS("Access");
+		SCHEDULE("Schedule"), FEEDBACK("Skill feedback"), JOBS("Jobs"), SECRETS("Secrets"), VAULT("Vault"), ACCESS("Access"),
+		DEVELOPER("Developer"),
+		/** Only while the plan is on: see {@link #plan}. */
+		PLAN("Plan");
 
 		public final String label;
 
@@ -42,7 +45,7 @@ public final class ShellCommands {
 
 		void settings(Page page);
 
-		/** Settings → Connections with tab {@code tab} in front: platforms, mcp-servers, discord, moltbook or claude-code. */
+		/** Settings → Connections with tab {@code tab} in front: platforms, mcp-servers, discord, moltbook, web-reading or claude-code. */
 		void connections(String tab);
 
 		/** Settings → Connections → Platforms, with platform {@code id}'s Connect dialog open. */
@@ -218,11 +221,14 @@ public final class ShellCommands {
 
 		// Settings pages, by their names, including the moved ones' old names.
 		for (Page p : Page.values()) {
+			if (p == Page.PLAN) continue;
 			String[] aliases = (p == Page.INTEGRATIONS) ? new String[] { p.label, "Integrations", "Platforms" }
 				: new String[] { p.label };
 			c.add("settings:" + p.name().toLowerCase(java.util.Locale.ROOT), "Settings: " + p.label, "Settings → " + p.label, null, null,
 				() -> a.settings(p), aliases);
 		}
+		c.add("integrations-web-reading", "Web reading", "Settings → Connections → Web reading", null, null,
+			() -> a.connections("web-reading"), "Read web pages");
 		c.add("new-access", "New access token", "Settings → Access", null, null, () -> a.settings(Page.ACCESS),
 			"Token", "MCP token");
 		c.add("integrations-discord", "Discord", "Settings → Connections → Discord", null, null,
@@ -248,6 +254,12 @@ public final class ShellCommands {
 		c.add("shortcuts", "Keyboard shortcuts", hasMenuBar() ? "Help" : "Your name at the top right", HELP, null,
 			a::showShortcuts, "Keys");
 		return c;
+	}
+
+	/** Settings → Plan, for {@link Commands#extras}: it is there only while the plan is on. */
+	public static Commands.Command plan(Actions a) {
+		return new Commands.Command("settings:plan", "Settings: " + Page.PLAN.label, "Settings → " + Page.PLAN.label, null, null,
+			java.util.List.of(Page.PLAN.label), () -> a.settings(Page.PLAN));
 	}
 
 	private static String[] aliases(Destination d) {

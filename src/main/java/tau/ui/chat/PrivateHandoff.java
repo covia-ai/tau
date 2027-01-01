@@ -22,7 +22,7 @@ import tau.model.PrivateAgent;
 public final class PrivateHandoff {
 
 	/** A message waiting for the chat with {@code agentId} to be bound. */
-	private record Pending(String agentId, String text) {
+	private record Pending(String agentId, String text, Consumer<String> into) {
 	}
 
 	private Pending pending;
@@ -70,14 +70,30 @@ public final class PrivateHandoff {
 			send.accept(text);
 			return;
 		}
-		pending = new Pending(agentId, text);
+		pending = new Pending(agentId, text, null);
+		switchTo.accept(agentId);
+	}
+
+	/**
+	 * As {@link #ask}, for words the owner has still to send: {@code put} puts
+	 * them in {@code agentId}'s message box once its chat is on screen.
+	 */
+	public void write(String agentId, String text, String currentId, Consumer<String> switchTo, Consumer<String> put) {
+		if (agentId == null || text == null || text.isBlank()) return;
+		if (agentId.equals(currentId)) {
+			pending = null;
+			put.accept(text);
+			return;
+		}
+		pending = new Pending(agentId, text, put);
 		switchTo.accept(agentId);
 	}
 
 	/**
 	 * The chat on screen is now bound to {@code agentId}: the message held for
-	 * it goes through {@code send}; one held for another agent is dropped, since
-	 * the switch it waited for was overtaken. On the event thread.
+	 * it goes through {@code send}, or into the box if it was only written
+	 * ({@link #write}); one held for another agent is dropped, since the switch
+	 * it waited for was overtaken. On the event thread.
 	 *
 	 * @return the words dropped, for the owner to keep, or null
 	 */
@@ -85,7 +101,7 @@ public final class PrivateHandoff {
 		Pending p = pending;
 		if (p == null || !p.agentId().equals(agentId)) return drop();
 		pending = null;
-		send.accept(p.text());
+		(p.into() != null ? p.into() : send).accept(p.text());
 		return null;
 	}
 
