@@ -148,6 +148,20 @@ class InboxPartsTest {
 	}
 
 	@Test
+	void theFiltersKeepTheirRowWhenNothingExpires() {
+		InboxBar bar = new InboxBar(() -> {
+		});
+		bar.count(f -> 3);
+		for (String soonest : new String[] { "Next expires in 5 min", null }) {
+			bar.expires(soonest);
+			bar.setSize(1000, 120);
+			bar.doLayout();
+			Container row = bar.button(InboxFilter.ALL).getParent();
+			assertTrue(row.getY() >= bar.search().getY() + bar.search().getHeight(), "under the search box, with the time " + soonest);
+		}
+	}
+
+	@Test
 	void anEmptyInboxSaysSo() {
 		screen.renderNow();
 		has("Nothing is waiting for you", "When one of your agents needs a decision only you can make");
