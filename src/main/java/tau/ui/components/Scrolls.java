@@ -60,7 +60,8 @@ public final class Scrolls {
 		inner.addMouseWheelListener(e -> {
 			boolean moved = bar.getValue() != before[0];
 			before[0] = bar.getValue();
-			boolean end = (e.getWheelRotation() < 0) ? bar.getValue() <= bar.getMinimum()
+			// Precise: a trackpad sends parts of a notch, whose whole rotation is 0.
+			boolean end = (e.getPreciseWheelRotation() < 0) ? bar.getValue() <= bar.getMinimum()
 				: bar.getValue() + bar.getVisibleAmount() >= bar.getMaximum();
 			java.awt.Container page = javax.swing.SwingUtilities.getAncestorOfClass(JScrollPane.class, inner);
 			if (!moved && end && page != null) page.dispatchEvent(javax.swing.SwingUtilities.convertMouseEvent(inner, e, page));
