@@ -151,7 +151,9 @@ final class NoticeCard extends Card {
 				JPanel row = new JPanel(new java.awt.BorderLayout(8, 0));
 				row.setOpaque(false);
 				row.add(Buttons.copy("the address", notice::link), java.awt.BorderLayout.WEST);
-				row.add(SelectableText.technical(notice.link()), java.awt.BorderLayout.CENTER);
+				SelectableText address = SelectableText.technical(notice.link());
+				address.setBorder(BorderFactory.createEmptyBorder(4, 0, 0, 0)); // level with the icon
+				row.add(address, java.awt.BorderLayout.CENTER);
 				unopened.add(Box.createVerticalStrut(4));
 				unopened.add(left(row));
 			}
