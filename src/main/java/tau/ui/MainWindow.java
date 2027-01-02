@@ -661,11 +661,6 @@ public final class MainWindow extends JFrame {
 	private GeneralPanel makeGeneral() {
 		return new GeneralPanel(new GeneralPanel.Host() {
 			@Override
-			public void newChat() {
-				showNewChat();
-			}
-
-			@Override
 			public void refreshConversations() {
 				app.refreshNow();
 			}
@@ -764,6 +759,11 @@ public final class MainWindow extends JFrame {
 			@Override
 			public void openBackupsFolder() {
 				app.openBackupsFolder();
+			}
+
+			@Override
+			public boolean anyBackups() {
+				return !tau.Backups.list(app.config().home()).isEmpty();
 			}
 
 			@Override
@@ -2021,6 +2021,7 @@ public final class MainWindow extends JFrame {
 		settingsScreen.get().general().refreshAlerts(app::alertsOn);
 		settingsScreen.get().general().refreshUpdates(app.updates().on(), app.updates().applies());
 		settingsScreen.get().general().refreshStore(app.storeReport());
+		settingsScreen.get().general().showBackupsWhere();
 		settingsScreen.get().theme().refresh(app.mode(), app.theme(), app.accent(), app.higherContrast());
 		settingsScreen.get().theme().refreshLayout(railShell, tau.ui.components.Density.compact());
 		settingsScreen.get().theme().refreshMotion(tau.ui.character.Motion.chosen());
@@ -2582,11 +2583,7 @@ public final class MainWindow extends JFrame {
 		}
 		sb.append("\nType: Inter and Inconsolata, each under the SIL Open Font License 1.1.");
 		tau.ui.components.Reveal details = new tau.ui.components.Reveal("details",
-			new SelectableText(sb.toString()).small().wrapAt(420));
-		details.onChange(open -> {
-			java.awt.Window w = javax.swing.SwingUtilities.getWindowAncestor(details);
-			if (w != null) w.pack();
-		});
+			new SelectableText(sb.toString()).small().wrapAt(420)).fitsWindow();
 		card.add(javax.swing.Box.createVerticalStrut(com.formdev.flatlaf.util.UIScale.scale(16)));
 		details.setAlignmentX(java.awt.Component.CENTER_ALIGNMENT);
 		details.body().setAlignmentX(java.awt.Component.CENTER_ALIGNMENT);

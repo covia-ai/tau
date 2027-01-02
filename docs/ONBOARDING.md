@@ -72,7 +72,7 @@ brings the dialog back; the venue keeps running, so named tokens made for
 outside tools keep working. *Store my passphrase in plaintext on this
 computer* stores it after explicit opt-in (unticking it deletes the stored
 passphrase), a trade-off SECURITY.md spells out. With it stored, Settings →
-General → Startup (*Open Tau with my stored passphrase, without asking*) can
+General → Starting and closing (*Open Tau with my stored passphrase, without asking*) can
 have a launch unlock with it, with no dialog at all; Lock still asks ([LAUNCH.md](LAUNCH.md#startup)).
 
 ## Recovery from the phrase

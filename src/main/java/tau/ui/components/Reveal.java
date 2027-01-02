@@ -134,6 +134,24 @@ public class Reveal extends JButton {
 		return this;
 	}
 
+	/**
+	 * For a row in a dialog: fits the window to what it holds after every open
+	 * or close, moved up where it would pass the foot of the screen. It opens
+	 * at once, since a window fitted while the body still moves cuts it off.
+	 */
+	public Reveal fitsWindow() {
+		motion = () -> Motion.OFF;
+		return onChange(open -> {
+			java.awt.Window w = javax.swing.SwingUtilities.getWindowAncestor(this);
+			if (w == null) return;
+			w.pack();
+			java.awt.Rectangle screen = w.getGraphicsConfiguration().getBounds();
+			java.awt.Insets in = w.getToolkit().getScreenInsets(w.getGraphicsConfiguration());
+			int over = w.getY() + w.getHeight() - (screen.y + screen.height - in.bottom);
+			if (over > 0) w.setLocation(w.getX(), Math.max(screen.y + in.top, w.getY() - over));
+		});
+	}
+
 	/** The panel that holds the visual: place it where the visual belongs. */
 	public JComponent body() {
 		return body;

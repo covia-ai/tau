@@ -24,7 +24,7 @@ class AlertChoicesTest {
 		GeneralPanel page = new GeneralPanel((GeneralPanel.Host) Proxy.newProxyInstance(getClass().getClassLoader(),
 			new Class<?>[] { GeneralPanel.Host.class }, (proxy, method, args) -> {
 				if (method.getName().equals("setAlertsOn")) told.addAll(List.of(args));
-				return null;
+				return method.getReturnType() == boolean.class ? false : null;
 			}));
 		page.refreshAlerts(about -> about != About.NEWS);
 		assertTrue(told.isEmpty(), "showing them changes none");

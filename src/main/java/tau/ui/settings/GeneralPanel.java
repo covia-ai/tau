@@ -17,23 +17,23 @@ import javax.swing.JPanel;
 import tau.Sizes;
 import tau.StoreSpace;
 import tau.ui.components.Buttons;
+import tau.ui.components.FlowRow;
 import tau.ui.components.Labels;
-import tau.ui.components.Styles;
+import tau.ui.components.Lucide;
+import tau.ui.components.SelectableText;
 import tau.ui.inbox.Alerts.About;
-import net.miginfocom.swing.MigLayout;
 
 /**
  * The everyday application actions, account controls and desktop
- * preferences, a card per section: a row of buttons in each, each button's
- * tooltip saying what it does. Nothing to save, so no action bar.
+ * preferences, a card for each thing the owner might come here about. A choice
+ * says what it does under it, and a button in its tooltip. Nothing to save, so
+ * no action bar.
  */
 @SuppressWarnings("serial")
 public final class GeneralPanel extends SettingsPage {
 
 	/** Actions supplied by the application window/controller. */
 	public interface Host {
-		void newChat();
-
 		void refreshConversations();
 
 		void changeName();
@@ -85,6 +85,11 @@ public final class GeneralPanel extends SettingsPage {
 		default void openBackupsFolder() {
 		}
 
+		/** Whether there is any backup to delete. */
+		default boolean anyBackups() {
+			return true;
+		}
+
 		/** Where backups are kept, and how many are kept. */
 		default String backupsWhere() {
 			return null;
@@ -104,7 +109,6 @@ public final class GeneralPanel extends SettingsPage {
 	}
 
 	private final Host host;
-	private final JButton newChat;
 	private final JButton refresh;
 	private final JButton changeName;
 	private final JButton logout;
@@ -115,7 +119,8 @@ public final class GeneralPanel extends SettingsPage {
 	private final JCheckBox unlock = new JCheckBox("Open " + APP_NAME + " with my stored passphrase, without asking");
 	private final JLabel unlockNote = Labels.small("Store your passphrase on the Welcome back screen to use this.");
 	private final JCheckBox atSignIn = new JCheckBox("Start " + APP_NAME + " when I sign in to Windows");
-	private final JLabel atSignInNote = Labels.small(" ");
+	private final Choice atSignInChoice;
+	private final SelectableText atSignInNote = SelectableText.description("").small().unfocusable();
 	/** The pauses offered, in seconds, before "never". */
 	private static final int[] PAUSES = { 2, 3, 5, 8 };
 	private final JComboBox<Pause> pause = new JComboBox<>();
@@ -123,15 +128,14 @@ public final class GeneralPanel extends SettingsPage {
 	private static final int[] SILENCES = { 60, 120, 300, 600, 1800, 3600 };
 	private final JComboBox<Silence> silence = new JComboBox<>();
 	private final JCheckBox readAloud = new JCheckBox("Read replies aloud");
-	private final JLabel readAloudNote = Labels.small(
-		"Off: right-click a reply and choose Read aloud to hear just that one. Esc stops it.");
 	private final Map<About, JCheckBox> alerts = new EnumMap<>(About.class);
 	private final JCheckBox updates = new JCheckBox("Tell me when there's a new version of " + APP_NAME);
-	private final JLabel updatesNote = Labels.small(" ");
+	private final Choice updatesChoice;
 	private final JLabel storeSize = new JLabel(" ");
 	private final JCheckBox compact = new JCheckBox("Compact it the next time " + APP_NAME + " starts");
-	private final JLabel backupWhere = Labels.allowHtml(new JLabel(" "));
+	private final SelectableText backupWhere = SelectableText.description("").small();
 	private JButton backupButton;
+	private JButton deleteBackups;
 
 	private void backUpNow() {
 		backupButton.setEnabled(false);
@@ -147,92 +151,66 @@ public final class GeneralPanel extends SettingsPage {
 				backupButton.setEnabled(true);
 				try {
 					String said = get();
-					backupWhere.setText("<html>" + Labels.escape(said == null ? "Nothing to back up yet." : said) + "</html>");
+					backupWhere.setText(said == null ? "Nothing to back up yet." : said);
 				} catch (Exception e) {
 					backupWhere.setText(tau.ui.Problems.describe(e).line());
 				}
+				canDeleteBackups();
 			}
 		}.execute();
 	}
 
-	/** Says where backups are, as the page shows it. */
-	void showBackupsWhere() {
+	/** Says where backups are and how many, and whether there are any to delete; nothing while one is being made. */
+	public void showBackupsWhere() {
+		if (!backupButton.isEnabled()) return;
 		String where = host.backupsWhere();
-		if (where != null) backupWhere.setText("<html>" + Labels.escape(where) + "</html>");
+		if (where != null) backupWhere.setText(where);
+		canDeleteBackups();
 	}
+
+	private void canDeleteBackups() {
+		boolean any = host.anyBackups();
+		deleteBackups.setEnabled(any);
+		deleteBackups.setToolTipText(any ? "Delete every snapshot; each still opens with the passphrase it was "
+			+ "taken with, so delete them after setting a new one" : "There are no backups to delete");
+	}
+
 	private final JLabel keptNote = Labels.small(" ");
 	private final JPanel keptRow;
 	private final JButton hideToTray;
 	private final JButton dashboard;
 	private boolean syncing;
+	private static final String STORE = "Your conversations, memory, skills, assistants, and personal drives. The store only grows: compacting drops what it no longer refers to.";
 
 	public GeneralPanel(Host host) {
 		super(null);
 		this.host = host;
 
-		group("Chat");
-		JPanel chat = buttons();
-		newChat = action(chat, "New chat", "Open a clean Home chat; a conversation starts only when you send",
-			host::newChat);
-		refresh = action(chat, "Refresh conversations", "Check the current agent's conversations for changes now",
-			host::refreshConversations);
-
 		silence.addActionListener(e -> {
 			if (!syncing && silence.getSelectedItem() instanceof Silence s) host.setModelSilence(s.seconds());
 		});
+		group("Chats");
 		addField("Give up on a silent model",
 			"How long your agents wait while a model sends nothing at all. Anything it sends starts the count again, "
 				+ "so a long reply is never cut off.",
 			silence);
+		JPanel chats = buttons();
+		refresh = action(chats, "Refresh conversations", "refresh-cw",
+			"Check the current agent's conversations for changes now", host::refreshConversations);
 
-		group("Account");
-		JPanel account = buttons();
-		changeName = action(account, "Change name…", "Change how " + APP_NAME + " addresses you; your identity stays the same",
-			host::changeName);
-		logout = action(account, "Lock", "Lock " + APP_NAME + " and ask for the passphrase again; it keeps running meanwhile",
-			host::logout);
-
-		takeOver.setOpaque(false);
-		unlock.setOpaque(false);
-		takeOver.setToolTipText("At launch, it hands over to this one; queued work survives the restart");
-		unlock.setToolTipText("Anyone signed in to this computer account can then open " + APP_NAME + ". Lock still asks for the passphrase.");
-		takeOver.addActionListener(e -> {
-			if (!syncing) host.setTakeOverWithoutAsking(takeOver.isSelected());
-		});
-		unlock.addActionListener(e -> {
-			if (!syncing) host.setUnlockWithoutAsking(unlock.isSelected());
-		});
-		group("Startup");
-		addSpan(takeOver);
-		addSpan(unlock);
-		unlockNote.setVisible(false); // until refreshStartup says nothing is stored
-		addSpan(unlockNote);
-		atSignIn.setOpaque(false);
-		atSignIn.setToolTipText("It starts in the tray, opened with your stored passphrase, so anyone signed in to"
-			+ " this Windows account can use it. Task Manager lists it under Startup apps.");
-		atSignIn.addActionListener(e -> {
-			if (!syncing) host.setStartAtSignIn(atSignIn.isSelected());
-		});
-		atSignIn.setVisible(false); // until refreshSignIn says this is Windows
-		atSignInNote.setVisible(false);
-		addSpan(atSignIn);
-		addSpan(atSignInNote);
-
-		readAloud.setOpaque(false);
-		readAloud.setToolTipText("Reads each reply aloud: on this computer when its speech model is here, "
-			+ "otherwise the reply's text goes to your speech provider");
-		readAloud.addActionListener(e -> {
-			if (!syncing) host.setReadRepliesAloud(readAloud.isSelected());
-		});
 		pause.addActionListener(e -> {
 			if (!syncing && pause.getSelectedItem() instanceof Pause p) host.setSendAfterPause(p.seconds());
+		});
+		readAloud.addActionListener(e -> {
+			if (!syncing) host.setReadRepliesAloud(readAloud.isSelected());
 		});
 		group("Voice");
 		addField("Send when I pause",
 			"While the microphone is on, a pause this long after you speak sends what you said. Saying “Go” or pressing Enter always sends.",
 			pause);
-		addSpan(readAloud);
-		addSpan(readAloudNote);
+		addChoice(readAloud, "Reads each reply aloud: on this computer when its speech model is here, "
+			+ "otherwise the reply's text goes to your speech provider. "
+			+ "Off: right-click a reply and choose Read aloud to hear just that one. Esc stops it.");
 
 		group("Alerts");
 		alert(About.REQUESTS, "When an agent needs my answer", "On arrival, and once more before the request runs out");
@@ -242,34 +220,56 @@ public final class GeneralPanel extends SettingsPage {
 		alert(About.ROOMS, "When a room has new posts", "On the desktop, while you are doing something else");
 		alert(About.CHATS, "When a reply comes and I'm not looking at its chat", "To a message I sent here. On the desktop, only for one that took a while or failed");
 		alert(About.SUMMARY, "What is waiting, each time I unlock " + APP_NAME, "One summary of what came while you were away, of the kinds turned on here");
-		addSpan(Labels.small("Whatever you turn off still waits in the Inbox, its room or its chat. A question you don't answer in time still runs out."));
+		addSpan(SelectableText.description("Whatever you turn off still waits in the Inbox, its room or its chat. A question you don't answer in time still runs out.")
+			.small().unfocusable());
 
-		keepInTray.setOpaque(false);
-		minimiseToTray.setOpaque(false);
+		takeOver.addActionListener(e -> {
+			if (!syncing) host.setTakeOverWithoutAsking(takeOver.isSelected());
+		});
+		unlock.addActionListener(e -> {
+			if (!syncing) host.setUnlockWithoutAsking(unlock.isSelected());
+		});
+		atSignIn.addActionListener(e -> {
+			if (!syncing) host.setStartAtSignIn(atSignIn.isSelected());
+		});
 		keepInTray.addActionListener(e -> {
 			if (!syncing) host.setKeepInTray(keepInTray.isSelected());
 		});
 		minimiseToTray.addActionListener(e -> {
 			if (!syncing) host.setMinimiseToTray(minimiseToTray.isSelected());
 		});
-		group("System tray");
-		addSpan(keepInTray);
-		addSpan(minimiseToTray);
+		group("Starting and closing");
+		addChoice(takeOver, "At launch, it hands over to this one; queued work survives the restart");
+		addChoice(unlock, "Anyone signed in to this computer account can then open " + APP_NAME + ". Lock still asks for the passphrase.");
+		unlockNote.setVisible(false); // until refreshStartup says nothing is stored
+		addSpan(unlockNote);
+		atSignInChoice = addChoice(atSignIn, "It starts in the tray, opened with your stored passphrase, so anyone signed in to"
+			+ " this Windows account can use it. Task Manager lists it under Startup apps.");
+		atSignInChoice.setVisible(false); // until refreshSignIn says this is Windows
+		atSignInNote.setVisible(false);
+		addSpan(atSignInNote);
+		addChoice(keepInTray, null);
+		addChoice(minimiseToTray, null);
 		trayNote.setVisible(false); // until refresh says the tray is missing
 		addSpan(trayNote);
 		JPanel tray = buttons();
-		hideToTray = action(tray, "Hide to tray", "Hide this window and keep " + APP_NAME + " running", host::hideToTray);
+		hideToTray = action(tray, "Hide to tray", null, "Hide this window and keep " + APP_NAME + " running", host::hideToTray);
 
-		compact.setOpaque(false);
-		compact.setToolTipText("Starting takes a little longer that once; nothing in use is lost");
+		group("Account");
+		JPanel account = buttons();
+		changeName = action(account, "Change name…", "pen-line", "Change how " + APP_NAME + " addresses you; your identity stays the same",
+			host::changeName);
+		logout = action(account, "Lock", "lock", "Lock " + APP_NAME + " and ask for the passphrase again; it keeps running meanwhile",
+			host::logout);
+		action(account, Buttons.danger("Quit " + APP_NAME), "Save everything and stop " + APP_NAME + " completely", host::quit);
+
 		compact.addActionListener(e -> {
 			if (!syncing) host.setCompactAtNextStart(compact.isSelected());
 		});
-		group("Data store");
-		addValueRow("On disk",
-			"Your conversations, memory, skills, assistants, and personal drives. The store only grows: compacting drops what it no longer refers to.",
-			storeSize);
-		addSpan(compact);
+		group("Your data");
+		addValueRow("On disk", null, storeSize);
+		addSpan(SelectableText.description(STORE).small().unfocusable());
+		addChoice(compact, "Starting takes a little longer that once; nothing in use is lost");
 		addSpan(keptNote);
 		keptRow = buttons();
 		action(keptRow, Buttons.danger("Remove kept files…"), "Delete the files kept from earlier repairs; this can't be undone",
@@ -277,37 +277,29 @@ public final class GeneralPanel extends SettingsPage {
 		keptNote.setVisible(false); // until refreshStore finds any
 		keptRow.setVisible(false);
 		JPanel backupRow = buttons();
-		backupButton = action(backupRow, "Back up now", "Copy the data store and what opening it needs into a "
+		backupButton = action(backupRow, "Back up now", null, "Copy the data store and what opening it needs into a "
 			+ "snapshot; your passphrase and access tokens are never copied", this::backUpNow);
-		action(backupRow, "Open backups folder", "Each backup is a folder of its own, named by when it was made",
+		action(backupRow, "Open backups folder", "folder", "Each backup is a folder of its own, named by when it was made",
 			host::openBackupsFolder);
-		action(backupRow, Buttons.danger("Delete backups…"), "Delete every snapshot; each still opens with the passphrase it was "
-			+ "taken with, so delete them after setting a new one", () -> {
-				host.deleteBackups();
-				showBackupsWhere();
-			});
+		deleteBackups = action(backupRow, Buttons.danger("Delete backups…"), null, () -> {
+			host.deleteBackups();
+			showBackupsWhere();
+		});
 		addSpan(backupWhere);
-		Styles.classes(backupWhere, Styles.SMALL, Styles.MUTED);
+		addSpan(SelectableText.description("A backup copies the data store and what opening it needs; your passphrase and access tokens are never copied.")
+			.small().unfocusable());
 		showBackupsWhere();
 
-		group("Advanced");
-		JPanel advanced = buttons();
-		dashboard = action(advanced, "Open dashboard", APP_NAME + "'s web dashboard, in your browser",
-			host::openDashboard);
-		action(advanced, "Open settings file", APP_NAME + "'s config.json, in its associated editor", host::openConfigFile);
-		action(advanced, "Open logs folder", "The local log files, for diagnostics", host::openLogsFolder);
-		action(advanced, "About", "Version, local address, and technical identity", host::showAbout);
-
-		group("Application");
-		updates.setOpaque(false);
-		updates.setToolTipText("The answer comes to your Inbox, with a link. GitHub sees your network address, as any site you visit does.");
+		group("Updates and help");
 		updates.addActionListener(e -> {
 			if (!syncing) host.setTellOfUpdates(updates.isSelected());
 		});
-		addSpan(updates);
-		addSpan(updatesNote);
-		JPanel app = buttons();
-		action(app, Buttons.danger("Quit " + APP_NAME), "Save everything and stop " + APP_NAME + " completely", host::quit);
+		updatesChoice = addChoice(updates, null);
+		JPanel help = buttons();
+		action(help, "About", "info", "Version, local address, and technical identity", host::showAbout);
+		dashboard = action(help, "Open dashboard", "globe", APP_NAME + "'s web dashboard, in your browser", host::openDashboard);
+		action(help, "Open settings file", "file-text", APP_NAME + "'s config.json, in its associated editor", host::openConfigFile);
+		action(help, "Open logs folder", "folder", "The local log files, for diagnostics", host::openLogsFolder);
 	}
 
 	/** Refreshes enablement and preferences whenever Settings becomes visible. */
@@ -318,7 +310,6 @@ public final class GeneralPanel extends SettingsPage {
 		minimiseToTray.setSelected(minimise);
 		syncing = false;
 
-		newChat.setEnabled(loggedIn);
 		refresh.setEnabled(loggedIn);
 		changeName.setEnabled(loggedIn);
 		logout.setEnabled(loggedIn);
@@ -349,16 +340,15 @@ public final class GeneralPanel extends SettingsPage {
 	 * saying why without a stored passphrase or a jar to start.
 	 */
 	public void refreshSignIn(boolean offered, boolean on, boolean passphraseStored, String unavailable) {
-		atSignIn.setVisible(offered);
+		atSignInChoice.setVisible(offered);
 		syncing = true;
 		atSignIn.setSelected(on);
 		syncing = false;
 		String why = (unavailable != null) ? unavailable
 			: passphraseStored ? null : "Store your passphrase on the Welcome back screen to use this.";
 		atSignIn.setEnabled(why == null || on);
-		atSignInNote.setText(why != null ? why
-			: "In the tray, opened with your stored passphrase: anyone signed in to this Windows account can use it.");
-		atSignInNote.setVisible(offered);
+		atSignInNote.setText(why != null ? why : "");
+		atSignInNote.setVisible(offered && why != null);
 	}
 
 	/**
@@ -380,13 +370,11 @@ public final class GeneralPanel extends SettingsPage {
 	/** One kind of alert, on or off. */
 	private void alert(About about, String words, String tip) {
 		JCheckBox box = new JCheckBox(words);
-		box.setOpaque(false);
-		box.setToolTipText(tip);
 		box.addActionListener(e -> {
 			if (!syncing) host.setAlertsOn(about, box.isSelected());
 		});
 		alerts.put(about, box);
-		addSpan(box);
+		addChoice(box, tip);
 	}
 
 	/** The box for one kind of alert. */
@@ -406,8 +394,9 @@ public final class GeneralPanel extends SettingsPage {
 		syncing = true;
 		updates.setSelected(on);
 		syncing = false;
-		updatesNote.setText(applies
-			? "Asks GitHub once a day which version is the latest. It sends nothing about you and downloads nothing."
+		updatesChoice.setHint(applies
+			? "Asks GitHub once a day which version is the latest. It sends nothing about you and downloads nothing. "
+				+ "The answer comes to your Inbox, with a link. GitHub sees your network address, as any site you visit does."
 			: "This is a development build, which never checks. Your choice counts once you install a release.");
 	}
 
@@ -463,14 +452,19 @@ public final class GeneralPanel extends SettingsPage {
 
 	/** The row the current section's buttons go in. */
 	private JPanel buttons() {
-		JPanel row = new JPanel(new MigLayout("insets 0, gap 8", "", ""));
-		row.setOpaque(false);
-		addSpanLeft(row);
+		JPanel row = new FlowRow(8);
+		addSpan(row);
 		return row;
 	}
 
-	private static JButton action(JPanel row, String text, String tooltip, Runnable action) {
-		return action(row, Buttons.action(text), tooltip, action);
+	/** {@code icon}: a {@link Lucide} icon before the words, or null. */
+	private static JButton action(JPanel row, String text, String icon, String tooltip, Runnable action) {
+		JButton button = Buttons.action(text);
+		if (icon == null) return action(row, button, tooltip, action);
+		Buttons.withIcon(button, icon, action);
+		button.setToolTipText(tooltip);
+		row.add(button);
+		return button;
 	}
 
 	private static JButton action(JPanel row, JButton button, String tooltip, Runnable action) {

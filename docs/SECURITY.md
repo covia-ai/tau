@@ -198,7 +198,7 @@ itself is up to the operating system and the drive.
 folder: before a new build first opens the store (when any schema upgrade
 runs, with the store still closed; a build is known by its version and when
 it was built, recorded in `last-build` with the format it left the store in),
-and when the owner chooses *Back up now* (*Settings → General → Data store*). A
+and when the owner chooses *Back up now* (*Settings → General → Your data*). A
 snapshot holds `venue.etch`, `identity.enc`, `vault.salt`, `config.json`,
 `prefs.properties`, `file-roots.json`, `trusted-sites.json`,
 `claude-code-folders.json` and, before an

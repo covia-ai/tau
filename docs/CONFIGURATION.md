@@ -254,10 +254,12 @@ use this only for a trial.
 `"dark"` (default) or `"light"`: the mode to start in, in Tau's own theme for
 that mode: Tau Dark (the navy field) or Tau Light (the gold-ground system),
 both with Tau's sky accent (#72C0FD, the start of the τ mark's gradient). *Settings → Theme* has the Light/Dark
-switch, and under it the themes of that mode on offer: Tau's own first, then
+switch, and under it Tau's own two themes, each with a picture: choosing the
+other mode's one changes the mode too, and stops following the system. *More
+themes* lists the rest of that mode, with a search by name or maker:
 FlatLaf's, the IntelliJ theme pack (Dracula, Nord, One Dark, Solarized, …) and
 any `.theme.json` in the same format you drop into `themes/` beside this file
-(*Open themes folder* on that page; restart to pick new files up), so each
+(*Open themes folder* on that page; restart to pick new files up). Each
 mode keeps its own theme and the switch flips between them; on Tau's and
 FlatLaf's own themes there is an accent colour too (Tau's own, the default, or
 Sky, Teal, Leaf, Amber, Rose, or *Custom…*). Choices apply at once and
@@ -301,7 +303,7 @@ The rest of `prefs.properties` is written by Tau as you choose: `ui.homeSteps`
 (`shown` shows the steps from Home in every chat, search for *Steps from Home*),
 `ui.reveal.<name>` (which folding panels, such as the Jobs timeline, were left
 open), `tray.keepOpen`, `startup.takeOver`, `startup.unlock` and
-`startup.atSignIn` (*Settings → General → System tray* and *Startup*;
+`startup.atSignIn` (*Settings → General → Starting and closing*;
 [LAUNCH.md](LAUNCH.md#startup)), `updates.check` (`true`, the default, or
 `false`: *Settings → General → Tell me when there's a new version of Tau*;
 [INBOX.md](INBOX.md#a-new-version-of-tau)) with `updates.lastCheck` and
@@ -651,7 +653,7 @@ echoes.
 
 ## Data store space
 
-*Settings → General → Data store* shows how much disk `venue.etch` takes.
+*Settings → General → Your data* shows how much disk `venue.etch` takes.
 The store only grows: a value replaced or deleted stays in the file until the
 store is compacted, which keeps everything still in use and drops the rest.
 *Compact it the next time Tau starts* asks for that; the next launch

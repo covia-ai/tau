@@ -22,7 +22,7 @@ public final class Commands {
 	 *
 	 * @param id       stable id, for tests and recents
 	 * @param name     what the palette and the menu show
-	 * @param where    where it lives in the layout ("Settings → General → Advanced"), which the palette shows
+	 * @param where    where it lives in the layout ("Settings → General → Account"), which the palette shows
 	 * @param menu     the menu it sits in (Tau, File, Edit, View, Developer, Window, Help), or null for palette only
 	 * @param key      its shortcut, or null
 	 * @param aliases  other names it answers to in the palette (old names of moved pages)

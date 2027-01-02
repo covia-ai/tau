@@ -146,19 +146,19 @@ public final class ShellCommands {
 		int cmd = Keys.menu();
 		boolean mac = Keys.mac();
 		Commands c = new Commands();
-		String advanced = "Settings → General → Advanced";
+		String help = "Settings → General → Updates and help";
 
 		// The app.
-		c.add("about", "About " + APP_NAME, advanced, TAU, null, a::about);
+		c.add("about", "About " + APP_NAME, help, TAU, null, a::about);
 		c.add("settings", "Settings…", "Settings, at the foot of the sidebar", TAU,
 			KeyStroke.getKeyStroke(KeyEvent.VK_COMMA, cmd), a::openSettings, "Preferences");
 		c.add("lock", "Lock", "Settings → General → Account", TAU, KeyStroke.getKeyStroke(KeyEvent.VK_L, cmd), a::lock);
 		if (a.hasTray()) {
-			c.add("hide", "Hide to tray", "Settings → General → System tray", TAU,
+			c.add("hide", "Hide to tray", "Settings → General → Starting and closing", TAU,
 				KeyStroke.getKeyStroke(KeyEvent.VK_H, cmd), a::hideToTray);
 		}
 		c.add("relaunch", "Relaunch " + APP_NAME + "…", "Your name at the top right", TAU, null, a::relaunch, "Restart");
-		c.add("quit", "Quit " + APP_NAME, "Settings → General → Application", TAU,
+		c.add("quit", "Quit " + APP_NAME, "Settings → General → Account", TAU,
 			KeyStroke.getKeyStroke(KeyEvent.VK_Q, cmd), a::quit, "Exit");
 
 		// File.
@@ -208,10 +208,10 @@ public final class ShellCommands {
 		c.add("palette", "Command palette", "The search at the top right", VIEW,
 			KeyStroke.getKeyStroke(KeyEvent.VK_K, cmd), a::openPalette, "Search");
 
-		// Developer: all already in Settings → General → Advanced, which stays.
-		c.add("dashboard", "Open dashboard in browser", advanced, DEVELOPER, null, a::openDashboard, "Dashboard");
-		c.add("settings-file", "Open settings file", advanced, DEVELOPER, null, a::openSettingsFile, "config.json");
-		c.add("logs", "Open logs folder", advanced, DEVELOPER, null, a::openLogsFolder, "Logs");
+		// Developer: all already in Settings → General → Updates and help, which stays.
+		c.add("dashboard", "Open dashboard in browser", help, DEVELOPER, null, a::openDashboard, "Dashboard");
+		c.add("settings-file", "Open settings file", help, DEVELOPER, null, a::openSettingsFile, "config.json");
+		c.add("logs", "Open logs folder", help, DEVELOPER, null, a::openLogsFolder, "Logs");
 		c.add("copy-address", "Copy local address", "Settings → Developer → Venue", DEVELOPER, null,
 			a::copyLocalAddress, "Address", "URL");
 		c.add("copy-did", "Copy my DID", "Settings → Identity → Advanced", DEVELOPER, null, a::copyMyIdentity);

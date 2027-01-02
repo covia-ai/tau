@@ -18,7 +18,7 @@ import java.util.Objects;
 
 /**
  * Starting Tau when the owner signs in to Windows, which they opt into in
- * Settings → General → Startup and only with a passphrase remembered.
+ * Settings → General → Starting and closing, and only with a passphrase remembered.
  *
  * <p>It is one value under the account's own {@code Run} key, which Windows
  * starts at sign-in and Task Manager lists under Startup apps, so the owner can

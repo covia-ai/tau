@@ -49,6 +49,26 @@ public final class Scrolls {
 		return holder;
 	}
 
+	/**
+	 * At either end of {@code inner}, a list that scrolls inside a page that
+	 * scrolls too, the wheel moves the page, so the pointer resting on the
+	 * list doesn't hold the page still.
+	 */
+	public static JScrollPane passesOn(JScrollPane inner) {
+		javax.swing.JScrollBar bar = inner.getVerticalScrollBar();
+		int[] before = { bar.getValue() };
+		inner.addMouseWheelListener(e -> {
+			boolean moved = bar.getValue() != before[0];
+			before[0] = bar.getValue();
+			// Precise: a trackpad sends parts of a notch, whose whole rotation is 0.
+			boolean end = (e.getPreciseWheelRotation() < 0) ? bar.getValue() <= bar.getMinimum()
+				: bar.getValue() + bar.getVisibleAmount() >= bar.getMaximum();
+			java.awt.Container page = javax.swing.SwingUtilities.getAncestorOfClass(JScrollPane.class, inner);
+			if (!moved && end && page != null) page.dispatchEvent(javax.swing.SwingUtilities.convertMouseEvent(inner, e, page));
+		});
+		return inner;
+	}
+
 	private static JScrollPane configure(JScrollPane pane) {
 		pane.setBorder(BorderFactory.createEmptyBorder());
 		pane.setOpaque(false);
