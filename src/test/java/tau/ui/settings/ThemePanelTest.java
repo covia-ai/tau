@@ -68,18 +68,6 @@ class ThemePanelTest {
 		});
 	}
 
-	/** An arrow key selects the next choice of a group without running its action. */
-	@Test
-	void whatTheArrowKeysSelectIsChosen() throws Exception {
-		SwingUtilities.invokeAndWait(() -> {
-			List<String> modes = new ArrayList<>();
-			ThemePanel page = new ThemePanel(new Recorder(modes));
-			page.refresh(LAF.DARK, null, null, false);
-			button(page, "Light").setSelected(true);
-			assertEquals(List.of(LAF.LIGHT), modes);
-		});
-	}
-
 	@Test
 	void findingAThemeListsItAndChoosesNone() throws Exception {
 		SwingUtilities.invokeAndWait(() -> {

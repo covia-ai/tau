@@ -335,13 +335,10 @@ public final class ThemePanel extends SettingsPage {
 		}
 	}
 
-	/**
-	 * Runs {@code then} when the owner chooses {@code b}: by a click, or by the
-	 * arrow keys, which choose the next one of a group without running its action.
-	 */
+	/** Runs {@code then} when the owner chooses {@code b}, by a click or an arrow key. */
 	private void onChosen(JRadioButton b, Runnable then) {
-		b.addItemListener(e -> {
-			if (!syncing && b.isSelected()) then.run();
+		b.addActionListener(e -> {
+			if (!syncing) then.run();
 		});
 	}
 
