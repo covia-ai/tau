@@ -67,6 +67,22 @@ class RevealTest {
 		});
 	}
 
+	/** A window is fitted once, so what it is fitted to must have its whole height by then. */
+	@Test
+	void whatFitsItsWindowIsWholeWhenTheWindowIsFitted() throws Exception {
+		onEdt(() -> {
+			JPanel tall = new JPanel();
+			tall.setPreferredSize(new java.awt.Dimension(100, 300));
+			Reveal r = new Reveal("details", tall).motion(() -> Motion.FULL).fitsWindow();
+			List<Integer> heights = new ArrayList<>();
+			r.onChange(open -> heights.add(r.body().isVisible() ? r.body().getPreferredSize().height : 0));
+			r.toggle();
+			r.toggle();
+			assertEquals(List.of(300, 0), heights);
+			return null;
+		});
+	}
+
 	@Test
 	void itReadsAsExpandedOrCollapsed() throws Exception {
 		onEdt(() -> {

@@ -2583,11 +2583,7 @@ public final class MainWindow extends JFrame {
 		}
 		sb.append("\nType: Inter and Inconsolata, each under the SIL Open Font License 1.1.");
 		tau.ui.components.Reveal details = new tau.ui.components.Reveal("details",
-			new SelectableText(sb.toString()).small().wrapAt(420));
-		details.onChange(open -> {
-			java.awt.Window w = javax.swing.SwingUtilities.getWindowAncestor(details);
-			if (w != null) w.pack();
-		});
+			new SelectableText(sb.toString()).small().wrapAt(420)).fitsWindow();
 		card.add(javax.swing.Box.createVerticalStrut(com.formdev.flatlaf.util.UIScale.scale(16)));
 		details.setAlignmentX(java.awt.Component.CENTER_ALIGNMENT);
 		details.body().setAlignmentX(java.awt.Component.CENTER_ALIGNMENT);
